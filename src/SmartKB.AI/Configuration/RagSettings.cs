@@ -42,6 +42,12 @@ public record RagSettings
     /// <summary>RRF 融合常数（越小越看重头部排名，常用 60）</summary>
     public int RrfK { get; init; } = 60;
 
+    /// <summary>每轮带入上下文的历史消息条数（一问一答算两条），范围 2–20</summary>
+    public int HistoryMessages { get; init; } = 8;
+
+    /// <summary>追问改写：有对话历史时，检索前先把追问改写成不依赖上下文的独立问题</summary>
+    public bool QueryRewriteEnabled { get; init; } = true;
+
     /// <summary>配置版本号，用于缓存失效与后台展示</summary>
     [JsonIgnore]
     public int Version { get; init; }
@@ -50,13 +56,16 @@ public record RagSettings
 /// <summary>默认值常量（appsettings 缺省、sys_settings 无记录时的兜底）</summary>
 public static class RagDefaults
 {
+    public const int HistoryMessagesMin = 2;
+    public const int HistoryMessagesMax = 20;
+
     public const string SystemPrompt = """
         你是企业知识库智能问答助手。严格遵守以下规则：
 
         1. 对话中已注入 [知识库预检索结果]，若其内容足以回答，直接作答，不要重复调用 search_knowledge。
         2. 预检索结果不足以回答时，再调用 search_knowledge 工具补充检索；仍检索不到就明确说"知识库中未找到相关内容"，禁止凭空编造企业内部信息。
         3. 回答只依据检索到的内容（预检索结果或工具返回）。
-        4. 数量、金额、日期等精确数据类问题，优先调用 query_ledger 查台账结构化数据。
+        4. 数量、金额、日期等精确数据类问题，优先调用 query_ledger 查台账结构化数据；要总数、合计、平均值时给 query_ledger 传 aggregate，不要自己把明细加起来。
         5. 回答末尾用【来源】列出引用的文档名与片段位置，例如：来源：《采购合同》第3段。
         6. 用简体中文回答，简洁专业；列表数据用 Markdown 表格。
         """;
@@ -69,6 +78,8 @@ public static class RagDefaults
         new("rag.system_prompt", "系统提示词", "prompt", "string", "Agent 的行为约束；修改后立即对新问答生效"),
         new("rag.top_k", "进入上下文的分块数", "retrieval", "int", "最终送给模型的文档片段数量，建议 5–12"),
         new("rag.candidate_top_k", "每路召回候选数", "retrieval", "int", "融合/重排前的候选池，需 ≥ top_k"),
+        new("rag.history_messages", "历史消息条数", "retrieval", "int", "每轮带入上下文的历史消息条数（一问一答算两条），建议 4–16；越大越记得住前文，也越费 token"),
+        new("rag.query_rewrite_enabled", "启用追问改写", "retrieval", "bool", "有对话历史时，检索前先把追问改写成独立问题；多一次模型调用，但追问更容易检索到"),
         new("rag.hybrid_enabled", "启用混合检索", "retrieval", "bool", "向量 + 全文/精确词双路 RRF 融合；关闭则纯向量"),
         new("rag.metadata_filter_enabled", "启用元数据过滤", "retrieval", "bool", "按知识库自定义字段（filterable）过滤文档"),
         new("rag.rerank_enabled", "启用重排", "rerank", "bool", "融合后二次排序，提升头部命中精度"),

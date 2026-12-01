@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using SmartKB.AI.Agent;
+using SmartKB.AI.Configuration;
 using SmartKB.AI.Tools;
 using SmartKB.Api;
 using SmartKB.Application;
@@ -21,11 +22,16 @@ public class ChatHub(
     IChatOrchestrator orchestrator,
     IChatService chat,
     IPermissionService permissions,
+    IRagSettingsProvider ragSettings,
     IAiUsageService aiUsage) : Hub
 {
+    /// <summary>回答没有正常完成时，写进历史的占位消息</summary>
+    public const string IncompleteAnswerText = "（本次回答未完成，请重新提问）";
+
     public async Task Ask(long? sessionId, List<long> kbIds, string question)
     {
         InvocationTracker? tracker = null;
+        var answered = false;
         try
         {
             var userId = Context.User!.GetUserId();
@@ -48,8 +54,9 @@ public class ChatHub(
                 _ = await chat.GetOwnedSessionAsync(userId, sessionId.Value); // 归属校验
             }
 
-            // 2. 历史上下文（在写入本轮消息之前取，避免重复）
-            var history = await chat.GetHistoryAsync(sessionId.Value);
+            // 2. 历史上下文（在写入本轮消息之前取，避免重复）；条数来自配置中心
+            var settings = await ragSettings.GetAsync(Context.ConnectionAborted);
+            var history = await chat.GetHistoryAsync(sessionId.Value, settings.HistoryMessages);
 
             // 3. 权限解析（编排器与工具闭包继承该范围，LLM 无法越权）
             var accessible = await permissions.GetAccessibleKbIdsAsync(userId);
@@ -83,6 +90,7 @@ public class ChatHub(
                         break;
 
                     case DeltaKind.Done:
+                        answered = true;
                         await chat.SaveAssistantMessageAsync(
                             sessionId.Value, delta.Text, delta.Citations);
                         await Clients.Caller.SendAsync("done", new
@@ -118,6 +126,20 @@ public class ChatHub(
         }
         finally
         {
+            // 回答没有正常完成（报错 / 异常 / 客户端断开）时补一条助手消息。
+            // 否则这一轮的用户消息会孤零零留在历史里：用户重问一遍，下一轮的历史里就有两句一样的问题。
+            if (!answered && tracker is not null && sessionId is > 0)
+            {
+                try
+                {
+                    await chat.SaveAssistantMessageAsync(sessionId.Value, IncompleteAnswerText, null);
+                }
+                catch (Exception saveEx)
+                {
+                    Serilog.Log.Warning(saveEx, "未完成回答的占位消息写入失败 SessionId={SessionId}", sessionId);
+                }
+            }
+
             // 观测落库：任何路径（成功/业务错/异常/断连）都记一条
             if (tracker is not null && sessionId is > 0)
             {

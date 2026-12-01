@@ -1,3 +1,4 @@
+using System.Globalization;
 using ClosedXML.Excel;
 using SmartKB.Domain.Enums;
 
@@ -30,7 +31,7 @@ public class XlsxDocumentParser : IDocumentParser
 
             // 首行作表头
             var headers = rows[0].Cells()
-                .Select(c => (index: c.Address.ColumnNumber, text: c.GetString().Trim()))
+                .Select(c => (index: c.Address.ColumnNumber, text: ReadCell(c)))
                 .Where(h => h.text.Length > 0)
                 .ToList();
 
@@ -45,7 +46,7 @@ public class XlsxDocumentParser : IDocumentParser
 
             foreach (var row in rows.Skip(1))
             {
-                var cells = row.Cells().ToDictionary(c => c.Address.ColumnNumber, c => c.GetString().Trim());
+                var cells = row.Cells().ToDictionary(c => c.Address.ColumnNumber, c => ReadCell(c));
                 var pairs = headers
                     .Select(h => (h.text, value: cells.TryGetValue(h.index, out var v) ? v : ""))
                     .Where(x => x.value.Length > 0)
@@ -70,5 +71,26 @@ public class XlsxDocumentParser : IDocumentParser
         }
 
         return Task.FromResult(new ParsedDocument { Blocks = blocks });
+    }
+
+    /// <summary>Excel 里"只有时间"的单元格，其日期部分是这个值</summary>
+    private static readonly DateTime TimeOnlyAnchor = new(1899, 12, 30);
+
+    /// <summary>
+    /// 读单元格的文本。日期单元格统一输出 ISO 格式（yyyy-MM-dd，带时间则到秒），不再跟着单元格的显示格式走。
+    /// 否则同一列里会出现 "2026-01-05" 和 "2026/1/5" 两种写法，台账按日期比较时结果不可靠。
+    /// 注意：只对新入库的文档生效；已有台账需要重新上传才会变成统一格式。
+    /// </summary>
+    internal static string ReadCell(IXLCell cell)
+    {
+        if (cell.DataType == XLDataType.DateTime && cell.TryGetValue<DateTime>(out var date))
+        {
+            if (date.Date == TimeOnlyAnchor)
+                return date.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+            return date.TimeOfDay == TimeSpan.Zero
+                ? date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+                : date.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+        }
+        return cell.GetString().Trim();
     }
 }

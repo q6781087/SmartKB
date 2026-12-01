@@ -122,6 +122,7 @@ public class ChatOrchestrator(
     ILlmSettingsProvider llmSettingsProvider,
     IAgentToolRegistry toolRegistry,
     IHttpToolExecutor toolExecutor,
+    IQueryRewriter queryRewriter,
     ILogger<ChatOrchestrator> logger) : IChatOrchestrator
 {
     public OrchestrationStream AskStreamAsync(
@@ -239,23 +240,31 @@ public class ChatOrchestrator(
                 "op 仅支持 eq/contains/gt/gte/lt/lte；不需要过滤时必须传空字符串 \"\"。" +
                 (settings.MetadataFilterEnabled ? fieldDesc : "（元数据过滤当前已关闭，请传空字符串）"));
 
-        // ---------- 3. 台账查询工具 ----------
+        // ---------- 3. 台账查询工具（多条件 + 可选聚合） ----------
         var ledgerTool = AIFunctionFactory.Create(
-            async (long kbId, string field, string op, string value) =>
+            async (long kbId, string filters, string? aggregate = null, string? aggregate_field = null) =>
             {
                 tracker.ToolCalls++;
                 // kbId 也纳入权限校验（防 LLM 越权指定）
                 if (kbScope is not null && !kbScope.Contains(kbId))
                     return "错误：无权访问该知识库的台账";
 
-                var ledgerFields = await ledger.GetLedgerFieldsAsync(kbId, ct);
-                if (ledgerFields.Count == 0)
-                    return $"错误：知识库 {kbId} 没有台账数据（仅启用台账双轨的 Excel 库有）";
-
                 try
                 {
-                    var rows = await ledger.QueryAsync(kbId, [new LedgerFilter(field, op, value)],
-                        maxRows: 50, caller, ct);
+                    var parsedFilters = LedgerFilterParser.Parse(filters);
+                    var ledgerFields = await ledger.GetLedgerFieldsAsync(kbId, ct);
+                    if (ledgerFields.Count == 0)
+                        return $"错误：知识库 {kbId} 没有台账数据（仅启用台账双轨的 Excel 库有）";
+
+                    // 聚合：总数 / 合计 / 平均 / 最值由数据库来算，不让模型自己加
+                    if (!string.IsNullOrWhiteSpace(aggregate))
+                    {
+                        var result = await ledger.AggregateAsync(
+                            kbId, parsedFilters, aggregate, aggregate_field, caller, ct);
+                        return FormatAggregate(result, aggregate.Trim(), aggregate_field);
+                    }
+
+                    var rows = await ledger.QueryAsync(kbId, parsedFilters, maxRows: 50, caller, ct);
                     if (rows.Count == 0) return "（台账中无匹配数据）";
 
                     var header = string.Join(" | ", ledgerFields);
@@ -263,13 +272,30 @@ public class ChatOrchestrator(
                         string.Join(" | ", ledgerFields.Select(f => r.TryGetValue(f, out var v) ? v : ""))));
                     return $"共 {rows.Count} 行（字段：{string.Join("、", ledgerFields)}）\n{header}\n{body}";
                 }
+                catch (System.Text.Json.JsonException)
+                {
+                    return "错误：filters 不是合法的 JSON，应为数组，例如 [{\"field\":\"金额\",\"op\":\"gt\",\"value\":\"1000\"}]。";
+                }
                 catch (ArgumentException ex)
                 {
                     return $"错误：{ex.Message}";
                 }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    throw; // 用户断开，交给上层终止
+                }
+                catch (Exception ex)
+                {
+                    // 数据库或其他未预期异常：不让一次台账查询拖垮整轮问答
+                    logger.LogWarning(ex, "台账查询失败 KbId={KbId}", kbId);
+                    return "错误：台账查询失败，请稍后重试，或改用知识库检索";
+                }
             },
             name: "query_ledger",
-            description: "按条件精确查询 Excel 台账数据。field 必须是台账真实列名；op 仅支持 eq/contains/gt/gte/lt/lte；value 为比较值。适合查合同金额、设备编号等精确数据。");
+            description: "按条件精确查询 Excel 台账数据。filters 为 JSON 数组字符串，每项含 field/op/value，最多 8 个条件；" +
+                "field 必须是台账真实列名；op 仅支持 eq/contains/gt/gte/lt/lte。" +
+                "默认返回最多 50 行明细；需要总数、合计、平均值、最大最小值时传 aggregate（count/sum/avg/min/max），" +
+                "sum/avg/min/max 需同时传 aggregate_field。适合查合同金额、设备编号、日期范围等精确数据。");
 
         // ---------- 4. MAF Agent（UseFunctionInvocation 自动执行工具调用） ----------
         var agent = new ChatClientAgent(
@@ -281,15 +307,22 @@ public class ChatOrchestrator(
             name: "SmartKB");
 
         var messages = new List<ChatMessage>();
-        // 多轮历史（最近 8 条）+ 预检索上下文 + 本轮问题
-        foreach (var (role, content) in history.TakeLast(8))
+        // 多轮历史（条数由调用方按配置中心的历史条数取好，这里不再二次截断）+ 预检索上下文 + 本轮问题
+        foreach (var (role, content) in history)
             messages.Add(new ChatMessage(
                 role == ChatMessageRole.User ? ChatRole.User : ChatRole.Assistant,
                 content));
 
         // ---------- 4.5 预检索：先检索并注入上下文，省掉"LLM 决定调工具→工具执行→回到 LLM"的第一轮往返。
         // 预检索不加元数据过滤（此时还没解析用户意图），带筛选条件的精确问答由工具补充。
-        var preChunks = await retrieval.SearchAsync(question, kbScope, settings.TopK, null, caller, ct);
+        // 有历史时先做追问改写："这个轴承的更换周期"这类追问单拿出来没有主体，拿原句去检索会偏。
+        var retrievalQuery = settings.QueryRewriteEnabled
+            ? await queryRewriter.RewriteAsync(question, history, ct)
+            : question;
+        if (!string.Equals(retrievalQuery, question, StringComparison.Ordinal))
+            logger.LogInformation("追问已改写：{Original} → {Rewritten}", question, retrievalQuery);
+
+        var preChunks = await retrieval.SearchAsync(retrievalQuery, kbScope, settings.TopK, null, caller, ct);
         tracker.RetrievedChunks += preChunks.Count;
         AddCitations(preChunks);
         messages.Add(new ChatMessage(ChatRole.User, $"[知识库预检索结果]\n{FormatResults(preChunks)}"));
@@ -361,6 +394,33 @@ public class ChatOrchestrator(
 
     private static string FormatChunk(RetrievedChunk c) =>
         $"【{c.FileName} · 第{c.Seq + 1}段{(string.IsNullOrEmpty(c.Title) ? "" : $" · {c.Title}")}】\n{c.Content}";
+
+    /// <summary>
+    /// 把聚合结果写成给模型看的文本。字段里有一部分不是数字时如实说明，
+    /// 让模型能告诉用户"合计只统计了数字行"，而不是报一个看起来完整的数。
+    /// </summary>
+    internal static string FormatAggregate(LedgerAggregateResult r, string aggregate, string? field)
+    {
+        if (r.Rows == 0) return "（台账中无满足条件的数据）";
+
+        var skipped = r.Rows - r.NumericRows;
+        var note = skipped > 0 ? $"（另有 {skipped} 行该字段不是数字，未计入）" : string.Empty;
+
+        if (aggregate.Equals(LedgerAggregates.Count, StringComparison.OrdinalIgnoreCase))
+            return $"满足条件的台账共 {r.Rows} 行";
+
+        var label = field ?? string.Empty;
+        if (aggregate.Equals(LedgerAggregates.Sum, StringComparison.OrdinalIgnoreCase))
+            return $"字段「{label}」在 {r.NumericRows} 行上的合计为 {FormatNumber(r.Sum)}{note}";
+        if (aggregate.Equals(LedgerAggregates.Avg, StringComparison.OrdinalIgnoreCase))
+            return $"字段「{label}」在 {r.NumericRows} 行上的平均值为 {FormatNumber(r.Avg)}{note}";
+        if (aggregate.Equals(LedgerAggregates.Min, StringComparison.OrdinalIgnoreCase))
+            return $"字段「{label}」的最小值为 {r.Min}{note}";
+        return $"字段「{label}」的最大值为 {r.Max}{note}";
+    }
+
+    private static string FormatNumber(decimal? value) =>
+        value?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "0";
 
     /// <summary>把可访问的知识库列表写进工具描述，让模型知道检索范围</summary>
     private async Task<string> DescribeKbScopeAsync(List<long>? kbScope, CancellationToken ct)

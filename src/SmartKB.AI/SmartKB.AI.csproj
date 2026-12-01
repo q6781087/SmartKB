@@ -23,4 +23,9 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <!-- 让测试能直接调用 AI 层的内部纯函数（不连数据库即可验证） -->
+    <InternalsVisibleTo Include="SmartKB.Tests" />
+  </ItemGroup>
+
 </Project>

@@ -99,6 +99,8 @@ public static class DependencyInjection
         services.AddScoped<Retrieval.IKnowledgeRetrievalService, Retrieval.KnowledgeRetrievalService>();
         services.AddScoped<Retrieval.ILedgerQueryService, Retrieval.LedgerQueryService>();
         services.AddScoped<Agent.IChatOrchestrator, Agent.ChatOrchestrator>();
+        // 追问改写：依赖单例 IChatClient，无状态
+        services.AddSingleton<Agent.IQueryRewriter, Agent.QueryRewriter>();
 
         return services;
     }

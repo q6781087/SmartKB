@@ -17,7 +17,7 @@
 
 **文档接入**
 - 上传后异步流水线：解析（docx / pdf / xlsx / txt / md）→ 切分（600 字 + 100 overlap）→ 向量化（1024 维，批 32）→ 入库，失败可重试
-- Excel 台账额外逐行入结构化表，供 `query_ledger` 工具查询
+- Excel 台账额外逐行入结构化表，供 `query_ledger` 工具查询；支持多条件筛选，也支持计数 / 合计 / 平均 / 最值（由数据库计算）；日期单元格入库时统一为 ISO 格式
 - 可选 OCR sidecar：扫描件 PDF（解析文本 < 120 字符）自动调客户自备 OCR 服务补文本
 - 队列双模式：单实例 `Memory`（进程内 Channel）；多实例 `Database`（`FOR UPDATE SKIP LOCKED` 认领，不重复消费，崩溃自动恢复）
 
@@ -150,7 +150,7 @@ publish.bat web      :: 同上，只重建 web 容器
 
 ### 台账查询（非 Text2SQL）
 
-`query_ledger` 只接受"字段 + 操作符 + 值"的结构化过滤参数（由 LLM 抽取），服务端做字段白名单 + 6 种操作符校验后拼参数化 JSONB 查询——杜绝 LLM 直接生成 SQL 的注入与越权风险。
+`query_ledger` 只接受"字段 + 操作符 + 值"的结构化过滤参数（由 LLM 抽取，最多 8 个条件），服务端做字段白名单 + 6 种操作符校验后拼参数化查询——杜绝 LLM 直接生成 SQL 的注入与越权风险。需要总数、合计、平均值、最值时由模型传 `aggregate`，数据库一条聚合语句算出，不让模型自己把明细加起来。数值比较只在该字段为数字的行上进行，列里混有"待定"这类非数字不会让查询失败；筛选值里的日期统一成 ISO 格式再比较。
 
 ### 工具安全边界
 
@@ -180,7 +180,7 @@ Key 绑定真实服务账号（权限完全按该账号计算，**切勿绑 admi
 |---|---|
 | `kb_knowledge_bases` | 知识库，`field_schema`(jsonb) 定义客户自定义元数据字段（含 `filterable` 标记） |
 | `kb_documents` / `kb_chunks` | 文档（status: Uploaded/Parsing/Indexed/Failed）与分块（`embedding vector(1024)` + metadata jsonb） |
-| `kb_ledger_rows` | 台账结构化数据（`row_data` jsonb） |
+| `kb_ledger_rows` | 台账结构化数据（`RowDataJson` text，每行一个 JSON 对象；查询时转 jsonb 取键） |
 | `kb_permissions` | 库级 ACL（user_id \| role_id 二选一，Read / Manage），KbId 外键级联删除 |
 | `kb_document_grants` | 文档级白名单（无记录 = 跟随库权限） |
 | `sys_users` / `sys_roles` / `sys_user_roles` | 标准 RBAC，`IsAdmin` 为角色派生冗余列 |

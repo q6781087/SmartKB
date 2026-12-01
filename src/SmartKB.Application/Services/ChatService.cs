@@ -90,15 +90,25 @@ public class ChatService(SmartKbDbContext db) : IChatService
     }
 
     public async Task<List<(ChatMessageRole Role, string Content)>> GetHistoryAsync(
-        long sessionId, int historyTake = 8) =>
-        (await db.ChatMessages.AsNoTracking()
+        long sessionId, int historyTake = 8)
+    {
+        // 条数由配置中心决定（Hub 传入），这里只做范围保护
+        var take = Math.Clamp(historyTake, 1, 100);
+
+        var ordered = (await db.ChatMessages.AsNoTracking()
             .Where(m => m.SessionId == sessionId)
             .OrderByDescending(m => m.Id)
-            .Take(historyTake)
+            .Take(take)
             .ToListAsync())
-        .OrderBy(m => m.Id)
-        .Select(m => (m.Role, m.Content))
-        .ToList();
+            .OrderBy(m => m.Id)
+            .ToList();
+
+        // 历史以助手消息开头时丢掉它：没有对应的提问，模型无法判断它在回答什么
+        while (ordered.Count > 0 && ordered[0].Role == ChatMessageRole.Assistant)
+            ordered.RemoveAt(0);
+
+        return ordered.Select(m => (m.Role, m.Content)).ToList();
+    }
 
     public async Task SaveAssistantMessageAsync(
         long sessionId, string answer, IReadOnlyList<Citation>? citations)

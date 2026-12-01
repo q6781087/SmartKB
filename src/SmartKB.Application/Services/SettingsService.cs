@@ -66,6 +66,9 @@ public class SettingsService(
             RerankProvider = S("RerankProvider", RagDefaults.Instance.RerankProvider)!,
             RerankTopN = I("RerankTopN", RagDefaults.Instance.RerankTopN),
             RrfK = I("RrfK", RagDefaults.Instance.RrfK),
+            HistoryMessages = Math.Clamp(I("HistoryMessages", RagDefaults.Instance.HistoryMessages),
+                RagDefaults.HistoryMessagesMin, RagDefaults.HistoryMessagesMax),
+            QueryRewriteEnabled = B("QueryRewriteEnabled", RagDefaults.Instance.QueryRewriteEnabled),
             Temperature = F("Temperature", RagDefaults.Instance.Temperature),
             MaxOutputTokens = NI("MaxOutputTokens", RagDefaults.Instance.MaxOutputTokens)
         };
@@ -137,7 +140,10 @@ public class SettingsService(
             RerankProvider = Str("rag.rerank_provider") is { Length: > 0 } p ? p : s.RerankProvider,
             RerankTopN = Math.Clamp(Int("rag.rerank_top_n") ?? s.RerankTopN, 1, 50),
             Temperature = Num("rag.temperature") is { } t ? (float)Math.Clamp(t, 0, 2) : s.Temperature,
-            MaxOutputTokens = Int("rag.max_output_tokens") is { } m ? Math.Clamp(m, 128, 32768) : s.MaxOutputTokens
+            MaxOutputTokens = Int("rag.max_output_tokens") is { } m ? Math.Clamp(m, 128, 32768) : s.MaxOutputTokens,
+            HistoryMessages = Math.Clamp(Int("rag.history_messages") ?? s.HistoryMessages,
+                RagDefaults.HistoryMessagesMin, RagDefaults.HistoryMessagesMax),
+            QueryRewriteEnabled = Bool("rag.query_rewrite_enabled") ?? s.QueryRewriteEnabled
         };
     }
 
@@ -182,6 +188,8 @@ public class SettingsService(
             "rag.rerank_top_n" => s.RerankTopN,
             "rag.temperature" => s.Temperature,
             "rag.max_output_tokens" => s.MaxOutputTokens,
+            "rag.history_messages" => s.HistoryMessages,
+            "rag.query_rewrite_enabled" => s.QueryRewriteEnabled,
             "llm.mode" => llm?.Mode,
             "llm.agnes.base_url" => llm?.AgnesBaseUrl,
             "llm.agnes.chat_model" => llm?.AgnesChatModel,
@@ -307,6 +315,8 @@ public class SettingsService(
                 throw new BusinessRuleException("temperature 须在 0–2 之间");
             case "rag.max_output_tokens" when v.GetInt32() is < 128 or > 32768:
                 throw new BusinessRuleException("max_output_tokens 须在 128–32768 之间");
+            case "rag.history_messages" when v.GetInt32() is < RagDefaults.HistoryMessagesMin or > RagDefaults.HistoryMessagesMax:
+                throw new BusinessRuleException($"历史消息条数须在 {RagDefaults.HistoryMessagesMin}–{RagDefaults.HistoryMessagesMax} 之间");
         }
     }
 }
