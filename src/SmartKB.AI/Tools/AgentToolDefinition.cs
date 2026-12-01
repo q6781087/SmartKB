@@ -22,7 +22,8 @@ public sealed record AgentToolDefinition(
     int TimeoutSeconds = 8,
     int MaxResponseChars = 4000,
     IReadOnlyList<string>? AllowedHosts = null,
-    IReadOnlyList<long>? AllowedKbIds = null);
+    IReadOnlyList<long>? AllowedKbIds = null,
+    bool RequiresApproval = false);
 
 /// <summary>参数定义；location 决定占位符被替换到 path/query 还是 POST body</summary>
 public sealed record ToolParameter(

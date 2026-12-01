@@ -95,7 +95,8 @@ public class GatewayControllerFlowTests
             List<long>? accessibleKbIds, ToolCaller caller, string question,
             List<long> requestedKbIds,
             IReadOnlyList<(ChatMessageRole Role, string Content)> history,
-            ChatRequestOptions? options = null, CancellationToken ct = default)
+            ChatRequestOptions? options = null, IToolApprovalGate? approvalGate = null,
+            CancellationToken ct = default)
         {
             Last = new AskCall(accessibleKbIds, caller, question, requestedKbIds, options, history);
             return new OrchestrationStream(Enumerate(), new InvocationTracker("test-model"));

@@ -128,6 +128,26 @@ function buildHub() {
     streaming.value = false
   })
 
+  // 工具调用审批：只推给发起这次问答的人；拒绝/允许都回传给服务端
+  hub.on('approval_request', async ({ id, toolName, summary }) => {
+    let approved = false
+    try {
+      await ElMessageBox.confirm(
+        `${summary}`,
+        `是否允许执行「${toolName}」？`,
+        { confirmButtonText: '允许执行', cancelButtonText: '拒绝', type: 'warning' }
+      )
+      approved = true
+    } catch {
+      approved = false
+    }
+    try {
+      await hub.invoke('Approve', id, approved)
+    } catch (e) {
+      ElMessage.error(`审批回传失败：${e.message}`)
+    }
+  })
+
   hub.on('error', (message) => {
     const last = messages.value[messages.value.length - 1]
     if (last?.streaming) {

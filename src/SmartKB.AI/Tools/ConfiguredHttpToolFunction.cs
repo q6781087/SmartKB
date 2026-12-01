@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.AI;
 
@@ -7,11 +8,13 @@ namespace SmartKB.AI.Tools;
 /// 把一个后台登记的 HTTP 工具包装成 MAF/AIFunction 可识别的函数。
 /// 与 AIFunctionFactory.Create(委托) 不同：参数 schema 完全来自 sys_agent_tools 的配置，
 /// 客户加一个工具不需要改代码、不需要重新发版。
+/// RequiresApproval 为真时，真正发请求之前先过审批门；没批就不执行。
 /// </summary>
 public sealed class ConfiguredHttpToolFunction(
     AgentToolDefinition definition,
     IHttpToolExecutor executor,
-    Action? onInvoked = null) : AIFunction
+    Action? onInvoked = null,
+    IToolApprovalGate? approvalGate = null) : AIFunction
 {
     private readonly JsonElement _schema = AgentToolValidator.BuildJsonSchema(definition);
 
@@ -24,11 +27,50 @@ public sealed class ConfiguredHttpToolFunction(
     protected override async ValueTask<object?> InvokeCoreAsync(
         AIFunctionArguments arguments, CancellationToken cancellationToken)
     {
-        onInvoked?.Invoke();
         var args = new Dictionary<string, object?>(StringComparer.Ordinal);
         foreach (var pair in arguments)
             args[pair.Key] = pair.Value;
 
+        if (definition.RequiresApproval && approvalGate is not null)
+        {
+            try
+            {
+                var approved = await approvalGate.RequestAsync(
+                    definition.DisplayName, Summarize(args), cancellationToken);
+                if (!approved) return "用户未批准本次调用，操作未执行。";
+            }
+            catch (OperationCanceledException)
+            {
+                return "用户未批准本次调用，操作未执行。";
+            }
+            catch (Exception ex)
+            {
+                // 审批环节出错也不能执行工具，更不能中断整轮问答
+                return $"审批未完成，操作未执行：{ex.Message}";
+            }
+        }
+
+        onInvoked?.Invoke();
         return await executor.InvokeAsync(definition, args, cancellationToken);
     }
+
+    /// <summary>给用户看的调用摘要：工具名和参数，截断到 500 字符</summary>
+    private static string Summarize(IReadOnlyDictionary<string, object?> args)
+    {
+        var sb = new StringBuilder();
+        foreach (var (name, value) in args)
+        {
+            if (sb.Length > 0) sb.Append("，");
+            sb.Append(name).Append('=').Append(Format(value));
+            if (sb.Length >= 500) { sb.Append("……"); break; }
+        }
+        return sb.Length == 0 ? "（无参数）" : sb.ToString();
+    }
+
+    private static string Format(object? value) => value switch
+    {
+        null => "空",
+        JsonElement e => e.ValueKind == JsonValueKind.String ? e.GetString() ?? "" : e.GetRawText(),
+        _ => Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture) ?? ""
+    };
 }
