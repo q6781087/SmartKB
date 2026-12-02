@@ -120,6 +120,8 @@ NuGet 包版本统一在根目录 `Directory.Packages.props` 中管理（CPM）�
 
 共享构建属性（目标框架、可空引用与隐式 using）统一在 `Directory.Build.props` 中配置。仓库级 `NuGet.Config` 显式使用 nuget.org，清除继承的包源；本地开发与 Docker 构建使用同一套配置。
 
+前端统一使用 Vue `3.5.43` 和 pnpm `12.23.0`（建议 Node.js 22 或 24）。安装前运行 `pnpm --version` 确认版本；仅维护 `web/pnpm-lock.yaml`，安装依赖使用 `pnpm install --frozen-lockfile`，新增依赖使用 `pnpm add` 并提交锁文件。安装检查会拒绝其他包管理器或 pnpm 版本。
+
 ```bash
 # 1. 起 PostgreSQL（需 pgvector 扩展）
 docker run -d --name smartkb-pg -p 5432:5432 \
@@ -131,7 +133,7 @@ cd src/SmartKB.Api && dotnet run
 # 验证：http://localhost:5219/openapi/v1.json
 
 # 3. 运行前端（Vite dev，代理 /api 与 /hubs 到 5219）
-cd web && npm install && npm run dev
+cd web && pnpm install --frozen-lockfile && pnpm run dev
 # 打开 http://localhost:5173
 ```
 
