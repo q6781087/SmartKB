@@ -103,11 +103,13 @@ SignalR Ask(sessionId, kbIds, question)
 
 ### Docker 一键部署（生产 / 演示）
 
+以下命令从仓库根目录执行。部署文件集中在 `deploy/`，实际 `.env` 保留在仓库根目录。
+
 ```bash
-cp .env.example .env
+cp deploy/.env.example .env
 # 编辑 .env：至少设置 POSTGRES_PASSWORD、JWT_SECRET_KEY(≥32字符)、
 #            ADMIN_INITIAL_PASSWORD、LLM_API_KEY（或 LLM_AGNES_API_KEY）
-docker compose up -d --build
+docker compose --env-file .env -f deploy/docker-compose.yaml up -d --build
 ```
 
 打开 `http://localhost`（或 `WEB_PORT` 指定端口）→ 登录 → 开箱即用。首次启动自动执行迁移并种子默认管理员 `admin`（初始密码 = `ADMIN_INITIAL_PASSWORD`，未设置时为 `SmartKB@2026`，**登录后立即修改**）。
@@ -135,11 +137,17 @@ cd web && npm install && npm run dev
 
 ### 重新发布（Windows 开发机 → Linux 服务器）
 
-```bat
-publish.bat          :: 编译 → 打包 → 上传 → 备份(.env + pg_dump) → 替换源码 → 重建容器 → 验证
-publish.bat api      :: 同上，只重建 api 容器
-publish.bat web      :: 同上，只重建 web 容器
+原生 .NET 10 file-based 单文件入口，无需额外脚本运行器：
+
+```powershell
+dotnet run --file deploy/publish.cs --          # 全量发布
+dotnet run --file deploy/publish.cs -- api      # 只重建 API
+dotnet run --file deploy/publish.cs -- web      # 只重建 Web
+dotnet run --file deploy/publish.cs -- api --dry-run  # 仅预览，不部署
+dotnet run --file deploy/publish.cs -- --package-only # 仅生成源码包，不连接服务器
 ```
+
+脚本默认从自身所在的 `deploy/` 目录定位仓库根目录，可从任意工作目录启动；`SMARTKB_PROJECT` 可覆盖源码根目录，部署包默认输出到系统临时目录中的 `SmartKB-deploy.tar.gz`。命令行支持 `--project-root`、`--package` 和 `--host` 覆盖配置，且无需按键退出。
 
 支持环境变量覆盖目标主机（`SMARTKB_HOST`）、`DRYRUN=1` 预览、`SKIP_DB_BACKUP=1` 跳过数据库备份。详见 `docs/重新发布手册.md`。
 
@@ -248,7 +256,7 @@ SmartKB.slnx
 │                              Health/ 分项探活、Gateway/ OpenAI 网关、Ldap/ 目录服务
 ├─ tests/SmartKB.Tests         xUnit v3，267 例
 ├─ web/                        Vue3 前端：Chat（问答）/ Admin（管理后台 7 个面板）/ Login
-├─ docker-compose.yml / .env.example / Dockerfile / nginx.conf / publish.bat
+├─ deploy/                     docker-compose.yaml / .env.example / publish.cs（部署配置与发布脚本）
 └─ docs/                       方案设计、部署文档、重新发布手册、知识库可见性诊断 SQL
 ```
 
@@ -269,7 +277,7 @@ dotnet test SmartKB.slnx --collect:"XPlat Code Coverage"
 
 - `docs/方案设计.md` — 设计决策、实现状态对照（§0）、核心流程、范围边界
 - `docs/部署文档.md` — 生产部署、配置项、常见问题
-- `docs/重新发布手册.md` + `publish.bat` — 一键重新发布
+- `docs/重新发布手册.md` + `deploy/publish.cs` — 一键重新发布
 - `docs/kb-visibility-diagnosis.sql` — 知识库可见性问题诊断与补授权脚本
 
 **明确不做**：字段级权限（用文档拆分满足）、自由 Text2SQL、审计请求体记录、HA 编排（Database 队列已支持多实例扩容，负载均衡与告警编排按单机 Compose 交付定位）、LDAP 密码双向同步。
