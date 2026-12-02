@@ -4,7 +4,7 @@
 
 可私有化交付的企业知识库智能问答系统：上传文档、配置字段与权限即可上线。基于 .NET 10 + Microsoft Agent Framework + PostgreSQL(pgvector) 构建，全程无技术堆砌，客户买走的是一套能自己运维的系统。
 
-> 交付状态：全部功能已实现，**178 例单元测试全绿**；8 个 EF 迁移随 API 启动自动应用。设计决策与实现对照见 `docs/方案设计.md`，部署细节见 `docs/部署文档.md`。
+> 交付状态：全部功能已实现，**267 例单元测试全绿**；8 个 EF 迁移随 API 启动自动应用。设计决策与实现对照见 `docs/方案设计.md`，部署细节见 `docs/部署文档.md`。
 
 ## 功能特性
 
@@ -113,6 +113,10 @@ docker compose up -d --build
 打开 `http://localhost`（或 `WEB_PORT` 指定端口）→ 登录 → 开箱即用。首次启动自动执行迁移并种子默认管理员 `admin`（初始密码 = `ADMIN_INITIAL_PASSWORD`，未设置时为 `SmartKB@2026`，**登录后立即修改**）。
 
 ### 本地开发
+
+NuGet 包版本统一在根目录 `Directory.Packages.props` 中管理（CPM）；各项目的 `PackageReference` 只声明包名及引用属性，新增或调整版本时修改中央文件。
+
+共享构建属性（目标框架、可空引用与隐式 using）统一在 `Directory.Build.props` 中配置。仓库级 `NuGet.Config` 显式使用 nuget.org，清除继承的包源；本地开发与 Docker 构建使用同一套配置。
 
 ```bash
 # 1. 起 PostgreSQL（需 pgvector 扩展）
@@ -242,7 +246,7 @@ SmartKB.slnx
 │                              动态 AIFunction、注册表）/ 运行时模型切换（SwitchableChatClient）
 ├─ src/SmartKB.Api             宿主：JWT、12 个控制器、SignalR Hub、全局审计过滤器、
 │                              Health/ 分项探活、Gateway/ OpenAI 网关、Ldap/ 目录服务
-├─ tests/SmartKB.Tests         xUnit 178 例（23 个测试文件）
+├─ tests/SmartKB.Tests         xUnit v3，267 例
 ├─ web/                        Vue3 前端：Chat（问答）/ Admin（管理后台 7 个面板）/ Login
 ├─ docker-compose.yml / .env.example / Dockerfile / nginx.conf / publish.bat
 └─ docs/                       方案设计、部署文档、重新发布手册、知识库可见性诊断 SQL
@@ -252,8 +256,11 @@ SmartKB.slnx
 
 ## 测试
 
+使用 xUnit v3（`xunit.v3.mtp-off`，版本由 CPM 管理），目标框架保持 `net10.0`。选择官方无 MTP 变体以保留 VSTest、Visual Studio 测试发现和 Coverlet 覆盖率采集；测试项目按 v3 要求编译为可执行程序。
+
 ```bash
-dotnet test SmartKB.slnx    # 178 例全绿
+dotnet test SmartKB.slnx    # 267 例全绿
+dotnet test SmartKB.slnx --collect:"XPlat Code Coverage"
 ```
 
 覆盖：权限守卫与文档/工具授权闭环、切分边界、文档归属、检索增强（元数据白名单/操作符/RRF 融合/重排降级）、配置中心与模型运行时切换、审计与容错、健康分级、工具安全边界（host 固定/密钥不回显/响应截断/失败降级）、网关协议（SSE/usage/错误格式/权限闭包）、LDAP 开通与转义、OCR 门槛、队列双模式语义、admin 角色统一、AI 观测聚合（含 PostgreSQL 方言翻译回归）。

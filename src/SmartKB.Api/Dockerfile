@@ -4,6 +4,7 @@ WORKDIR /src
 
 # 先还原（依赖层缓存；只还原 API 及其依赖链，部署包不含 tests）
 COPY SmartKB.slnx ./
+COPY Directory.Build.props Directory.Packages.props NuGet.Config ./
 COPY src/SmartKB.Domain/SmartKB.Domain.csproj src/SmartKB.Domain/
 COPY src/SmartKB.Infrastructure/SmartKB.Infrastructure.csproj src/SmartKB.Infrastructure/
 COPY src/SmartKB.AI/SmartKB.AI.csproj src/SmartKB.AI/

@@ -23,7 +23,7 @@ public class QueryRewriterTests
         var client = new StubChatClient(_ => "“XK7136 铣床主轴轴承的更换周期是多久？”");
         var rewriter = new QueryRewriter(client, NullLogger<QueryRewriter>.Instance);
 
-        var result = await rewriter.RewriteAsync("这个轴承的更换周期是多久？", History);
+        var result = await rewriter.RewriteAsync("这个轴承的更换周期是多久？", History, TestContext.Current.CancellationToken);
 
         Assert.Equal("XK7136 铣床主轴轴承的更换周期是多久？", result);
         Assert.Equal(1, client.Calls);
@@ -35,7 +35,7 @@ public class QueryRewriterTests
         var client = new StubChatClient(_ => "不应该被调用");
         var rewriter = new QueryRewriter(client, NullLogger<QueryRewriter>.Instance);
 
-        var result = await rewriter.RewriteAsync("第一问", []);
+        var result = await rewriter.RewriteAsync("第一问", [], TestContext.Current.CancellationToken);
 
         Assert.Equal("第一问", result);
         Assert.Equal(0, client.Calls);
@@ -52,7 +52,7 @@ public class QueryRewriterTests
             .Select(i => (i % 2 == 1 ? ChatMessageRole.User : ChatMessageRole.Assistant, $"消息{i}"))
             .ToList();
 
-        await rewriter.RewriteAsync("最后的问题", longHistory);
+        await rewriter.RewriteAsync("最后的问题", longHistory, TestContext.Current.CancellationToken);
 
         Assert.NotNull(sent);
         Assert.Equal(ChatRole.System, sent![0].Role);
@@ -70,7 +70,7 @@ public class QueryRewriterTests
         var client = new StubChatClient(_ => "改写后") { OnOptions = o => captured = o };
         var rewriter = new QueryRewriter(client, NullLogger<QueryRewriter>.Instance);
 
-        await rewriter.RewriteAsync("追问", History);
+        await rewriter.RewriteAsync("追问", History, TestContext.Current.CancellationToken);
 
         Assert.NotNull(captured);
         Assert.Null(captured!.Tools);
@@ -113,7 +113,7 @@ public class QueryRewriterTests
         var client = new StubChatClient(_ => modelOutput);
         var rewriter = new QueryRewriter(client, NullLogger<QueryRewriter>.Instance);
 
-        var result = await rewriter.RewriteAsync("这个轴承的更换周期？", History);
+        var result = await rewriter.RewriteAsync("这个轴承的更换周期？", History, TestContext.Current.CancellationToken);
 
         Assert.Equal("这个轴承的更换周期？", result);
     }
@@ -124,7 +124,7 @@ public class QueryRewriterTests
         var client = new StubChatClient(_ => throw new HttpRequestException("模型服务不可用"));
         var rewriter = new QueryRewriter(client, NullLogger<QueryRewriter>.Instance);
 
-        var result = await rewriter.RewriteAsync("追问", History);
+        var result = await rewriter.RewriteAsync("追问", History, TestContext.Current.CancellationToken);
 
         Assert.Equal("追问", result);
     }

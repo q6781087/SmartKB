@@ -30,7 +30,7 @@ public class KbAccessGuardTests
         var (db, guard) = await SetupAsync();
         await using var scope = db;
 
-        var ex = await Assert.ThrowsAsync<ForbiddenException>(() => guard.AssertManageAsync(10));
+        var ex = await Assert.ThrowsAsync<ForbiddenException>(() => guard.AssertManageAsync(10, TestContext.Current.CancellationToken));
         Assert.Contains("无权管理", ex.Message);
     }
 
@@ -40,9 +40,9 @@ public class KbAccessGuardTests
         var (db, guard) = await SetupAsync();
         await using var scope = db;
 
-        await guard.AssertManageAsync(20);
-        await guard.AssertReadAsync(20); // Manage 隐含 Read
-        await guard.AssertReadAsync(10);
+        await guard.AssertManageAsync(20, TestContext.Current.CancellationToken);
+        await guard.AssertReadAsync(20, TestContext.Current.CancellationToken); // Manage 隐含 Read
+        await guard.AssertReadAsync(10, TestContext.Current.CancellationToken);
     }
 
     [Fact]
@@ -51,9 +51,9 @@ public class KbAccessGuardTests
         var (db, guard) = await SetupAsync();
         await using var scope = db;
 
-        await Assert.ThrowsAsync<ForbiddenException>(() => guard.AssertManageAsync(30));
-        await Assert.ThrowsAsync<ForbiddenException>(() => guard.AssertReadAsync(30));
-        await Assert.ThrowsAsync<ForbiddenException>(() => guard.AssertReadAsync(999));
+        await Assert.ThrowsAsync<ForbiddenException>(() => guard.AssertManageAsync(30, TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<ForbiddenException>(() => guard.AssertReadAsync(30, TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<ForbiddenException>(() => guard.AssertReadAsync(999, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -62,8 +62,8 @@ public class KbAccessGuardTests
         var (db, guard) = await SetupAsync(isAdmin: true);
         await using var scope = db;
 
-        await guard.AssertManageAsync(30);
-        await guard.AssertReadAsync(30);
+        await guard.AssertManageAsync(30, TestContext.Current.CancellationToken);
+        await guard.AssertReadAsync(30, TestContext.Current.CancellationToken);
         guard.AssertAdmin();
     }
 
@@ -88,10 +88,10 @@ public class KbAccessGuardTests
         {
             KbId = 40, RoleId = 7, Level = PermissionLevel.Manage
         });
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         var guard = new KbAccessGuard(db, new FakeCurrentUser(2));
-        await guard.AssertManageAsync(40);
-        await Assert.ThrowsAsync<ForbiddenException>(() => guard.AssertManageAsync(10));
+        await guard.AssertManageAsync(40, TestContext.Current.CancellationToken);
+        await Assert.ThrowsAsync<ForbiddenException>(() => guard.AssertManageAsync(10, TestContext.Current.CancellationToken));
     }
 }

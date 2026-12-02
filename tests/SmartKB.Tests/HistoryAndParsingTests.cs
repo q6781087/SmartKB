@@ -56,7 +56,7 @@ public class ChatHistoryTests
         var db = TestDb.Create();
         var session = new ChatSession { UserId = 1 };
         db.ChatSessions.Add(session);
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         var chat = new ChatService(db);
         await chat.AddUserMessageAsync(1, session.Id, "问题A");
         await chat.SaveAssistantMessageAsync(session.Id, "（本次回答未完成，请重新提问）", null);
@@ -76,7 +76,7 @@ public class ChatHistoryTests
         var db = TestDb.Create();
         var session = new ChatSession { UserId = 1 };
         db.ChatSessions.Add(session);
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         var chat = new ChatService(db);
         await chat.AddUserMessageAsync(1, session.Id, "问1");
         await chat.SaveAssistantMessageAsync(session.Id, "答1", null);
@@ -131,7 +131,7 @@ public class XlsxDateParsingTests
                 workbook.SaveAs(path);
             }
 
-            var parsed = await new XlsxDocumentParser().ParseAsync(path);
+            var parsed = await new XlsxDocumentParser().ParseAsync(path, TestContext.Current.CancellationToken);
 
             var rows = Assert.IsType<List<Dictionary<string, string>>>(parsed.LedgerRows);
             Assert.Equal(2, rows.Count);
@@ -231,11 +231,11 @@ public class ContextSettingsTests
             new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build(), new SettingsCache());
 
         await Assert.ThrowsAsync<BusinessRuleException>(() =>
-            svc.UpdateAsync(O(("rag.history_messages", "999"))));
+            svc.UpdateAsync(O(("rag.history_messages", "999")), TestContext.Current.CancellationToken));
         await Assert.ThrowsAsync<BusinessRuleException>(() =>
-            svc.UpdateAsync(O(("rag.query_rewrite_enabled", "\"yes\""))));
+            svc.UpdateAsync(O(("rag.query_rewrite_enabled", "\"yes\"")), TestContext.Current.CancellationToken));
 
-        var saved = await svc.UpdateAsync(O(("rag.history_messages", "12"), ("rag.query_rewrite_enabled", "false")));
+        var saved = await svc.UpdateAsync(O(("rag.history_messages", "12"), ("rag.query_rewrite_enabled", "false")), TestContext.Current.CancellationToken);
         Assert.Equal(12, saved.HistoryMessages);
         Assert.False(saved.QueryRewriteEnabled);
     }

@@ -18,7 +18,7 @@ public class CreateKnowledgeBaseTests
         {
             Id = 3, Username = "builder", DisplayName = "建库者", PasswordHash = "x"
         });
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         var current = new FakeCurrentUser(3);
         var guard = new KbAccessGuard(db, current);
@@ -28,7 +28,7 @@ public class CreateKnowledgeBaseTests
             new SaveKnowledgeBaseRequest("新库", null, "[]", false));
 
         Assert.True(created.Id > 0);
-        await guard.AssertManageAsync(created.Id); // 不抛即通过
+        await guard.AssertManageAsync(created.Id, TestContext.Current.CancellationToken); // 不抛即通过
         var list = await svc.GetListAsync(3, isAdmin: false);
         Assert.Contains(list, k => k.Id == created.Id);
     }

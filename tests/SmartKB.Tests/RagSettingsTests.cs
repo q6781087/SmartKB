@@ -129,19 +129,19 @@ public class RagSettingsTests
         var svc = NewService();
 
         await Assert.ThrowsAsync<BusinessRuleException>(() =>
-            svc.UpdateAsync(O(("evil.key", "1"))));
+            svc.UpdateAsync(O(("evil.key", "1")), TestContext.Current.CancellationToken));
         await Assert.ThrowsAsync<BusinessRuleException>(() =>
-            svc.UpdateAsync(O(("rag.top_k", "\"abc\""))));
+            svc.UpdateAsync(O(("rag.top_k", "\"abc\"")), TestContext.Current.CancellationToken));
         await Assert.ThrowsAsync<BusinessRuleException>(() =>
-            svc.UpdateAsync(O(("rag.top_k", "999"))));
+            svc.UpdateAsync(O(("rag.top_k", "999")), TestContext.Current.CancellationToken));
         await Assert.ThrowsAsync<BusinessRuleException>(() =>
-            svc.UpdateAsync(O(("rag.rerank_provider", "\"Unknown\""))));
+            svc.UpdateAsync(O(("rag.rerank_provider", "\"Unknown\"")), TestContext.Current.CancellationToken));
         await Assert.ThrowsAsync<BusinessRuleException>(() =>
-            svc.UpdateAsync(O(("rag.temperature", "3.5"))));
+            svc.UpdateAsync(O(("rag.temperature", "3.5")), TestContext.Current.CancellationToken));
         await Assert.ThrowsAsync<BusinessRuleException>(() =>
-            svc.UpdateAsync(new Dictionary<string, JsonElement>()));
+            svc.UpdateAsync(new Dictionary<string, JsonElement>(), TestContext.Current.CancellationToken));
 
-        var all = await svc.GetAllAsync();
+        var all = await svc.GetAllAsync(TestContext.Current.CancellationToken);
         Assert.Equal(RagDefaults.Instance.TopK, all.Effective.TopK);
         Assert.All(all.Items, i => Assert.Equal("default", i.Source));
     }
@@ -154,13 +154,13 @@ public class RagSettingsTests
         var effective = await svc.UpdateAsync(O(
             ("rag.top_k", "12"),
             ("rag.system_prompt", "\"只依据合同回答\""),
-            ("rag.hybrid_enabled", "true")));
+            ("rag.hybrid_enabled", "true")), TestContext.Current.CancellationToken);
 
         Assert.Equal(12, effective.TopK);
         Assert.Equal("只依据合同回答", effective.SystemPrompt);
         Assert.True(effective.HybridEnabled);
 
-        var all = await svc.GetAllAsync();
+        var all = await svc.GetAllAsync(TestContext.Current.CancellationToken);
         Assert.Equal(12, all.Effective.TopK);
         Assert.Equal("database", all.Items.Single(i => i.Key == "rag.top_k").Source);
         Assert.Equal("default", all.Items.Single(i => i.Key == "rag.rerank_enabled").Source);
@@ -171,10 +171,10 @@ public class RagSettingsTests
     public async Task null数值可保存_生效值回退默认()
     {
         var svc = NewService();
-        await svc.UpdateAsync(O(("rag.temperature", "1.5")));
-        Assert.Equal(1.5f, (await svc.GetAsync()).Temperature);
+        await svc.UpdateAsync(O(("rag.temperature", "1.5")), TestContext.Current.CancellationToken);
+        Assert.Equal(1.5f, (await svc.GetAsync(TestContext.Current.CancellationToken)).Temperature);
 
-        var effective = await svc.UpdateAsync(O(("rag.temperature", "null")));
+        var effective = await svc.UpdateAsync(O(("rag.temperature", "null")), TestContext.Current.CancellationToken);
         Assert.Equal(RagDefaults.Instance.Temperature, effective.Temperature);
     }
 
@@ -182,14 +182,14 @@ public class RagSettingsTests
     public async Task 重置_删除全部覆盖并回到默认()
     {
         var svc = NewService();
-        await svc.UpdateAsync(O(("rag.top_k", "20"), ("rag.rerank_enabled", "true")));
-        Assert.Equal(20, (await svc.GetAsync()).TopK);
+        await svc.UpdateAsync(O(("rag.top_k", "20"), ("rag.rerank_enabled", "true")), TestContext.Current.CancellationToken);
+        Assert.Equal(20, (await svc.GetAsync(TestContext.Current.CancellationToken)).TopK);
 
-        var effective = await svc.ResetAsync();
+        var effective = await svc.ResetAsync(TestContext.Current.CancellationToken);
         Assert.Equal(RagDefaults.Instance.TopK, effective.TopK);
         Assert.False(effective.RerankEnabled);
 
-        var all = await svc.GetAllAsync();
+        var all = await svc.GetAllAsync(TestContext.Current.CancellationToken);
         Assert.All(all.Items, i => Assert.Equal("default", i.Source));
     }
 }

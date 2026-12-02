@@ -107,14 +107,14 @@ public class AdminRoleUnificationTests
     {
         await using var db = TestDb.Create();
         db.Roles.Add(AdminRole());
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         var svc = new UserService(db);
 
         var dto = await svc.CreateAsync(new CreateUserRequest(
             "lee", "password123", "Lee", null, IsAdmin: false, [1]));
 
         Assert.True(dto.IsAdmin);
-        var entity = await db.Users.Include(u => u.Roles).SingleAsync();
+        var entity = await db.Users.Include(u => u.Roles).SingleAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.True(entity.IsAdmin);
         Assert.True(entity.IsSystemAdmin());
     }
@@ -129,7 +129,7 @@ public class AdminRoleUnificationTests
             "lee", "password123", "Lee", null, IsAdmin: true, []));
 
         Assert.False(dto.IsAdmin);
-        Assert.False((await db.Users.SingleAsync()).IsAdmin);
+        Assert.False((await db.Users.SingleAsync(cancellationToken: TestContext.Current.CancellationToken)).IsAdmin);
     }
 
     [Fact]
@@ -137,7 +137,7 @@ public class AdminRoleUnificationTests
     {
         await using var db = TestDb.Create();
         db.Roles.Add(AdminRole());
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         var svc = new UserService(db);
         var created = await svc.CreateAsync(new CreateUserRequest(
             "lee", "password123", "Lee", null, false, [1]));
@@ -147,7 +147,7 @@ public class AdminRoleUnificationTests
             new UpdateUserRequest("Lee2", null, true, IsAdmin: true, []));
 
         Assert.False(updated.IsAdmin);
-        Assert.False((await db.Users.SingleAsync()).IsAdmin);
+        Assert.False((await db.Users.SingleAsync(cancellationToken: TestContext.Current.CancellationToken)).IsAdmin);
     }
 
     // ---------- 下游消费方 ----------
@@ -164,7 +164,7 @@ public class AdminRoleUnificationTests
             PasswordHash = BCrypt.Net.BCrypt.HashPassword("password123"),
             IsAdmin = false, Roles = [role]
         });
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         var svc = new AuthService(db, new TokenService(JwtConfig()), new NoLdap(),
             Options.Create(new LdapOptions()));
@@ -185,7 +185,7 @@ public class AdminRoleUnificationTests
             Id = 1, Username = "lee", DisplayName = "Lee", PasswordHash = "x",
             IsAdmin = false, Roles = [role]
         });
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         var svc = new PermissionService(db, new KbAccessGuard(db, new FakeCurrentUser(1)));
         Assert.Null(await svc.GetAccessibleKbIdsAsync(1));

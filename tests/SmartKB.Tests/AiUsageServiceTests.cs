@@ -37,7 +37,7 @@ public class AiUsageServiceTests
             Log(day.AddHours(1), success: true, totalTokens: 100, totalMs: 1000),
             Log(day.AddHours(2), success: false, totalTokens: 200, totalMs: 3000),
             Log(day.AddHours(3), success: true, totalTokens: null, totalMs: 2000));
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         var result = await NewService(db).GetDailyAsync(30);
 
@@ -60,7 +60,7 @@ public class AiUsageServiceTests
             Log(today.AddHours(9), totalTokens: 10, totalMs: 500),
             Log(today.AddDays(-1).AddHours(9), totalTokens: 20, totalMs: 700),
             Log(today.AddDays(-1).AddHours(18), totalTokens: 30, totalMs: 900));
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         var result = await NewService(db).GetDailyAsync(30);
 
@@ -79,7 +79,7 @@ public class AiUsageServiceTests
         db.AiInvocationLogs.AddRange(
             Log(DateTime.UtcNow.AddDays(-1)),
             Log(DateTime.UtcNow.AddDays(-40)));
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         var result = await NewService(db).GetDailyAsync(30);
 
@@ -95,7 +95,7 @@ public class AiUsageServiceTests
 
         await using var db = TestDb.Create();
         db.AiInvocationLogs.Add(Log(DateTime.UtcNow, totalTokens: null));
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         var d = Assert.Single(await NewService(db).GetDailyAsync(30));
         Assert.Null(d.Tokens);
@@ -112,7 +112,7 @@ public class AiUsageServiceTests
         {
             Id = 1, Username = "tester", PasswordHash = "x", DisplayName = "测试用户"
         });
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         await svc.LogAsync(Log(DateTime.UtcNow, success: true, totalTokens: 100, totalMs: 1000));
         await svc.LogAsync(Log(DateTime.UtcNow, success: false, totalTokens: 50, totalMs: 2000));
 

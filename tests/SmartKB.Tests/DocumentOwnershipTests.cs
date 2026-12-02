@@ -48,7 +48,7 @@ public class DocumentOwnershipTests
 
         var ex = await Assert.ThrowsAsync<BusinessRuleException>(() => svc.DeleteAsync(20, 5));
         Assert.Contains("不属于该知识库", ex.Message);
-        Assert.Equal(1, await db.Documents.CountAsync());
+        Assert.Equal(1, await db.Documents.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -60,7 +60,7 @@ public class DocumentOwnershipTests
         var ex = await Assert.ThrowsAsync<BusinessRuleException>(() => svc.RetryAsync(20, 5));
         Assert.Contains("不属于该知识库", ex.Message);
         Assert.Equal(DocumentStatus.Failed,
-            (await db.Documents.SingleAsync()).Status);
+            (await db.Documents.SingleAsync(cancellationToken: TestContext.Current.CancellationToken)).Status);
     }
 
     [Fact]
@@ -72,7 +72,7 @@ public class DocumentOwnershipTests
         using var stream = new MemoryStream([1, 2, 3]);
         await Assert.ThrowsAsync<ForbiddenException>(() =>
             svc.UploadAsync(10, stream, "a.pdf", 2, null));
-        Assert.Equal(1, await db.Documents.CountAsync());
+        Assert.Equal(1, await db.Documents.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]

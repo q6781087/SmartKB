@@ -50,7 +50,7 @@ public class HealthProbeTests
                 ("Llm:Agnes:ApiKey", ""),
                 ("SmartKB:FileStoragePath", dir));
 
-            var report = await NewProbe(db, config).CheckAsync();
+            var report = await NewProbe(db, config).CheckAsync(TestContext.Current.CancellationToken);
 
             Assert.Equal("degraded", report.Status);
             Assert.Equal("ok", report.Db); // 兼容旧版 { status, db } 字段
@@ -79,7 +79,7 @@ public class HealthProbeTests
                 ("Llm:Cloud:ApiKey", "SuperSecret-Key"),
                 ("SmartKB:FileStoragePath", dir));
 
-            var report = await NewProbe(db, config, new HttpClient(new NoNetworkHandler())).CheckAsync();
+            var report = await NewProbe(db, config, new HttpClient(new NoNetworkHandler())).CheckAsync(TestContext.Current.CancellationToken);
 
             Assert.Equal("degraded", report.Status); // 不是 unhealthy，避免编排器重启容器
             Assert.Equal("degraded", report.Checks.Single(c => c.Name == "llm").Status);
@@ -106,7 +106,7 @@ public class HealthProbeTests
                 ("Llm:Agnes:ApiKey", ""),
                 ("SmartKB:FileStoragePath", dir));
 
-            var report = await NewProbe(db, config).CheckAsync();
+            var report = await NewProbe(db, config).CheckAsync(TestContext.Current.CancellationToken);
 
             Assert.Equal("unhealthy", report.Status);
             Assert.Equal("error", report.Db);
@@ -134,8 +134,8 @@ public class HealthProbeTests
                 ("SmartKB:FileStoragePath", dir));
             var probe = NewProbe(db, config, new HttpClient(handler), new HealthCheckCache());
 
-            var first = await probe.CheckAsync();
-            var second = await probe.CheckAsync();
+            var first = await probe.CheckAsync(TestContext.Current.CancellationToken);
+            var second = await probe.CheckAsync(TestContext.Current.CancellationToken);
 
             Assert.Same(first, second);
             Assert.Equal(1, handler.Calls);
