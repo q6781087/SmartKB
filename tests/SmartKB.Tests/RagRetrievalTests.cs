@@ -159,7 +159,7 @@ public class RagRetrievalTests
         };
 
         var ranked = await new HeuristicRerankProvider()
-            .RerankAsync("HT-2025-001 合同金额", candidates, topN: 2);
+            .RerankAsync("HT-2025-001 合同金额", candidates, topN: 2, ct: TestContext.Current.CancellationToken);
 
         Assert.Equal(2L, ranked[0]);
         Assert.Equal(2, ranked.Count);
@@ -174,21 +174,20 @@ public class RagRetrievalTests
             new(1, "甲内容", 0.1f), new(2, "乙内容", 0.9f), new(3, "丙内容", 0.5f)
         };
 
-        var top1 = await provider.RerankAsync("HT-2025-001 合同", candidates, topN: 1);
+        var top1 = await provider.RerankAsync("HT-2025-001 合同", candidates, topN: 1, ct: TestContext.Current.CancellationToken);
         Assert.Single(top1);
 
         // 单字中文不产生关键词 → coverage 全 0，只剩融合分
-        var byScore = await provider.RerankAsync("啊", candidates, topN: 3);
+        var byScore = await provider.RerankAsync("啊", candidates, topN: 3, ct: TestContext.Current.CancellationToken);
         Assert.Equal([2L, 3L, 1L], byScore);
-        Assert.Empty(await provider.RerankAsync("x", [], topN: 3));
+        Assert.Empty(await provider.RerankAsync("x", [], topN: 3, ct: TestContext.Current.CancellationToken));
     }
 
     [Fact]
     public async Task 未知重排实现_回退启发式_不因配置写错而中断问答()
     {
         var service = new RerankService([new HeuristicRerankProvider()]);
-        var ranked = await service.RerankAsync("NotExistProvider", "合同金额",
-            [new RerankCandidate(7, "合同金额 500 万", 0.6f)], topN: 1);
+        var ranked = await service.RerankAsync("NotExistProvider", "合同金额", [new RerankCandidate(7, "合同金额 500 万", 0.6f)], topN: 1, ct: TestContext.Current.CancellationToken);
 
         Assert.Equal([7L], ranked);
     }

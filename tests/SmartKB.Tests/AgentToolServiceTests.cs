@@ -58,13 +58,13 @@ public class AgentToolServiceTests
         var scope = New();
         using var db = scope.Db;
         await Assert.ThrowsAsync<BusinessRuleException>(() =>
-            scope.Service.CreateAsync(Dto(url: "/relative/api/{device_no}")));
+            scope.Service.CreateAsync(Dto(url: "/relative/api/{device_no}"), TestContext.Current.CancellationToken));
 
         await Assert.ThrowsAsync<BusinessRuleException>(() =>
-            scope.Service.CreateAsync(Dto(name: "search_knowledge")));
+            scope.Service.CreateAsync(Dto(name: "search_knowledge"), TestContext.Current.CancellationToken));
 
         await Assert.ThrowsAsync<BusinessRuleException>(() =>
-            scope.Service.CreateAsync(Dto(url: "https://erp.internal/api/{undeclared}")));
+            scope.Service.CreateAsync(Dto(url: "https://erp.internal/api/{undeclared}"), TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -72,11 +72,11 @@ public class AgentToolServiceTests
     {
         var scope = New("erp.internal");
         using var db = scope.Db;
-        var ok = await scope.Service.CreateAsync(Dto());
+        var ok = await scope.Service.CreateAsync(Dto(), TestContext.Current.CancellationToken);
         Assert.Equal("query_device", ok.Name);
 
         await Assert.ThrowsAsync<BusinessRuleException>(() =>
-            scope.Service.CreateAsync(Dto(name: "other_tool", url: "https://evil.example.com/api/{device_no}")));
+            scope.Service.CreateAsync(Dto(name: "other_tool", url: "https://evil.example.com/api/{device_no}"), TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -84,9 +84,9 @@ public class AgentToolServiceTests
     {
         var scope = New();
         using var db = scope.Db;
-        await scope.Service.CreateAsync(Dto());
+        await scope.Service.CreateAsync(Dto(), TestContext.Current.CancellationToken);
         await Assert.ThrowsAsync<BusinessRuleException>(() =>
-            scope.Service.CreateAsync(Dto(name: "query_device")));
+            scope.Service.CreateAsync(Dto(name: "query_device"), TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -94,20 +94,20 @@ public class AgentToolServiceTests
     {
         var scope = New();
         using var db = scope.Db;
-        var created = await scope.Service.CreateAsync(Dto());
+        var created = await scope.Service.CreateAsync(Dto(), TestContext.Current.CancellationToken);
 
-        var loaded = await scope.Registry.GetEnabledAsync();
+        var loaded = await scope.Registry.GetEnabledAsync(TestContext.Current.CancellationToken);
         Assert.Single(loaded);
         Assert.Equal("query_device", loaded[0].Name);
 
-        await scope.Service.SetEnabledAsync(created.Id, false);
-        Assert.Empty(await scope.Registry.GetEnabledAsync());
+        await scope.Service.SetEnabledAsync(created.Id, false, TestContext.Current.CancellationToken);
+        Assert.Empty(await scope.Registry.GetEnabledAsync(TestContext.Current.CancellationToken));
 
-        await scope.Service.SetEnabledAsync(created.Id, true);
-        Assert.Single(await scope.Registry.GetEnabledAsync());
+        await scope.Service.SetEnabledAsync(created.Id, true, TestContext.Current.CancellationToken);
+        Assert.Single(await scope.Registry.GetEnabledAsync(TestContext.Current.CancellationToken));
 
-        await scope.Service.DeleteAsync(created.Id);
-        Assert.Empty(await scope.Registry.GetEnabledAsync());
+        await scope.Service.DeleteAsync(created.Id, TestContext.Current.CancellationToken);
+        Assert.Empty(await scope.Registry.GetEnabledAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -127,9 +127,9 @@ public class AgentToolServiceTests
             HttpMethod = "GET", UrlTemplate = "https://erp.internal/api/ping",
             ParametersJson = "[]", Enabled = true
         });
-        await scope.Db.SaveChangesAsync();
+        await scope.Db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        var loaded = await scope.Registry.GetEnabledAsync();
+        var loaded = await scope.Registry.GetEnabledAsync(TestContext.Current.CancellationToken);
         Assert.Single(loaded);
         Assert.Equal("good_tool", loaded[0].Name);
     }
@@ -140,10 +140,10 @@ public class AgentToolServiceTests
         var scope = New();
         using var db = scope.Db;
         for (var i = 0; i < AgentToolRegistry.MaxEnabledTools; i++)
-            await scope.Service.CreateAsync(Dto(name: $"tool_{i}"));
+            await scope.Service.CreateAsync(Dto(name: $"tool_{i}"), TestContext.Current.CancellationToken);
 
         await Assert.ThrowsAsync<BusinessRuleException>(() =>
-            scope.Service.CreateAsync(Dto(name: "one_too_many")));
+            scope.Service.CreateAsync(Dto(name: "one_too_many"), TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -151,20 +151,20 @@ public class AgentToolServiceTests
     {
         var scope = New();
         using var db = scope.Db;
-        var created = await scope.Service.CreateAsync(Dto());
+        var created = await scope.Service.CreateAsync(Dto(), TestContext.Current.CancellationToken);
 
         var args = new Dictionary<string, JsonElement>
         {
             ["device_no"] = JsonSerializer.SerializeToElement("D-1")
         };
-        var result = await scope.Service.TestAsync(new AgentToolTestDto(created.Id, args));
+        var result = await scope.Service.TestAsync(new AgentToolTestDto(created.Id, args), TestContext.Current.CancellationToken);
         Assert.True(result.Success);
         Assert.Equal("模拟上游返回", result.Output);
 
         var updated = await scope.Service.UpdateAsync(created.Id, Dto() with
         {
             DisplayName = "新名称", MaxResponseChars = 2000
-        });
+        }, TestContext.Current.CancellationToken);
         Assert.Equal("新名称", updated.DisplayName);
         Assert.Equal(2000, updated.MaxResponseChars);
     }
@@ -179,7 +179,7 @@ public class AgentToolServiceTests
             var scope = New();
         using var db = scope.Db;
             var dto = Dto() with { AuthHeaderName = "X-Api-Key", AuthEnvVar = env };
-            var created = await scope.Service.CreateAsync(dto);
+            var created = await scope.Service.CreateAsync(dto, TestContext.Current.CancellationToken);
 
             Assert.True(created.SecretConfigured);
             Assert.DoesNotContain("plain-secret-should-not-leak", JsonSerializer.Serialize(created));

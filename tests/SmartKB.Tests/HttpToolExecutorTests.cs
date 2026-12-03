@@ -73,7 +73,7 @@ public class HttpToolExecutorTests
     {
         var (executor, handler) = New(_ => Json("{\"status\":\"运行\"}"));
         var result = await executor.InvokeDetailedAsync(Def(), Args(
-            ("device_no", "evil.example.com/../../admin?x=1"), ("year", "2025")));
+            ("device_no", "evil.example.com/../../admin?x=1"), ("year", "2025")), TestContext.Current.CancellationToken);
 
         Assert.True(result.Success);
         Assert.Contains("运行", result.Output);
@@ -86,7 +86,7 @@ public class HttpToolExecutorTests
     public async Task 缺少必填参数直接返回可读错误且不发请求()
     {
         var (executor, handler) = New(_ => Json("{}"));
-        var result = await executor.InvokeDetailedAsync(Def(), Args());
+        var result = await executor.InvokeDetailedAsync(Def(), Args(), TestContext.Current.CancellationToken);
 
         Assert.False(result.Success);
         Assert.Contains("device_no", result.Output);
@@ -102,9 +102,7 @@ public class HttpToolExecutorTests
         try
         {
             var (executor, handler) = New(_ => Json("{\"ok\":true}"));
-            var result = await executor.InvokeDetailedAsync(
-                Def(authHeader: "Authorization", authEnv: env, prefix: "Bearer "),
-                Args(("device_no", "D-1")));
+            var result = await executor.InvokeDetailedAsync(Def(authHeader: "Authorization", authEnv: env, prefix: "Bearer "), Args(("device_no", "D-1")), TestContext.Current.CancellationToken);
 
             Assert.True(result.Success);
             Assert.Contains($"Bearer {secret}", handler.Last!.Headers);
@@ -122,8 +120,7 @@ public class HttpToolExecutorTests
         const string env = "SMARTKB_TEST_MISSING_TOKEN";
         Environment.SetEnvironmentVariable(env, null);
         var (executor, handler) = New(_ => Json("{}"));
-        var result = await executor.InvokeDetailedAsync(
-            Def(authHeader: "X-Api-Key", authEnv: env), Args(("device_no", "D-1")));
+        var result = await executor.InvokeDetailedAsync(Def(authHeader: "X-Api-Key", authEnv: env), Args(("device_no", "D-1")), TestContext.Current.CancellationToken);
 
         Assert.False(result.Success);
         Assert.Contains(env, result.Output);
@@ -134,8 +131,7 @@ public class HttpToolExecutorTests
     public async Task 响应按字符截断()
     {
         var (executor, _) = New(_ => Json(new string('x', 20000)));
-        var result = await executor.InvokeDetailedAsync(
-            Def(maxChars: 500), Args(("device_no", "D-1")));
+        var result = await executor.InvokeDetailedAsync(Def(maxChars: 500), Args(("device_no", "D-1")), TestContext.Current.CancellationToken);
 
         Assert.True(result.Success);
         Assert.Contains("响应已截断", result.Output);
@@ -153,11 +149,11 @@ public class HttpToolExecutorTests
             }
         };
         var (e1, _) = New(_ => binary);
-        var r1 = await e1.InvokeDetailedAsync(Def(), Args(("device_no", "D-1")));
+        var r1 = await e1.InvokeDetailedAsync(Def(), Args(("device_no", "D-1")), TestContext.Current.CancellationToken);
         Assert.Contains("非文本内容", r1.Output);
 
         var (e2, _) = New(_ => Json("{\"err\":\"boom\"}", HttpStatusCode.InternalServerError));
-        var r2 = await e2.InvokeDetailedAsync(Def(), Args(("device_no", "D-1")));
+        var r2 = await e2.InvokeDetailedAsync(Def(), Args(("device_no", "D-1")), TestContext.Current.CancellationToken);
         Assert.False(r2.Success);
         Assert.Contains("500", r2.Output);
     }
@@ -168,7 +164,7 @@ public class HttpToolExecutorTests
         var resp = new HttpResponseMessage(HttpStatusCode.Found);
         resp.Headers.Location = new Uri("http://169.254.169.254/latest/meta-data");
         var (executor, _) = New(_ => resp);
-        var result = await executor.InvokeDetailedAsync(Def(), Args(("device_no", "D-1")));
+        var result = await executor.InvokeDetailedAsync(Def(), Args(("device_no", "D-1")), TestContext.Current.CancellationToken);
 
         Assert.False(result.Success);
         Assert.Contains("不跟随", result.Output);
@@ -178,8 +174,7 @@ public class HttpToolExecutorTests
     public async Task 超时降级为文本_不影响主流程()
     {
         var (executor, _) = New(_ => Json("{}"), TimeSpan.FromSeconds(5));
-        var result = await executor.InvokeDetailedAsync(
-            Def(timeout: 1), Args(("device_no", "D-1")));
+        var result = await executor.InvokeDetailedAsync(Def(timeout: 1), Args(("device_no", "D-1")), TestContext.Current.CancellationToken);
 
         Assert.False(result.Success);
         Assert.Contains("超时", result.Output);
@@ -195,7 +190,7 @@ public class HttpToolExecutorTests
             body: "{\"deviceNo\":{device_no},\"year\":{year}}");
         var (executor, handler) = New(_ => Json("{\"ok\":true}"));
         var result = await executor.InvokeDetailedAsync(def, Args(
-            ("device_no", "A\"B"), ("year", 2025)));
+            ("device_no", "A\"B"), ("year", 2025)), TestContext.Current.CancellationToken);
 
         Assert.True(result.Success);
         using var doc = JsonDocument.Parse(handler.Last!.Body!);
@@ -241,7 +236,7 @@ public class HttpToolExecutorTests
         Assert.True(fn.JsonSchema.GetProperty("properties").TryGetProperty("device_no", out _));
 
         var args = new AIFunctionArguments(new Dictionary<string, object?> { ["device_no"] = "D-1" });
-        var result = await fn.InvokeAsync(args);
+        var result = await fn.InvokeAsync(args, TestContext.Current.CancellationToken);
 
         Assert.Equal("设备正常", result?.ToString());
         Assert.Equal(1, calls);

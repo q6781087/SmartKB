@@ -71,18 +71,18 @@ public class DocumentAclTests
 
         // 悬空用户
         await Assert.ThrowsAsync<BusinessRuleException>(() =>
-            manager.SetGrantsAsync(10, 1, new SetDocumentGrantsDto([999], [])));
+            manager.SetGrantsAsync(10, 1, new SetDocumentGrantsDto([999], []), TestContext.Current.CancellationToken));
         // 跨库文档
         await Assert.ThrowsAsync<BusinessRuleException>(() =>
-            manager.SetGrantsAsync(20, 1, new SetDocumentGrantsDto([2], [])));
+            manager.SetGrantsAsync(20, 1, new SetDocumentGrantsDto([2], []), TestContext.Current.CancellationToken));
 
-        var after = await manager.SetGrantsAsync(10, 1, new SetDocumentGrantsDto([2], [5]));
+        var after = await manager.SetGrantsAsync(10, 1, new SetDocumentGrantsDto([2], [5]), TestContext.Current.CancellationToken);
         Assert.Equal([2L], after.UserIds);
         Assert.Equal([5L], after.RoleIds);
 
         // 全量覆盖：先设用户再清空，恢复"跟随库权限"
-        await manager.SetGrantsAsync(10, 1, new SetDocumentGrantsDto([], []));
-        var cleared = await manager.GetGrantsAsync(10, 1);
+        await manager.SetGrantsAsync(10, 1, new SetDocumentGrantsDto([], []), TestContext.Current.CancellationToken);
+        var cleared = await manager.GetGrantsAsync(10, 1, TestContext.Current.CancellationToken);
         Assert.Empty(cleared.UserIds);
         Assert.Empty(cleared.RoleIds);
     }

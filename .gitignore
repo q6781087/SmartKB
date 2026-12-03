@@ -21,6 +21,9 @@ web/.npm-cache/
 .vscode/
 *.log
 *.tmp
+artifacts/
+TestResults/
+.aspire/
 SmartKB-deploy.tar.gz
 *.tar.gz
 docs/方案设计.md

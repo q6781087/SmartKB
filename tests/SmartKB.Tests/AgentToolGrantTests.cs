@@ -61,19 +61,19 @@ public class AgentToolGrantTests
         var scope = New();
         using var db = scope.Db;
         var p = SeedPrincipals(db);
-        await scope.Service.CreateAsync(Dto("open_tool"));
-        var limited = await scope.Service.CreateAsync(Dto("limited_tool"));
+        await scope.Service.CreateAsync(Dto("open_tool"), TestContext.Current.CancellationToken);
+        var limited = await scope.Service.CreateAsync(Dto("limited_tool"), TestContext.Current.CancellationToken);
 
-        await scope.Service.SetGrantsAsync(limited.Id, new SetToolGrantsDto([p.A], []));
+        await scope.Service.SetGrantsAsync(limited.Id, new SetToolGrantsDto([p.A], []), TestContext.Current.CancellationToken);
 
-        var forB = await scope.Registry.GetEnabledForAsync(new ToolCaller(p.B, false));
+        var forB = await scope.Registry.GetEnabledForAsync(new ToolCaller(p.B, false), TestContext.Current.CancellationToken);
         Assert.Single(forB);
         Assert.Equal("open_tool", forB[0].Name);
 
-        var forA = await scope.Registry.GetEnabledForAsync(new ToolCaller(p.A, false));
+        var forA = await scope.Registry.GetEnabledForAsync(new ToolCaller(p.A, false), TestContext.Current.CancellationToken);
         Assert.Equal(2, forA.Count);
 
-        var forAdmin = await scope.Registry.GetEnabledForAsync(new ToolCaller(999999, true));
+        var forAdmin = await scope.Registry.GetEnabledForAsync(new ToolCaller(999999, true), TestContext.Current.CancellationToken);
         Assert.Equal(2, forAdmin.Count);
     }
 
@@ -83,14 +83,14 @@ public class AgentToolGrantTests
         var scope = New();
         using var db = scope.Db;
         var p = SeedPrincipals(db);
-        await scope.Service.CreateAsync(Dto("open_tool"));
-        var limited = await scope.Service.CreateAsync(Dto("limited_tool"));
-        await scope.Service.SetGrantsAsync(limited.Id, new SetToolGrantsDto([], [p.RoleId]));
+        await scope.Service.CreateAsync(Dto("open_tool"), TestContext.Current.CancellationToken);
+        var limited = await scope.Service.CreateAsync(Dto("limited_tool"), TestContext.Current.CancellationToken);
+        await scope.Service.SetGrantsAsync(limited.Id, new SetToolGrantsDto([], [p.RoleId]), TestContext.Current.CancellationToken);
 
-        var forC = await scope.Registry.GetEnabledForAsync(new ToolCaller(p.C, false));
+        var forC = await scope.Registry.GetEnabledForAsync(new ToolCaller(p.C, false), TestContext.Current.CancellationToken);
         Assert.Equal(2, forC.Count);
 
-        var forB = await scope.Registry.GetEnabledForAsync(new ToolCaller(p.B, false));
+        var forB = await scope.Registry.GetEnabledForAsync(new ToolCaller(p.B, false), TestContext.Current.CancellationToken);
         Assert.Single(forB);
     }
 
@@ -100,14 +100,14 @@ public class AgentToolGrantTests
         var scope = New();
         using var db = scope.Db;
         var p = SeedPrincipals(db);
-        await scope.Service.CreateAsync(Dto("open_tool"));
-        var limited = await scope.Service.CreateAsync(Dto("limited_tool"));
+        await scope.Service.CreateAsync(Dto("open_tool"), TestContext.Current.CancellationToken);
+        var limited = await scope.Service.CreateAsync(Dto("limited_tool"), TestContext.Current.CancellationToken);
 
         // 先查一次让它进缓存
-        Assert.Equal(2, (await scope.Registry.GetEnabledForAsync(new ToolCaller(p.B, false))).Count);
+        Assert.Equal(2, (await scope.Registry.GetEnabledForAsync(new ToolCaller(p.B, false), TestContext.Current.CancellationToken)).Count);
 
-        await scope.Service.SetGrantsAsync(limited.Id, new SetToolGrantsDto([p.A], []));
-        Assert.Single(await scope.Registry.GetEnabledForAsync(new ToolCaller(p.B, false)));
+        await scope.Service.SetGrantsAsync(limited.Id, new SetToolGrantsDto([p.A], []), TestContext.Current.CancellationToken);
+        Assert.Single(await scope.Registry.GetEnabledForAsync(new ToolCaller(p.B, false), TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -116,26 +116,25 @@ public class AgentToolGrantTests
         var scope = New();
         using var db = scope.Db;
         var p = SeedPrincipals(db);
-        var tool = await scope.Service.CreateAsync(Dto("open_tool"));
+        var tool = await scope.Service.CreateAsync(Dto("open_tool"), TestContext.Current.CancellationToken);
 
-        var initial = await scope.Service.GetGrantsAsync(tool.Id);
+        var initial = await scope.Service.GetGrantsAsync(tool.Id, TestContext.Current.CancellationToken);
         Assert.Empty(initial.UserIds);
         Assert.Empty(initial.RoleIds);
         Assert.NotEmpty(initial.AvailableUsers);
         Assert.NotEmpty(initial.AvailableRoles);
 
-        var saved = await scope.Service.SetGrantsAsync(
-            tool.Id, new SetToolGrantsDto([p.A], [p.RoleId]));
+        var saved = await scope.Service.SetGrantsAsync(tool.Id, new SetToolGrantsDto([p.A], [p.RoleId]), TestContext.Current.CancellationToken);
         Assert.Contains(p.A, saved.UserIds);
         Assert.Contains(p.RoleId, saved.RoleIds);
 
-        var list = await scope.Service.ListAsync();
+        var list = await scope.Service.ListAsync(TestContext.Current.CancellationToken);
         Assert.True(list.Single(x => x.Id == tool.Id).Restricted);
 
-        var cleared = await scope.Service.SetGrantsAsync(tool.Id, new SetToolGrantsDto([], []));
+        var cleared = await scope.Service.SetGrantsAsync(tool.Id, new SetToolGrantsDto([], []), TestContext.Current.CancellationToken);
         Assert.Empty(cleared.UserIds);
         Assert.Empty(cleared.RoleIds);
-        Assert.False((await scope.Service.ListAsync()).Single(x => x.Id == tool.Id).Restricted);
+        Assert.False((await scope.Service.ListAsync(TestContext.Current.CancellationToken)).Single(x => x.Id == tool.Id).Restricted);
     }
 
     [Fact]
@@ -143,12 +142,12 @@ public class AgentToolGrantTests
     {
         var scope = New();
         using var db = scope.Db;
-        var tool = await scope.Service.CreateAsync(Dto("open_tool"));
+        var tool = await scope.Service.CreateAsync(Dto("open_tool"), TestContext.Current.CancellationToken);
 
         await Assert.ThrowsAsync<BusinessRuleException>(() =>
-            scope.Service.SetGrantsAsync(tool.Id, new SetToolGrantsDto([987654], [])));
+            scope.Service.SetGrantsAsync(tool.Id, new SetToolGrantsDto([987654], []), TestContext.Current.CancellationToken));
         await Assert.ThrowsAsync<BusinessRuleException>(() =>
-            scope.Service.SetGrantsAsync(tool.Id, new SetToolGrantsDto([], [987654])));
-        Assert.Empty((await scope.Service.GetGrantsAsync(tool.Id)).UserIds);
+            scope.Service.SetGrantsAsync(tool.Id, new SetToolGrantsDto([], [987654]), TestContext.Current.CancellationToken));
+        Assert.Empty((await scope.Service.GetGrantsAsync(tool.Id, TestContext.Current.CancellationToken)).UserIds);
     }
 }

@@ -2,7 +2,7 @@
   <el-card>
     <div class="toolbar">
       <h3>知识库管理</h3>
-      <el-button v-if="auth.canManage" type="primary" @click="openEdit()">新建知识库</el-button>
+      <el-button :icon="FolderAdd" v-if="auth.canManage" type="primary" @click="openEdit()">新建知识库</el-button>
       <el-tag v-else type="info" size="small">当前账号无建库权限（需 admin / kb_manager 角色）</el-tag>
     </div>
 
@@ -22,10 +22,10 @@
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="160">
+      <el-table-column label="操作" min-width="180">
         <template #default="{ row }">
-          <el-button v-if="auth.canManage" size="small" @click.stop="openEdit(row)">编辑</el-button>
-          <el-button v-if="auth.isAdmin" size="small" type="danger" @click.stop="removeKb(row)">删除</el-button>
+          <el-button :icon="Edit" v-if="auth.canManage" size="small" @click.stop="openEdit(row)">编辑</el-button>
+          <el-button :icon="Delete" v-if="auth.isAdmin" size="small" type="danger" @click.stop="removeKb(row)">删除</el-button>
         </template>
       </el-table-column>
     </el-table>
@@ -39,9 +39,9 @@
             <el-upload :show-file-list="false" :auto-upload="false" multiple
                        accept=".docx,.pdf,.xlsx,.txt,.md"
                        :on-change="(f) => upload(f.raw)">
-              <el-button type="primary">上传文档（docx/pdf/xlsx/txt/md）</el-button>
+              <el-button :icon="Upload" type="primary">上传文档（docx/pdf/xlsx/txt/md）</el-button>
             </el-upload>
-            <el-button :loading="loadingDocs" @click="loadDocs">刷新状态</el-button>
+            <el-button :icon="Refresh" :loading="loadingDocs" @click="loadDocs">刷新状态</el-button>
             <span class="hint">上传后异步解析入库，状态自动刷新</span>
           </div>
 
@@ -61,11 +61,11 @@
                 <span v-if="row.errorMessage" class="err">{{ row.errorMessage }}</span>
               </template>
             </el-table-column>
-            <el-table-column label="操作" width="190">
+            <el-table-column label="操作" min-width="260">
               <template #default="{ row }">
-                <el-button size="small" :disabled="row.status !== 3" @click="retry(row)">重试</el-button>
-                <el-button size="small" @click="openDocGrants(row)">授权</el-button>
-                <el-button size="small" type="danger" @click="removeDoc(row)">删除</el-button>
+                <el-button :icon="RefreshRight" size="small" :disabled="row.status !== 3" @click="retry(row)">重试</el-button>
+                <el-button :icon="Key" size="small" @click="openDocGrants(row)">授权</el-button>
+                <el-button :icon="Delete" size="small" type="danger" @click="removeDoc(row)">删除</el-button>
               </template>
             </el-table-column>
           </el-table>
@@ -93,13 +93,13 @@
             </el-table-column>
             <el-table-column label="操作" width="80">
               <template #default="{ $index }">
-                <el-button size="small" type="danger" @click="fields.splice($index, 1)">删</el-button>
+                <el-button :icon="Delete" size="small" type="danger" @click="fields.splice($index, 1)">删</el-button>
               </template>
             </el-table-column>
           </el-table>
           <div class="schema-actions">
-            <el-button size="small" @click="fields.push({ name: '', label: '', type: 'string', filterable: true })">＋ 加字段</el-button>
-            <el-button size="small" type="primary" @click="saveSchema">保存字段配置</el-button>
+            <el-button :icon="Plus" size="small" @click="fields.push({ name: '', label: '', type: 'string', filterable: true })">加字段</el-button>
+            <el-button :icon="Check" size="small" type="primary" @click="saveSchema">保存字段配置</el-button>
           </div>
         </el-tab-pane>
 
@@ -116,7 +116,7 @@
               <el-option :value="1" label="只读（问答）" />
               <el-option :value="2" label="可管理" />
             </el-select>
-            <el-button type="primary" @click="grant">授予</el-button>
+            <el-button :icon="Key" type="primary" @click="grant">授予</el-button>
           </div>
 
           <el-table :data="permissions" border size="small">
@@ -132,7 +132,7 @@
             </el-table-column>
             <el-table-column label="操作" width="90">
               <template #default="{ row }">
-                <el-button size="small" type="danger" @click="revoke(row)">移除</el-button>
+                <el-button :icon="Remove" size="small" type="danger" @click="revoke(row)">移除</el-button>
               </template>
             </el-table-column>
           </el-table>
@@ -151,8 +151,8 @@
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="dialog = false">取消</el-button>
-        <el-button type="primary" @click="saveKb">保存</el-button>
+        <el-button :icon="Close" @click="dialog = false">取消</el-button>
+        <el-button :icon="Check" type="primary" @click="saveKb">保存</el-button>
       </template>
     </el-dialog>
 
@@ -178,14 +178,15 @@
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="grantingDoc = false">取消</el-button>
-        <el-button type="primary" :loading="grantDocSaving" @click="saveDocGrants">保存授权</el-button>
+        <el-button :icon="Close" @click="grantingDoc = false">取消</el-button>
+        <el-button :icon="Check" type="primary" :loading="grantDocSaving" @click="saveDocGrants">保存授权</el-button>
       </template>
     </el-dialog>
   </el-card>
 </template>
 
 <script setup>
+import { Check, Close, Delete, Edit, FolderAdd, Key, Plus, Refresh, RefreshRight, Remove, Upload } from '@element-plus/icons-vue'
 import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '../api'

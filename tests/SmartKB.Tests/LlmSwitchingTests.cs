@@ -149,13 +149,13 @@ public class LlmSwitchingTests
 
         await svc.UpdateAsync(O(
             ("llm.mode", "\"Cloud\""),
-            ("llm.cloud.chat_model", "\"glm-4.6\"")));
+            ("llm.cloud.chat_model", "\"glm-4.6\"")), TestContext.Current.CancellationToken);
 
-        var llm = await svc.GetLlmAsync();
+        var llm = await svc.GetLlmAsync(TestContext.Current.CancellationToken);
         Assert.Equal("Cloud", llm.Mode);
         Assert.Equal("glm-4.6", llm.CloudChatModel);
 
-        var all = await svc.GetAllAsync();
+        var all = await svc.GetAllAsync(TestContext.Current.CancellationToken);
         Assert.Equal("Cloud", all.Llm.Mode);
         Assert.Equal("database", all.Items.Single(i => i.Key == "llm.mode").Source);
         Assert.Equal("default", all.Items.Single(i => i.Key == "llm.agnes.base_url").Source);
@@ -166,7 +166,7 @@ public class LlmSwitchingTests
     public async Task GetLlmAsync_未覆盖时返回部署默认值()
     {
         var svc = NewService();
-        var llm = await svc.GetLlmAsync();
+        var llm = await svc.GetLlmAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal("Agnes", llm.Mode);
         Assert.Equal("agnes-3.0-flash", llm.AgnesChatModel);
@@ -178,17 +178,17 @@ public class LlmSwitchingTests
         var svc = NewService();
 
         await Assert.ThrowsAsync<BusinessRuleException>(() =>
-            svc.UpdateAsync(O(("llm.mode", "\"GPT-5\""))));
+            svc.UpdateAsync(O(("llm.mode", "\"GPT-5\"")), TestContext.Current.CancellationToken));
         await Assert.ThrowsAsync<BusinessRuleException>(() =>
-            svc.UpdateAsync(O(("llm.cloud.base_url", "\"ftp://x.example.com\""))));
+            svc.UpdateAsync(O(("llm.cloud.base_url", "\"ftp://x.example.com\"")), TestContext.Current.CancellationToken));
         await Assert.ThrowsAsync<BusinessRuleException>(() =>
-            svc.UpdateAsync(O(("llm.cloud.base_url", "\"   \""))));
+            svc.UpdateAsync(O(("llm.cloud.base_url", "\"   \"")), TestContext.Current.CancellationToken));
         await Assert.ThrowsAsync<BusinessRuleException>(() =>
-            svc.UpdateAsync(O(("llm.local.chat_model", "\"\""))));
+            svc.UpdateAsync(O(("llm.local.chat_model", "\"\"")), TestContext.Current.CancellationToken));
         await Assert.ThrowsAsync<BusinessRuleException>(() =>
-            svc.UpdateAsync(O(("llm.cloud.chat_model", "123"))));
+            svc.UpdateAsync(O(("llm.cloud.chat_model", "123")), TestContext.Current.CancellationToken));
 
-        var all = await svc.GetAllAsync();
+        var all = await svc.GetAllAsync(TestContext.Current.CancellationToken);
         Assert.All(all.Items, i => Assert.Equal("default", i.Source));
     }
 
@@ -196,16 +196,16 @@ public class LlmSwitchingTests
     public async Task 重置_删除llm覆盖_回到部署默认()
     {
         var svc = NewService();
-        await svc.UpdateAsync(O(("llm.mode", "\"Local\""), ("llm.local.chat_model", "\"qwen3:32b\"")));
-        Assert.Equal("Local", (await svc.GetLlmAsync()).Mode);
+        await svc.UpdateAsync(O(("llm.mode", "\"Local\""), ("llm.local.chat_model", "\"qwen3:32b\"")), TestContext.Current.CancellationToken);
+        Assert.Equal("Local", (await svc.GetLlmAsync(TestContext.Current.CancellationToken)).Mode);
 
-        await svc.ResetAsync();
+        await svc.ResetAsync(TestContext.Current.CancellationToken);
 
-        var llm = await svc.GetLlmAsync();
+        var llm = await svc.GetLlmAsync(TestContext.Current.CancellationToken);
         Assert.Equal("Agnes", llm.Mode);
         Assert.Equal("qwen3:14b", llm.LocalChatModel);
 
-        var all = await svc.GetAllAsync();
+        var all = await svc.GetAllAsync(TestContext.Current.CancellationToken);
         Assert.All(all.Items, i => Assert.Equal("default", i.Source));
     }
 
@@ -213,15 +213,15 @@ public class LlmSwitchingTests
     public async Task 模型与RAG配置_保存互不影响_重置一起清空()
     {
         var svc = NewService();
-        await svc.UpdateAsync(O(("llm.mode", "\"Cloud\"")));
-        await svc.UpdateAsync(O(("rag.top_k", "12")));
+        await svc.UpdateAsync(O(("llm.mode", "\"Cloud\"")), TestContext.Current.CancellationToken);
+        await svc.UpdateAsync(O(("rag.top_k", "12")), TestContext.Current.CancellationToken);
 
-        var all = await svc.GetAllAsync();
+        var all = await svc.GetAllAsync(TestContext.Current.CancellationToken);
         Assert.Equal("Cloud", all.Llm.Mode);
         Assert.Equal(12, all.Effective.TopK);
 
-        await svc.ResetAsync();
-        all = await svc.GetAllAsync();
+        await svc.ResetAsync(TestContext.Current.CancellationToken);
+        all = await svc.GetAllAsync(TestContext.Current.CancellationToken);
         Assert.Equal("Agnes", all.Llm.Mode);
         Assert.Equal(RagDefaults.Instance.TopK, all.Effective.TopK);
     }

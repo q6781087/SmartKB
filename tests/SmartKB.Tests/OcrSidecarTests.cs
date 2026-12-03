@@ -49,12 +49,12 @@ public class OcrSidecarTests
     public async Task 入库流水线_解析文本过少的PDF触发OCR补文本_状态Indexed()
     {
         var (db, ingest, ocr) = SetupAsync(ocrText: new string('扫', 500));
-        await ingest.IngestAsync(5);
+        await ingest.IngestAsync(5, TestContext.Current.CancellationToken);
 
-        Assert.Equal(DocumentStatus.Indexed, (await db.Documents.SingleAsync()).Status);
+        Assert.Equal(DocumentStatus.Indexed, (await db.Documents.SingleAsync(cancellationToken: TestContext.Current.CancellationToken)).Status);
         Assert.Equal(1, ocr.Calls);
         // OCR 文本已进入分块（不同标题的块独立成块，OCR 块含识别文本）
-        var contents = await db.Chunks.Select(c => c.Content).ToListAsync();
+        var contents = await db.Chunks.Select(c => c.Content).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Contains(contents, c => c.Contains('扫'));
     }
 
@@ -62,10 +62,10 @@ public class OcrSidecarTests
     public async Task 入库流水线_未启用OCR_短文本仍正常入库且不触发OCR()
     {
         var (db, ingest, ocr) = SetupAsync(ocrText: null, ocrEnabled: false);
-        await ingest.IngestAsync(5);
+        await ingest.IngestAsync(5, TestContext.Current.CancellationToken);
 
         // OCR 只影响"文本不足"的补文本，不改变原有失败语义：短文本仍按原路径入库
-        Assert.Equal(DocumentStatus.Indexed, (await db.Documents.SingleAsync()).Status);
+        Assert.Equal(DocumentStatus.Indexed, (await db.Documents.SingleAsync(cancellationToken: TestContext.Current.CancellationToken)).Status);
         Assert.Equal(0, ocr.Calls);
     }
 
@@ -73,9 +73,9 @@ public class OcrSidecarTests
     public async Task 入库流水线_完全无文本且未启用OCR_按未提取到有效文本失败()
     {
         var (db, ingest, ocr) = SetupAsync(ocrText: null, ocrEnabled: false, emptyParse: true);
-        await Assert.ThrowsAnyAsync<Exception>(() => ingest.IngestAsync(5));
+        await Assert.ThrowsAnyAsync<Exception>(() => ingest.IngestAsync(5, TestContext.Current.CancellationToken));
 
-        var doc = await db.Documents.SingleAsync();
+        var doc = await db.Documents.SingleAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(DocumentStatus.Failed, doc.Status);
         Assert.Contains("有效文本", doc.ErrorMessage);
         Assert.Equal(0, ocr.Calls);

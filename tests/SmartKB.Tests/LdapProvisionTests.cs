@@ -71,7 +71,7 @@ public class LdapProvisionTests
         var (db, svc, _) = await SetupAsync(new LdapUserInfo("local", "本地用户"));
         var resp = await svc.LoginAsync(new LoginRequest("local", "ldap-pw"));
         Assert.Equal(1, resp.User.Id);
-        Assert.Equal(1, await db.Users.CountAsync()); // 不重复建档
+        Assert.Equal(1, await db.Users.CountAsync(cancellationToken: TestContext.Current.CancellationToken)); // 不重复建档
     }
 
     [Fact]
@@ -81,7 +81,7 @@ public class LdapProvisionTests
         var resp = await svc.LoginAsync(new LoginRequest("zhang.san", "ad-pw"));
 
         Assert.Equal("张三", resp.User.DisplayName);
-        var user = await db.Users.Include(u => u.Roles).SingleAsync(u => u.Username == "zhang.san");
+        var user = await db.Users.Include(u => u.Roles).SingleAsync(u => u.Username == "zhang.san", cancellationToken: TestContext.Current.CancellationToken);
         Assert.False(user.IsAdmin);
         Assert.Equal("售后", user.Roles.Single().Name);
         // 随机密码哈希：本地密码路径不可登录
@@ -94,16 +94,16 @@ public class LdapProvisionTests
         var (db, svc, ldap) = await SetupAsync(null);
         await Assert.ThrowsAsync<BusinessRuleException>(() =>
             svc.LoginAsync(new LoginRequest("ghost", "pw")));
-        Assert.Equal(0, await db.Users.CountAsync(u => u.Username == "ghost"));
+        Assert.Equal(0, await db.Users.CountAsync(u => u.Username == "ghost", cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
     public async Task 已禁用账号_LDAP通过也拒绝()
     {
         var (db, svc, _) = await SetupAsync(new LdapUserInfo("local", "本地用户"));
-        var user = await db.Users.SingleAsync(u => u.Id == 1);
+        var user = await db.Users.SingleAsync(u => u.Id == 1, cancellationToken: TestContext.Current.CancellationToken);
         user.IsActive = false;
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         await Assert.ThrowsAsync<BusinessRuleException>(() =>
             svc.LoginAsync(new LoginRequest("local", "ldap-pw")));

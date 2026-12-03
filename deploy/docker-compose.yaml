@@ -19,7 +19,7 @@ services:
 
   api:
     build:
-      context: .
+      context: ..
       dockerfile: src/SmartKB.Api/Dockerfile
     container_name: smartkb-api
     depends_on:
@@ -80,7 +80,7 @@ services:
 
   web:
     build:
-      context: ./web
+      context: ../web
       dockerfile: Dockerfile
     container_name: smartkb-web
     depends_on:

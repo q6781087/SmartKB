@@ -1,4 +1,8 @@
 <Solution>
+  <Folder Name="/hosting/">
+    <Project Path="hosting/SmartKB.AppHost/SmartKB.AppHost.csproj" />
+    <Project Path="hosting/SmartKB.ServiceDefaults/SmartKB.ServiceDefaults.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/SmartKB.AI/SmartKB.AI.csproj" />
     <Project Path="src/SmartKB.Api/SmartKB.Api.csproj" />
@@ -7,6 +11,7 @@
     <Project Path="src/SmartKB.Infrastructure/SmartKB.Infrastructure.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/SmartKB.Hosting.Tests/SmartKB.Hosting.Tests.csproj" />
     <Project Path="tests/SmartKB.Tests/SmartKB.Tests.csproj" />
   </Folder>
 </Solution>

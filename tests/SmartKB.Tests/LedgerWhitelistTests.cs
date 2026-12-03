@@ -28,7 +28,7 @@ public class LedgerWhitelistTests
         await using var scope = db;
 
         var ex = await Assert.ThrowsAsync<ArgumentException>(() =>
-            svc.QueryAsync(7, [new LedgerFilter("恶意字段", "eq", "x")]));
+            svc.QueryAsync(7, [new LedgerFilter("恶意字段", "eq", "x")], ct: TestContext.Current.CancellationToken));
         Assert.Contains("非法台账字段", ex.Message);
     }
 
@@ -39,7 +39,7 @@ public class LedgerWhitelistTests
         await using var scope = db;
 
         var ex = await Assert.ThrowsAsync<ArgumentException>(() =>
-            svc.QueryAsync(7, [new LedgerFilter("合同编号", "drop table", "x")]));
+            svc.QueryAsync(7, [new LedgerFilter("合同编号", "drop table", "x")], ct: TestContext.Current.CancellationToken));
         Assert.Contains("非法操作符", ex.Message);
     }
 
@@ -49,7 +49,7 @@ public class LedgerWhitelistTests
         var (db, svc) = await SetupAsync();
         await using var scope = db;
 
-        var fields = await svc.GetLedgerFieldsAsync(7);
+        var fields = await svc.GetLedgerFieldsAsync(7, TestContext.Current.CancellationToken);
         Assert.Contains("合同编号", fields);
         Assert.Contains("金额", fields);
         Assert.DoesNotContain("恶意字段", fields);
@@ -61,6 +61,6 @@ public class LedgerWhitelistTests
         var (db, svc) = await SetupAsync();
         await using var scope = db;
 
-        await Assert.ThrowsAsync<ArgumentException>(() => svc.QueryAsync(7, []));
+        await Assert.ThrowsAsync<ArgumentException>(() => svc.QueryAsync(7, [], ct: TestContext.Current.CancellationToken));
     }
 }

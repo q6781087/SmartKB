@@ -2,7 +2,7 @@
   <el-card>
     <div class="toolbar">
       <h3>角色管理</h3>
-      <el-button type="primary" @click="create">新增角色</el-button>
+      <el-button :icon="Plus" type="primary" @click="create">新增角色</el-button>
     </div>
 
     <el-table :data="roles" border>
@@ -16,7 +16,7 @@
       </el-table-column>
       <el-table-column label="操作" width="100">
         <template #default="{ row }">
-          <el-button size="small" type="danger" :disabled="row.isSystem" @click="remove(row)">删除</el-button>
+          <el-button :icon="Delete" size="small" type="danger" :disabled="row.isSystem" @click="remove(row)">删除</el-button>
         </template>
       </el-table-column>
     </el-table>
@@ -24,6 +24,7 @@
 </template>
 
 <script setup>
+import { Delete, Plus } from '@element-plus/icons-vue'
 import { onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '../api'

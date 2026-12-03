@@ -3,7 +3,7 @@
     <div class="panel-head">
       <h3>操作审计日志</h3>
       <el-tag size="small" type="info">今日 {{ todayCount }} 次 · 失败 {{ todayFailures }} 次</el-tag>
-      <el-button size="small" text type="primary" @click="load(page)">刷新</el-button>
+      <el-button :icon="Refresh" size="small" text type="primary" @click="load(page)">刷新</el-button>
     </div>
 
     <el-alert type="info" :closable="false" show-icon class="tip">
@@ -13,26 +13,26 @@
 
     <div class="filters">
       <el-select v-model="filters.category" placeholder="全部分类" clearable
-                 style="width: 155px" @change="load(1)">
+                 class="filter-category" @change="load(1)">
         <el-option v-for="c in categories" :key="c.value" :label="c.label" :value="c.value" />
       </el-select>
       <el-select v-model="filters.success" placeholder="全部结果" clearable
-                 style="width: 120px" @change="load(1)">
+                 class="filter-result" @change="load(1)">
         <el-option label="成功" value="true" />
         <el-option label="失败" value="false" />
       </el-select>
-      <el-select v-model="filters.days" style="width: 120px" @change="load(1)">
+      <el-select v-model="filters.days" class="filter-days" @change="load(1)">
         <el-option :value="1" label="近 1 天" />
         <el-option :value="7" label="近 7 天" />
         <el-option :value="30" label="近 30 天" />
         <el-option :value="90" label="近 90 天" />
       </el-select>
       <el-input v-model="filters.keyword" placeholder="用户名 / 路径 / 动作" clearable
-                style="width: 230px" @keyup.enter="load(1)" @clear="load(1)" />
-      <el-button type="primary" @click="load(1)">查询</el-button>
+                class="filter-keyword" @keyup.enter="load(1)" @clear="load(1)" />
+      <el-button :icon="Search" class="filter-query" type="primary" @click="load(1)">查询</el-button>
     </div>
 
-    <el-table :data="rows" size="small" stripe border>
+    <el-table :data="rows" size="small" stripe border scrollbar-always-on>
       <el-table-column label="时间" width="160">
         <template #default="{ row }">{{ fmtTime(row.createdAt) }}</template>
       </el-table-column>
@@ -82,6 +82,7 @@
 </template>
 
 <script setup>
+import { Refresh, Search } from '@element-plus/icons-vue'
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api } from '../api'
@@ -159,12 +160,24 @@ onMounted(() => load(1))
 </script>
 
 <style scoped>
-.audit-panel { max-width: 1300px; }
-.panel-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
-.panel-head h3 { margin: 0; flex: 1; }
+.audit-panel { width: 100%; min-width: 0; container-type: inline-size; }
+.panel-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 14px; }
+.panel-head h3 { margin: 0; flex: 1 1 180px; }
+.panel-head .el-tag { max-width: 100%; height: auto; white-space: normal; }
 .tip { margin-bottom: 14px; }
 .filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
-.pager { margin-top: 14px; justify-content: flex-end; }
+.filter-category { flex: 0 1 155px; }
+.filter-result, .filter-days { flex: 0 1 120px; }
+.filter-keyword { flex: 1 1 230px; min-width: 0; }
+.filter-query { flex-shrink: 0; }
+.pager { margin-top: 14px; flex-wrap: wrap; gap: 8px; justify-content: flex-end; white-space: normal; }
+.pager :deep(.el-pagination__sizes) { margin: 0; }
+.pager :deep(.el-pager) { display: flex; flex-wrap: wrap; max-width: 100%; }
 .action-key { color: #c0c4cc; font-size: 11px; margin-left: 4px; }
 .method { color: #409eff; font-weight: 600; }
+@container (max-width: 560px) {
+  .filters .el-select { flex: 1 1 calc(50% - 4px); min-width: 0; }
+  .filter-keyword { flex-basis: 100%; }
+  .filter-query { width: 100%; }
+}
 </style>

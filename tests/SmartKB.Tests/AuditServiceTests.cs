@@ -45,28 +45,28 @@ public class AuditServiceTests
         var svc = NewService(db);
         await SeedAsync(svc);
 
-        var all = await svc.QueryAsync(new AuditLogQuery(1, 20, null, null, null, null, null, null));
+        var all = await svc.QueryAsync(new AuditLogQuery(1, 20, null, null, null, null, null, null), TestContext.Current.CancellationToken);
         Assert.Equal(6, all.Total);
         Assert.Equal(6, all.TodayCount);
         Assert.Equal(1, all.TodayFailures);
         Assert.Equal("login", all.Items[0].Action); // 按 Id 降序
 
-        var kbs = await svc.QueryAsync(new AuditLogQuery(1, 20, "kbs", null, null, null, null, null));
+        var kbs = await svc.QueryAsync(new AuditLogQuery(1, 20, "kbs", null, null, null, null, null), TestContext.Current.CancellationToken);
         Assert.Equal(5, kbs.Total);
         Assert.All(kbs.Items, i => Assert.Equal("kbs", i.Category));
 
-        var failed = await svc.QueryAsync(new AuditLogQuery(1, 20, null, null, false, null, null, null));
+        var failed = await svc.QueryAsync(new AuditLogQuery(1, 20, null, null, false, null, null, null), TestContext.Current.CancellationToken);
         Assert.Single(failed.Items);
         Assert.Equal("密码错误", failed.Items[0].ErrorMessage);
 
-        var byUser = await svc.QueryAsync(new AuditLogQuery(1, 20, null, null, null, "陌生人", null, null));
+        var byUser = await svc.QueryAsync(new AuditLogQuery(1, 20, null, null, null, "陌生人", null, null), TestContext.Current.CancellationToken);
         Assert.Single(byUser.Items);
 
-        var onlyFirstUser = await svc.QueryAsync(new AuditLogQuery(1, 20, null, 1, null, null, null, null));
+        var onlyFirstUser = await svc.QueryAsync(new AuditLogQuery(1, 20, null, 1, null, null, null, null), TestContext.Current.CancellationToken);
         Assert.Equal(5, onlyFirstUser.Total);
 
         var future = await svc.QueryAsync(new AuditLogQuery(
-            1, 20, null, null, null, null, DateTime.UtcNow.AddDays(1), null));
+            1, 20, null, null, null, null, DateTime.UtcNow.AddDays(1), null), TestContext.Current.CancellationToken);
         Assert.Equal(0, future.Total);
         Assert.Equal(6, future.TodayCount); // 今日统计不受列表过滤影响
     }
@@ -78,12 +78,12 @@ public class AuditServiceTests
         var svc = NewService(db);
         await SeedAsync(svc);
 
-        var clamped = await svc.QueryAsync(new AuditLogQuery(0, 999, null, null, null, null, null, null));
+        var clamped = await svc.QueryAsync(new AuditLogQuery(0, 999, null, null, null, null, null, null), TestContext.Current.CancellationToken);
         Assert.Equal(1, clamped.Page);
         Assert.Equal(100, clamped.PageSize);
         Assert.Equal(6, clamped.Items.Count);
 
-        var page2 = await svc.QueryAsync(new AuditLogQuery(2, 2, null, null, null, null, null, null));
+        var page2 = await svc.QueryAsync(new AuditLogQuery(2, 2, null, null, null, null, null, null), TestContext.Current.CancellationToken);
         Assert.Equal(2, page2.Items.Count);
         Assert.Equal(6, page2.Total);
     }
@@ -95,7 +95,7 @@ public class AuditServiceTests
         db.Dispose(); // 已释放的 DbContext 必然写入失败
 
         var svc = NewService(db);
-        await svc.RecordAsync(Log("kbs", "create_kb", "张工"));
+        await svc.RecordAsync(Log("kbs", "create_kb", "张工"), TestContext.Current.CancellationToken);
     }
 
     [Fact]
