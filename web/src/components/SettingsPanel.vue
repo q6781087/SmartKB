@@ -12,6 +12,22 @@
       「模型」页签切换的是<strong>对话模型</strong>；Embedding 由部署配置决定（换 Embedding 模型需重建全部向量）。
     </el-alert>
 
+    <el-card shadow="never" class="section">
+      <template #header>当前生效值（服务端返回）</template>
+      <el-descriptions :column="descriptionColumns" size="small" border>
+        <el-descriptions-item label="对话模型">{{ llmModel }}</el-descriptions-item>
+        <el-descriptions-item label="模型模式">{{ llmEffective?.mode || '部署配置' }}</el-descriptions-item>
+        <el-descriptions-item label="TopK">{{ effective?.topK ?? '-' }}</el-descriptions-item>
+        <el-descriptions-item label="候选池">{{ effective?.candidateTopK ?? '-' }}</el-descriptions-item>
+        <el-descriptions-item label="混合检索">{{ yn(effective?.hybridEnabled) }}</el-descriptions-item>
+        <el-descriptions-item label="元数据过滤">{{ yn(effective?.metadataFilterEnabled) }}</el-descriptions-item>
+        <el-descriptions-item label="重排">{{ yn(effective?.rerankEnabled) }}</el-descriptions-item>
+        <el-descriptions-item label="重排实现">{{ effective?.rerankProvider ?? '-' }}</el-descriptions-item>
+        <el-descriptions-item label="温度">{{ effective?.temperature ?? '-' }}</el-descriptions-item>
+        <el-descriptions-item label="最大输出">{{ effective?.maxOutputTokens ?? '-' }}</el-descriptions-item>
+      </el-descriptions>
+    </el-card>
+
     <el-tabs v-model="activeGroup">
       <el-tab-pane v-for="g in groups" :key="g.key" :label="g.label" :name="g.key">
         <el-card v-for="item in itemsOf(g.key)" :key="item.key" shadow="never" class="item">
@@ -52,21 +68,6 @@
       <el-button type="danger" plain :loading="saving" @click="reset">恢复全部默认值</el-button>
     </div>
 
-    <el-card shadow="never" class="section">
-      <template #header>当前生效值（服务端返回）</template>
-      <el-descriptions :column="descriptionColumns" size="small" border>
-        <el-descriptions-item label="对话模型">{{ llmModel }}</el-descriptions-item>
-        <el-descriptions-item label="模型模式">{{ llmEffective?.mode || '部署配置' }}</el-descriptions-item>
-        <el-descriptions-item label="TopK">{{ effective?.topK ?? '-' }}</el-descriptions-item>
-        <el-descriptions-item label="候选池">{{ effective?.candidateTopK ?? '-' }}</el-descriptions-item>
-        <el-descriptions-item label="混合检索">{{ yn(effective?.hybridEnabled) }}</el-descriptions-item>
-        <el-descriptions-item label="元数据过滤">{{ yn(effective?.metadataFilterEnabled) }}</el-descriptions-item>
-        <el-descriptions-item label="重排">{{ yn(effective?.rerankEnabled) }}</el-descriptions-item>
-        <el-descriptions-item label="重排实现">{{ effective?.rerankProvider ?? '-' }}</el-descriptions-item>
-        <el-descriptions-item label="温度">{{ effective?.temperature ?? '-' }}</el-descriptions-item>
-        <el-descriptions-item label="最大输出">{{ effective?.maxOutputTokens ?? '-' }}</el-descriptions-item>
-      </el-descriptions>
-    </el-card>
   </div>
 </template>
 
