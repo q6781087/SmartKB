@@ -90,6 +90,8 @@ public static class DependencyInjection
         // ---------- 配置化 HTTP 工具（P2） ----------
         services.AddSingleton<Tools.AgentToolCache>();
         services.AddSingleton<Tools.IHttpToolExecutor, Tools.HttpToolExecutor>();
+        // 审批请求与等待者：单例，跨 SignalR 方法调用保存状态
+        services.AddSingleton<Tools.ApprovalBroker>();
         services.AddScoped<Tools.IAgentToolRegistry, Tools.AgentToolRegistry>();
 
         // ---------- 问答编排 ----------

@@ -109,6 +109,7 @@ public interface IChatOrchestrator
         List<long> requestedKbIds,
         IReadOnlyList<(ChatMessageRole Role, string Content)> history,
         ChatRequestOptions? options = null,
+        IToolApprovalGate? approvalGate = null,
         CancellationToken ct = default);
 }
 
@@ -132,6 +133,7 @@ public class ChatOrchestrator(
         List<long> requestedKbIds,
         IReadOnlyList<(ChatMessageRole Role, string Content)> history,
         ChatRequestOptions? options = null,
+        IToolApprovalGate? approvalGate = null,
         CancellationToken ct = default)
     {
         var modelName = llmOptions.Mode switch
@@ -143,7 +145,7 @@ public class ChatOrchestrator(
         var tracker = new InvocationTracker(modelName);
         return new OrchestrationStream(
             StreamCoreAsync(accessibleKbIds, caller, question, requestedKbIds, history,
-                options, tracker, ct),
+                options, approvalGate, tracker, ct),
             tracker);
     }
 
@@ -154,6 +156,7 @@ public class ChatOrchestrator(
         List<long> requestedKbIds,
         IReadOnlyList<(ChatMessageRole Role, string Content)> history,
         ChatRequestOptions? options,
+        IToolApprovalGate? approvalGate,
         InvocationTracker tracker,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
     {
@@ -348,7 +351,8 @@ public class ChatOrchestrator(
                     !(kbScope is null || kbScope.Any(allowed.Contains)))
                     continue;
 
-                tools.Add(new ConfiguredHttpToolFunction(def, toolExecutor, () => tracker.ToolCalls++));
+                tools.Add(new ConfiguredHttpToolFunction(
+                    def, toolExecutor, () => tracker.ToolCalls++, approvalGate));
             }
         }
         catch (Exception ex)

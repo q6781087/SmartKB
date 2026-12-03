@@ -66,6 +66,9 @@ namespace SmartKB.Infrastructure.Migrations
                     b.Property<bool>("Enabled")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("RequiresApproval")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("HttpMethod")
                         .IsRequired()
                         .HasMaxLength(8)

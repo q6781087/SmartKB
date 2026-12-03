@@ -125,14 +125,14 @@ public record AgentToolDto(
     string? AuthHeaderName, string? AuthEnvVar, string? AuthValuePrefix,
     int TimeoutSeconds, int MaxResponseChars, bool Enabled, int SortOrder,
     bool SecretConfigured, bool Restricted, List<long> AllowedKbIds,
-    DateTime CreatedAt, DateTime UpdatedAt);
+    DateTime CreatedAt, DateTime UpdatedAt, bool RequiresApproval = false);
 
 public record AgentToolUpsertDto(
     string Name, string DisplayName, string Description,
     string HttpMethod, string UrlTemplate, string? BodyTemplate, string ParametersJson,
     string? AuthHeaderName, string? AuthEnvVar, string? AuthValuePrefix,
     int TimeoutSeconds, int MaxResponseChars, bool Enabled, int SortOrder,
-    List<long>? AllowedKbIds = null);
+    List<long>? AllowedKbIds = null, bool RequiresApproval = false);
 
 public record AgentToolTestDto(long Id, Dictionary<string, JsonElement> Arguments);
 

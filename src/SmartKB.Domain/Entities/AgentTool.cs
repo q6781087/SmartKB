@@ -49,6 +49,9 @@ public class AgentTool
 
     public bool Enabled { get; set; }
 
+    /// <summary>需要人工确认后才真正调用上游接口（用于下发、修改类操作）</summary>
+    public bool RequiresApproval { get; set; }
+
     public int SortOrder { get; set; }
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
