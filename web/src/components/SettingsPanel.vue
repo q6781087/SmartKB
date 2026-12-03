@@ -3,7 +3,7 @@
     <div class="panel-head">
       <h3>RAG / Agent 运行时配置</h3>
       <el-tag size="small" type="info">配置版本 {{ effective?.version ?? '-' }}</el-tag>
-      <el-button size="small" text type="primary" @click="load">重新加载</el-button>
+      <el-button :icon="Refresh" size="small" text type="primary" @click="load">重新加载</el-button>
     </div>
 
     <el-alert type="info" :closable="false" show-icon class="tip">
@@ -80,17 +80,18 @@
     </el-tabs>
 
     <div class="actions">
-      <el-button type="primary" :disabled="dirtyCount === 0" :loading="saving" @click="save">
+      <el-button :icon="Check" type="primary" :disabled="dirtyCount === 0" :loading="saving" @click="save">
         保存修改<span v-if="dirtyCount">（{{ dirtyCount }} 项）</span>
       </el-button>
-      <el-button :disabled="dirtyCount > 0" @click="load">放弃修改</el-button>
-      <el-button type="danger" plain :loading="saving" @click="reset">恢复全部默认值</el-button>
+      <el-button :icon="Back" :disabled="dirtyCount > 0" @click="load">放弃修改</el-button>
+      <el-button :icon="RefreshLeft" type="danger" plain :loading="saving" @click="reset">恢复全部默认值</el-button>
     </div>
 
   </div>
 </template>
 
 <script setup>
+import { Back, Check, Refresh, RefreshLeft } from '@element-plus/icons-vue'
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '../api'

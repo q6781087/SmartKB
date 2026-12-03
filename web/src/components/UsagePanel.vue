@@ -7,7 +7,7 @@
         <el-radio-button :value="30">近 30 天</el-radio-button>
         <el-radio-button :value="90">近 90 天</el-radio-button>
       </el-radio-group>
-      <el-button size="small" text type="primary" @click="load">刷新</el-button>
+      <el-button :icon="Refresh" size="small" text type="primary" @click="load">刷新</el-button>
     </div>
 
     <!-- 汇总卡片 -->
@@ -67,6 +67,7 @@
 </template>
 
 <script setup>
+import { Refresh } from '@element-plus/icons-vue'
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api } from '../api'

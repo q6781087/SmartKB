@@ -3,7 +3,7 @@
     <div class="panel-head">
       <h3>操作审计日志</h3>
       <el-tag size="small" type="info">今日 {{ todayCount }} 次 · 失败 {{ todayFailures }} 次</el-tag>
-      <el-button size="small" text type="primary" @click="load(page)">刷新</el-button>
+      <el-button :icon="Refresh" size="small" text type="primary" @click="load(page)">刷新</el-button>
     </div>
 
     <el-alert type="info" :closable="false" show-icon class="tip">
@@ -29,7 +29,7 @@
       </el-select>
       <el-input v-model="filters.keyword" placeholder="用户名 / 路径 / 动作" clearable
                 class="filter-keyword" @keyup.enter="load(1)" @clear="load(1)" />
-      <el-button class="filter-query" type="primary" @click="load(1)">查询</el-button>
+      <el-button :icon="Search" class="filter-query" type="primary" @click="load(1)">查询</el-button>
     </div>
 
     <el-table :data="rows" size="small" stripe border scrollbar-always-on>
@@ -82,6 +82,7 @@
 </template>
 
 <script setup>
+import { Refresh, Search } from '@element-plus/icons-vue'
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api } from '../api'

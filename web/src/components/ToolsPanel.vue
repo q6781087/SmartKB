@@ -2,8 +2,8 @@
   <div v-loading="loading" class="tools-panel">
     <div class="panel-head">
       <h3>工具注册表</h3>
-      <el-button size="small" text type="primary" @click="load">重新加载</el-button>
-      <el-button size="small" type="primary" @click="openCreate">登记工具</el-button>
+      <el-button :icon="Refresh" size="small" text type="primary" @click="load">重新加载</el-button>
+      <el-button :icon="CirclePlus" size="small" type="primary" @click="openCreate">登记工具</el-button>
     </div>
 
     <el-alert type="info" :closable="false" show-icon class="tip">
@@ -51,12 +51,12 @@
           <el-switch :model-value="row.enabled" size="small" @change="(v) => toggle(row, v)" />
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="290" fixed="right">
+      <el-table-column label="操作" min-width="340" fixed="right">
         <template #default="{ row }">
-          <el-button size="small" text type="primary" @click="openEdit(row)">编辑</el-button>
-          <el-button size="small" text type="primary" @click="openGrants(row)">授权</el-button>
-          <el-button size="small" text type="primary" @click="openTest(row)">试运行</el-button>
-          <el-button size="small" text type="danger" @click="remove(row)">删除</el-button>
+          <el-button :icon="Edit" size="small" text type="primary" @click="openEdit(row)">编辑</el-button>
+          <el-button :icon="Key" size="small" text type="primary" @click="openGrants(row)">授权</el-button>
+          <el-button :icon="VideoPlay" size="small" text type="primary" @click="openTest(row)">试运行</el-button>
+          <el-button :icon="Delete" size="small" text type="danger" @click="remove(row)">删除</el-button>
         </template>
       </el-table-column>
     </el-table>
@@ -117,13 +117,13 @@
               <el-table-column label="说明">
                 <template #default="{ row }"><el-input v-model="row.description" size="small" placeholder="给模型看的说明" /></template>
               </el-table-column>
-              <el-table-column label="" width="60">
+              <el-table-column label="" width="80">
                 <template #default="{ $index }">
-                  <el-button size="small" text type="danger" @click="params.splice($index, 1)">删</el-button>
+                  <el-button :icon="Delete" size="small" text type="danger" @click="params.splice($index, 1)">删</el-button>
                 </template>
               </el-table-column>
             </el-table>
-            <el-button size="small" class="add-param" @click="addParam">+ 添加参数</el-button>
+            <el-button :icon="Plus" size="small" class="add-param" @click="addParam">添加参数</el-button>
             <div class="hint">path/query 对应 URL 中的占位符；body 仅 POST 可用，位置字段仅作说明，服务端按模板替换。</div>
           </div>
         </el-form-item>
@@ -175,8 +175,8 @@
       </el-form>
 
       <template #footer>
-        <el-button @click="editing = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="save">保存</el-button>
+        <el-button :icon="Close" @click="editing = false">取消</el-button>
+        <el-button :icon="Check" type="primary" :loading="saving" @click="save">保存</el-button>
       </template>
     </el-drawer>
 
@@ -192,8 +192,8 @@
         <el-empty v-if="!testParams.length" description="该工具无参数" :image-size="60" />
       </el-form>
       <template #footer>
-        <el-button @click="testing = false">关闭</el-button>
-        <el-button type="primary" :loading="running" @click="runTest">执行</el-button>
+        <el-button :icon="Close" @click="testing = false">关闭</el-button>
+        <el-button :icon="VideoPlay" type="primary" :loading="running" @click="runTest">执行</el-button>
       </template>
       <div v-if="testResult" class="test-result">
         <div class="result-head">
@@ -228,14 +228,15 @@
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="granting = false">取消</el-button>
-        <el-button type="primary" :loading="grantSaving" @click="saveGrants">保存授权</el-button>
+        <el-button :icon="Close" @click="granting = false">取消</el-button>
+        <el-button :icon="Check" type="primary" :loading="grantSaving" @click="saveGrants">保存授权</el-button>
       </template>
     </el-dialog>
   </div>
 </template>
 
 <script setup>
+import { Check, CirclePlus, Close, Delete, Edit, Key, Plus, Refresh, VideoPlay } from '@element-plus/icons-vue'
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '../api'

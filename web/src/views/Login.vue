@@ -15,7 +15,7 @@
             <template #prefix><el-icon><Lock /></el-icon></template>
           </el-input>
         </el-form-item>
-        <el-button type="primary" size="large" style="width:100%" :loading="loading"
+        <el-button :icon="Right" type="primary" size="large" style="width:100%" :loading="loading"
                    @click="submit">登 录</el-button>
       </el-form>
     </el-card>
@@ -26,7 +26,7 @@
 import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { User, Lock } from '@element-plus/icons-vue'
+import { Lock, Right, User } from '@element-plus/icons-vue'
 import { api } from '../api'
 import { useAuthStore } from '../stores/auth'
 

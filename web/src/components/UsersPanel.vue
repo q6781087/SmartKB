@@ -2,7 +2,7 @@
   <el-card>
     <div class="toolbar">
       <h3>用户管理</h3>
-      <el-button type="primary" @click="openEdit()">新增用户</el-button>
+      <el-button :icon="UserFilled" type="primary" @click="openEdit()">新增用户</el-button>
     </div>
 
     <el-table :data="users" border>
@@ -22,11 +22,11 @@
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="240">
+      <el-table-column label="操作" min-width="300">
         <template #default="{ row }">
-          <el-button size="small" @click="openEdit(row)">编辑</el-button>
-          <el-button size="small" @click="resetPwd(row)">重置密码</el-button>
-          <el-button size="small" type="danger" :disabled="row.isAdmin" @click="remove(row)">删除</el-button>
+          <el-button :icon="Edit" size="small" @click="openEdit(row)">编辑</el-button>
+          <el-button :icon="Key" size="small" @click="resetPwd(row)">重置密码</el-button>
+          <el-button :icon="Delete" size="small" type="danger" :disabled="row.isAdmin" @click="remove(row)">删除</el-button>
         </template>
       </el-table-column>
     </el-table>
@@ -59,14 +59,15 @@
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="dialog = false">取消</el-button>
-        <el-button type="primary" @click="save">保存</el-button>
+        <el-button :icon="Close" @click="dialog = false">取消</el-button>
+        <el-button :icon="Check" type="primary" @click="save">保存</el-button>
       </template>
     </el-dialog>
   </el-card>
 </template>
 
 <script setup>
+import { Check, Close, Delete, Edit, Key, UserFilled } from '@element-plus/icons-vue'
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '../api'
