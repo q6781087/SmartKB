@@ -134,7 +134,7 @@ public class GatewayController(
                 request.KbIds.ToList(),
                 history,
                 chatOptions,
-                ct);
+                ct: ct);   // 网关无前端可弹窗，审批门留空 = 自动放行
 
             var completionId = "chatcmpl-" + Guid.NewGuid().ToString("N")[..24];
             try

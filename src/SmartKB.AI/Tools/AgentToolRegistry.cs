@@ -146,7 +146,7 @@ public class AgentToolRegistry(
         AgentToolValidator.ParseParameters(t.ParametersJson),
         t.AuthHeaderName, t.AuthEnvVar, t.AuthValuePrefix,
         t.TimeoutSeconds, t.MaxResponseChars, allowedHosts,
-        AgentToolValidator.ParseAllowedKbIds(t.AllowedKbIdsJson));
+        AgentToolValidator.ParseAllowedKbIds(t.AllowedKbIdsJson), t.RequiresApproval);
 
     /// <summary>Tools:AllowedHosts 支持逗号/分号分隔，元素可为 host 或 host:port；留空表示不限制</summary>
     public static IReadOnlyList<string> ParseAllowedHosts(string? raw)

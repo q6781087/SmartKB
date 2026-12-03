@@ -40,6 +40,12 @@
           <el-tag v-else size="small">{{ row.allowedKbIds.length }} 个库</el-tag>
         </template>
       </el-table-column>
+      <el-table-column label="人工确认" width="100">
+        <template #default="{ row }">
+          <el-tag v-if="row.requiresApproval" type="warning" size="small">需确认</el-tag>
+          <span v-else class="hint">直接执行</span>
+        </template>
+      </el-table-column>
       <el-table-column label="启用" width="80">
         <template #default="{ row }">
           <el-switch :model-value="row.enabled" size="small" @change="(v) => toggle(row, v)" />
@@ -158,6 +164,10 @@
           </el-select>
           <div class="hint">限定工具只服务于特定知识库：问答指定的范围与其无交集时，本次不注入该工具。</div>
         </el-form-item>
+        <el-form-item label="人工确认">
+          <el-switch v-model="form.requiresApproval" />
+          <div class="hint">开启后，每次调用该工具前都会在对话页弹窗，由用户点"允许执行"才会真正请求上游接口。适合下发、修改类操作；查询类工具保持关闭即可。</div>
+        </el-form-item>
         <el-form-item label="启用">
           <el-switch v-model="form.enabled" />
           <span class="hint">同时最多启用 20 个工具。</span>
@@ -257,7 +267,7 @@ const blank = () => ({
   name: '', displayName: '', description: '', httpMethod: 'GET', urlTemplate: '',
   bodyTemplate: '', parametersJson: '[]', authHeaderName: '', authEnvVar: '',
   authValuePrefix: '', timeoutSeconds: 8, maxResponseChars: 4000,
-  enabled: true, sortOrder: 0, allowedKbIds: []
+  enabled: true, sortOrder: 0, allowedKbIds: [], requiresApproval: false
 })
 const form = reactive(blank())
 

@@ -23,7 +23,8 @@ public class ChatHub(
     IChatService chat,
     IPermissionService permissions,
     IRagSettingsProvider ragSettings,
-    IAiUsageService aiUsage) : Hub
+    IAiUsageService aiUsage,
+    ApprovalBroker approvals) : Hub
 {
     /// <summary>回答没有正常完成时，写进历史的占位消息</summary>
     public const string IncompleteAnswerText = "（本次回答未完成，请重新提问）";
@@ -31,6 +32,7 @@ public class ChatHub(
     public async Task Ask(long? sessionId, List<long> kbIds, string question)
     {
         InvocationTracker? tracker = null;
+        ApprovalGate? approvalGate = null;
         var answered = false;
         try
         {
@@ -67,11 +69,15 @@ public class ChatHub(
             await Clients.Caller.SendAsync("session", sessionId.Value);
 
             // 5. 流式编排 → 打字机推送（tracker 与流生命周期解耦，异常也不丢观测数据）
+            // 审批门绑定当前连接：工具需要确认时，请求只推给发起问答的人，回传也只认这个人
+            approvalGate = new ApprovalGate(
+                approvals, userId.ToString(),
+                req => Clients.Caller.SendAsync("approval_request", req));
             var orchestration = orchestrator.AskStreamAsync(
                 accessible,
                 new ToolCaller(userId, Context.User!.IsAdmin()),
                 question.Trim(), kbIds ?? [], history,
-                options: null, ct: Context.ConnectionAborted);
+                options: null, approvalGate: approvalGate, ct: Context.ConnectionAborted);
             tracker = orchestration.Tracker;
 
             await foreach (var delta in orchestration.Deltas)
@@ -126,6 +132,9 @@ public class ChatHub(
         }
         finally
         {
+            // 这一轮遗留的审批请求作废：否则拿到 requestId 的人还能在问答结束后替用户点确认
+            approvalGate?.CancelAll();
+
             // 回答没有正常完成（报错 / 异常 / 客户端断开）时补一条助手消息。
             // 否则这一轮的用户消息会孤零零留在历史里：用户重问一遍，下一轮的历史里就有两句一样的问题。
             if (!answered && tracker is not null && sessionId is > 0)
@@ -168,5 +177,15 @@ public class ChatHub(
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// 用户在前端点了"允许 / 拒绝"后回传。请求与发起问答的用户绑定，别人点了无效。
+    /// 返回 false 表示请求已过期或不属于当前用户。
+    /// </summary>
+    public Task<bool> Approve(string requestId, bool approved)
+    {
+        var userId = Context.User!.GetUserId();
+        return Task.FromResult(approvals.Decide(requestId, approved, userId.ToString()));
     }
 }

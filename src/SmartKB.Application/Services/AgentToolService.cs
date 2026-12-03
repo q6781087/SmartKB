@@ -223,7 +223,7 @@ public class AgentToolService(
                 dto.TimeoutSeconds,
                 dto.MaxResponseChars,
                 AgentToolRegistry.ParseAllowedHosts(configuration["Tools:AllowedHosts"]),
-                allowedKbIds);
+                allowedKbIds, dto.RequiresApproval);
             AgentToolValidator.Validate(def);
             return def;
         }
@@ -251,6 +251,7 @@ public class AgentToolService(
         entity.TimeoutSeconds = dto.TimeoutSeconds;
         entity.MaxResponseChars = dto.MaxResponseChars;
         entity.Enabled = dto.Enabled;
+        entity.RequiresApproval = dto.RequiresApproval;
         entity.SortOrder = dto.SortOrder;
         entity.UpdatedAt = DateTime.UtcNow;
     }
@@ -259,7 +260,7 @@ public class AgentToolService(
         t.Name, t.DisplayName, t.Description, t.HttpMethod, t.UrlTemplate, t.BodyTemplate,
         t.ParametersJson, t.AuthHeaderName, t.AuthEnvVar, t.AuthValuePrefix,
         t.TimeoutSeconds, t.MaxResponseChars, t.Enabled, t.SortOrder,
-        AgentToolValidator.ParseAllowedKbIds(t.AllowedKbIdsJson).ToList());
+        AgentToolValidator.ParseAllowedKbIds(t.AllowedKbIdsJson).ToList(), t.RequiresApproval);
 
     private async Task<AgentToolDto> ToDtoAsync(AgentTool t, CancellationToken ct) =>
         ToDto(t, await db.AgentToolGrants.AsNoTracking().AnyAsync(g => g.ToolId == t.Id, ct));
@@ -272,7 +273,7 @@ public class AgentToolService(
         !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(t.AuthEnvVar)),
         restricted,
         AgentToolValidator.ParseAllowedKbIds(t.AllowedKbIdsJson).ToList(),
-        t.CreatedAt, t.UpdatedAt);
+        t.CreatedAt, t.UpdatedAt, t.RequiresApproval);
 
     private async Task EnsureNameAvailableAsync(string name, long? excludeId, CancellationToken ct)
     {
