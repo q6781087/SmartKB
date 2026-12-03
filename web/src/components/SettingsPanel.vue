@@ -1,5 +1,5 @@
 <template>
-  <div v-loading="loading" class="settings-panel">
+  <div ref="settingsPanel" v-loading="loading" class="settings-panel">
     <div class="panel-head">
       <h3>RAG / Agent 运行时配置</h3>
       <el-tag size="small" type="info">配置版本 {{ effective?.version ?? '-' }}</el-tag>
@@ -28,7 +28,7 @@
 
           <div class="item-body">
             <el-switch v-if="item.type === 'bool'" v-model="form[item.key]" />
-            <el-select v-else-if="item.type === 'enum'" v-model="form[item.key]" style="width: 220px">
+            <el-select v-else-if="item.type === 'enum'" v-model="form[item.key]" class="compact-control">
               <el-option v-for="opt in enumOptions[item.key] || []" :key="opt.value"
                          :label="opt.label" :value="opt.value" />
             </el-select>
@@ -36,8 +36,8 @@
                       type="textarea" :rows="10" resize="vertical" />
             <el-input v-else-if="item.type === 'int' || item.type === 'number'"
                       v-model="form[item.key]" type="number" :step="item.type === 'number' ? 0.1 : 1"
-                      style="width: 220px" placeholder="留空恢复默认值" />
-            <el-input v-else v-model="form[item.key]" style="width: 320px" />
+                      class="compact-control" placeholder="留空恢复默认值" />
+            <el-input v-else v-model="form[item.key]" class="text-control" />
             <span class="desc">{{ item.description }}</span>
           </div>
         </el-card>
@@ -54,7 +54,7 @@
 
     <el-card shadow="never" class="section">
       <template #header>当前生效值（服务端返回）</template>
-      <el-descriptions :column="4" size="small" border>
+      <el-descriptions :column="descriptionColumns" size="small" border>
         <el-descriptions-item label="对话模型">{{ llmModel }}</el-descriptions-item>
         <el-descriptions-item label="模型模式">{{ llmEffective?.mode || '部署配置' }}</el-descriptions-item>
         <el-descriptions-item label="TopK">{{ effective?.topK ?? '-' }}</el-descriptions-item>
@@ -71,7 +71,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '../api'
 
@@ -189,20 +189,42 @@ async function reset() {
 }
 
 onMounted(load)
+
+const settingsPanel = ref(null)
+const descriptionColumns = ref(4)
+let panelResizeObserver
+
+onMounted(() => {
+  panelResizeObserver = new ResizeObserver(([entry]) => {
+    const width = entry.contentRect.width
+    descriptionColumns.value = width <= 560 ? 1 : width <= 1000 ? 2 : 4
+  })
+  panelResizeObserver.observe(settingsPanel.value)
+})
+
+onBeforeUnmount(() => panelResizeObserver?.disconnect())
 </script>
 
 <style scoped>
-.settings-panel { max-width: 1000px; }
-.panel-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
-.panel-head h3 { margin: 0; flex: 1; }
+.settings-panel { width: 100%; min-width: 0; container-type: inline-size; }
+.panel-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 14px; }
+.panel-head h3 { margin: 0; flex: 1 1 220px; }
 .tip { margin-bottom: 14px; }
-.item { margin-bottom: 10px; }
-.item-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
-.item-title { display: flex; align-items: center; gap: 8px; font-weight: 600; }
-.key { color: #909399; font-size: 12px; background: #f5f7fa; padding: 2px 6px; border-radius: 3px; }
+.item { min-width: 0; margin-bottom: 10px; }
+.item-head { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.item-title { display: flex; flex-wrap: wrap; min-width: 0; align-items: center; gap: 8px; font-weight: 600; }
+.key { min-width: 0; max-width: 100%; overflow-wrap: anywhere; color: #909399; font-size: 12px; background: #f5f7fa; padding: 2px 6px; border-radius: 3px; }
 .updated { color: #c0c4cc; font-size: 11px; font-weight: 400; }
 .item-body { display: flex; align-items: flex-start; gap: 14px; flex-wrap: wrap; }
-.desc { color: #909399; font-size: 12px; line-height: 32px; flex: 1; min-width: 240px; }
-.actions { margin: 16px 0; display: flex; gap: 8px; }
-.section { margin-bottom: 14px; }
+.compact-control { width: 220px; max-width: 100%; }
+.text-control { width: 320px; max-width: 100%; }
+.desc { color: #909399; font-size: 12px; line-height: 20px; padding-top: 6px; flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
+.actions { margin: 16px 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.actions .el-button { margin-left: 0; }
+.section { min-width: 0; margin-bottom: 14px; }
+.section :deep(.el-descriptions__table) { table-layout: fixed; }
+.section :deep(.el-descriptions__cell) { overflow-wrap: anywhere; }
+@container (max-width: 480px) {
+  .actions .el-button { flex: 1 1 100%; }
+}
 </style>
