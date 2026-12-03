@@ -8,6 +8,8 @@ web/.npm-cache/
 tests/
 docs/
 .workbuddy/
+.aspire/
+artifacts/
 .git/
 .env
 .env.*

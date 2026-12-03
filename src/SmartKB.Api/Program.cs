@@ -3,8 +3,6 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Npgsql;
-using OpenTelemetry.Exporter;
-using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 using Serilog;
 using SmartKB.AI;
@@ -17,12 +15,15 @@ using SmartKB.Application.Services;
 using SmartKB.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Logging.ClearProviders();
+builder.AddServiceDefaults();
+builder.Services.AddOpenTelemetry().WithTracing(tracing => tracing.AddNpgsql());
 
 // ---------- Serilog 全链路日志 ----------
 builder.Host.UseSerilog((ctx, cfg) => cfg
     .ReadFrom.Configuration(ctx.Configuration)
     .Enrich.FromLogContext()
-    .Enrich.WithProperty("Application", "SmartKB"));
+    .Enrich.WithProperty("Application", "SmartKB"), writeToProviders: true);
 
 // ---------- 分层注册 ----------
 builder.Services.AddInfrastructure(builder.Configuration);
@@ -37,6 +38,7 @@ builder.Services.AddScoped<ICurrentUser, CurrentUser>();
 builder.Services.AddHttpClient("health-llm", c => c.Timeout = TimeSpan.FromSeconds(4));
 builder.Services.AddSingleton<HealthCheckCache>();
 builder.Services.AddScoped<IHealthProbe, HealthProbe>();
+builder.Services.AddHealthChecks().AddCheck<ApiReadinessCheck>("dependencies", tags: ["ready"]);
 
 // OpenAI 兼容网关（/v1/*）：默认关闭；ApiKey 只从环境变量 Gateway__ApiKey 注入
 builder.Services.Configure<GatewayOptions>(builder.Configuration.GetSection("Gateway"));
@@ -44,20 +46,6 @@ builder.Services.Configure<GatewayOptions>(builder.Configuration.GetSection("Gat
 builder.Services.Configure<LdapOptions>(builder.Configuration.GetSection("Ldap"));
 builder.Services.AddSingleton<ILdapDirectory, LdapDirectoryService>();
 builder.Services.AddScoped<IGatewayAuthenticator, GatewayAuthenticator>();
-
-// ---------- OpenTelemetry（全链路追踪：HTTP 入站/出站 + Npgsql） ----------
-// 未配置 OpenTelemetry:OtlpEndpoint 时不导出，零开销
-var otlpEndpoint = builder.Configuration["OpenTelemetry:OtlpEndpoint"];
-if (!string.IsNullOrEmpty(otlpEndpoint))
-{
-    builder.Services.AddOpenTelemetry()
-        .ConfigureResource(r => r.AddService("SmartKB.Api"))
-        .WithTracing(tracing => tracing
-            .AddAspNetCoreInstrumentation()
-            .AddHttpClientInstrumentation()
-            .AddNpgsql()
-            .AddOtlpExporter(o => o.Endpoint = new Uri(otlpEndpoint)));
-}
 
 // ---------- JWT 认证 ----------
 var jwt = builder.Configuration.GetSection("Jwt").Get<JwtSettings>()
@@ -160,6 +148,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.MapControllers();
+app.MapDefaultEndpoints();
 
 // 问答流式 Hub（SignalR 打字机输出）
 app.MapHub<SmartKB.Api.Hubs.ChatHub>("/hubs/chat");

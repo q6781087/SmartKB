@@ -17,7 +17,7 @@ static class Release
     private static readonly HashSet<string> ExcludedDirectories = new(StringComparer.OrdinalIgnoreCase)
     {
         "bin", "obj", "node_modules", "dist", "tests", "docs", ".git", ".vs", ".vscode",
-        ".workbuddy", ".npm-cache", ".codex", ".agents", ".aws", "AppData", "TestResults"
+        ".workbuddy", ".npm-cache", ".codex", ".agents", ".aws", ".aspire", "artifacts", "AppData", "TestResults"
     };
 
     public static async Task<int> RunAsync(string[] args)

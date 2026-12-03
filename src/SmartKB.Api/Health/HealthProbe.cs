@@ -30,7 +30,7 @@ public interface IHealthProbe
 /// - 非关系型 provider（单测）→ skipped，不参与评级。
 ///
 /// 同一个 Scoped DbContext 不能被多个并行 Task 共用（EF 非线程安全），
-/// 因此 database 与 pgvector 合并在一个串行任务里，其余两项并行。
+/// 因此 database、pgvector 与运行时 LLM 配置读取串行执行；文件存储与 LLM 探活可并行。
 /// 密钥只用于发请求，绝不回显到 Detail。
 /// </summary>
 public class HealthProbe(
@@ -51,12 +51,11 @@ public class HealthProbe(
         // 高频探活复用 10 秒内的结果，避免每 5 秒打一次 LLM /models
         if (cache.Get() is { } cached) return cached;
 
-        var parts = await Task.WhenAll(
-            CheckDataLayerAsync(ct),
-            CheckStorageAsync(ct),
-            CheckLlmAsync(ct));
+        // llmSettings 的实现也会访问同一个 Scoped DbContext，必须等数据层探活完成。
+        var dataChecks = await CheckDataLayerAsync(ct);
+        var parts = await Task.WhenAll(CheckStorageAsync(ct), CheckLlmAsync(ct));
 
-        var checks = parts.SelectMany(x => x).ToList();
+        var checks = dataChecks.Concat(parts.SelectMany(x => x)).ToList();
         var dbStatus = checks.First(c => c.Name == "database").Status;
         var status = checks.Any(c => c.Status == Unhealthy) ? Unhealthy
             : checks.Any(c => c.Status == Degraded) ? Degraded
@@ -174,7 +173,22 @@ public class HealthProbe(
         // 运行时模型配置（后台 llm.* 覆盖）优先；无提供者（单测）回退部署配置
         LlmRuntimeSettings? runtime = null;
         if (llmSettings is not null)
-            runtime = await llmSettings.GetAsync(ct);
+        {
+            try
+            {
+                runtime = await llmSettings.GetAsync(ct);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "健康检查无法读取运行时模型配置");
+                return [new HealthComponent("llm", Degraded, (int)sw.ElapsedMilliseconds,
+                    "无法读取运行时模型配置")];
+            }
+        }
         runtime ??= LlmRuntimeSettings.Empty;
 
         var mode = string.IsNullOrWhiteSpace(runtime.Mode)

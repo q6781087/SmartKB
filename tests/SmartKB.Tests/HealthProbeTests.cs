@@ -1,5 +1,8 @@
 using Microsoft.Extensions.Configuration;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Logging.Abstractions;
+using SmartKB.AI.Configuration;
 using SmartKB.Api.Health;
 using SmartKB.Infrastructure;
 
@@ -33,9 +36,88 @@ public class HealthProbeTests
 
     private static HealthProbe NewProbe(
         SmartKbDbContext db, IConfiguration config, HttpClient? client = null,
-        HealthCheckCache? cache = null) =>
+        HealthCheckCache? cache = null, ILlmSettingsProvider? llmSettings = null) =>
         new(db, config, new FakeFactory(client ?? new HttpClient(new NoNetworkHandler())),
-            cache ?? new HealthCheckCache(), NullLogger<HealthProbe>.Instance);
+            cache ?? new HealthCheckCache(), NullLogger<HealthProbe>.Instance, llmSettings);
+
+    [Fact]
+    public async Task 运行时模型配置读取与数据库探活不并发使用同一上下文()
+    {
+        var options = new DbContextOptionsBuilder<SmartKbDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        using var db = new SlowConnectContext(options);
+        var provider = new ConcurrentAccessProvider(db);
+        var dir = TempDir();
+        try
+        {
+            var report = await NewProbe(db,
+                Config(("SmartKB:FileStoragePath", dir)), llmSettings: provider)
+                .CheckAsync(TestContext.Current.CancellationToken);
+            Assert.False(provider.ObservedConcurrentAccess);
+            Assert.Equal("healthy", report.Checks.Single(c => c.Name == "database").Status);
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task 数据库与运行时配置不可用时仍返回完整报告且不泄露异常内容()
+    {
+        using var db = TestDb.Create();
+        db.Dispose();
+        var dir = TempDir();
+        try
+        {
+            var report = await NewProbe(db, Config(("SmartKB:FileStoragePath", dir)),
+                llmSettings: new UnavailableSettingsProvider()).CheckAsync(TestContext.Current.CancellationToken);
+            Assert.Equal("unhealthy", report.Status);
+            Assert.Equal(4, report.Checks.Count);
+            Assert.Equal("degraded", report.Checks.Single(c => c.Name == "llm").Status);
+            Assert.All(report.Checks, c => Assert.DoesNotContain("secret-value", c.Detail ?? ""));
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    private sealed class SlowConnectContext(DbContextOptions<SmartKbDbContext> options) : SmartKbDbContext(options)
+    {
+        public bool Connecting { get; set; }
+        public override DatabaseFacade Database => new SlowConnectFacade(this);
+
+        private sealed class SlowConnectFacade(SlowConnectContext context) : DatabaseFacade(context)
+        {
+            public override async Task<bool> CanConnectAsync(CancellationToken cancellationToken = default)
+            {
+                context.Connecting = true;
+                try
+                {
+                    await Task.Delay(50, cancellationToken);
+                    return true;
+                }
+                finally { context.Connecting = false; }
+            }
+        }
+    }
+
+    private sealed class ConcurrentAccessProvider(SlowConnectContext db) : ILlmSettingsProvider
+    {
+        public bool ObservedConcurrentAccess { get; private set; }
+        public Task<LlmRuntimeSettings> GetAsync(CancellationToken ct = default)
+        {
+            ObservedConcurrentAccess = db.Connecting;
+            return Task.FromResult(LlmRuntimeSettings.Empty);
+        }
+    }
+
+    private sealed class UnavailableSettingsProvider : ILlmSettingsProvider
+    {
+        public Task<LlmRuntimeSettings> GetAsync(CancellationToken ct = default) =>
+            Task.FromException<LlmRuntimeSettings>(new InvalidOperationException("secret-value"));
+    }
 
     [Fact]
     public async Task 内存Provider与未配置ApiKey_整体degraded_四项检查齐全()

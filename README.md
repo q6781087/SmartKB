@@ -104,6 +104,18 @@ SignalR Ask(sessionId, kbIds, question)
 
 ## 快速开始
 
+### Aspire 统一开发入口
+
+`hosting/SmartKB.AppHost` 使用 Aspire `17.0.0` 统一启动 pgvector 数据库、API 和 Vue/Vite 前端；`hosting/SmartKB.ServiceDefaults` 为 API 提供日志、指标、链路、服务发现与基础健康检查。需要 .NET 10 SDK、Aspire CLI `17.0.0`、Docker、Node.js 和 pnpm `12.23.0`。
+
+先按 [Aspire 开发与部署说明](hosting/README.md) 配置本机 User Secrets，再从仓库根目录执行：
+
+```powershell
+aspire run
+```
+
+前端依赖会自动通过 pnpm 冻结锁文件安装。通过 Dashboard 的 `web` 入口访问应用；`aspire publish --output-path artifacts/aspire` 可生成独立 Compose 配置。现有生产部署入口见下文。
+
 ### Docker 一键部署（生产 / 演示）
 
 以下命令从仓库根目录执行。部署文件集中在 `deploy/`，实际 `.env` 保留在仓库根目录。
@@ -276,6 +288,9 @@ SmartKB/
 ├─ Directory.Build.props       共享目标框架与编译属性
 ├─ Directory.Packages.props    NuGet 包版本集中管理（CPM）
 ├─ NuGet.Config                仓库级 NuGet 包源
+├─ aspire.config.json          Aspire CLI 的 AppHost 入口
+├─ hosting/SmartKB.AppHost     Aspire 17 编排：pgvector / API / Vite 与 Compose 发布
+├─ hosting/SmartKB.ServiceDefaults  API 共享的日志、指标、链路、服务发现与健康检查配置
 ├─ src/SmartKB.Domain          用户/角色/知识库/文档/会话/观测/审计/工具/授权等实体与枚举
 ├─ src/SmartKB.Infrastructure  EF Core + Npgsql + pgvector、8 个迁移、种子（含启动自愈）
 ├─ src/SmartKB.Application     业务服务（认证/用户/角色/知识库/文档/会话/观测/配置中心/审计/工具管理）
@@ -286,6 +301,7 @@ SmartKB/
 ├─ src/SmartKB.Api             宿主：JWT、11 个控制器、SignalR Hub、全局审计过滤器、
 │                              Health/ 分项探活、Gateway/ OpenAI 网关、Ldap/ 目录服务
 ├─ tests/SmartKB.Tests         xUnit v3 单元测试与回归测试
+├─ tests/SmartKB.Hosting.Tests Aspire 真实服务启动、前端代理及健康检查测试
 ├─ web/                        Vue 3.5.43 前端：Chat（问答）/ Admin（管理后台 7 个面板）/ Login
 │  ├─ package.json             pnpm 12.23.0 版本声明与安装检查
 │  ├─ pnpm-lock.yaml           前端依赖锁文件
@@ -302,13 +318,17 @@ SmartKB/
 
 ```bash
 dotnet test SmartKB.slnx
+dotnet test SmartKB.slnx --filter 'Category!=Hosting' # 不启动 Docker 与前端的快速回归
 dotnet test SmartKB.slnx --collect:"XPlat Code Coverage"
 ```
+
+完整测试需要 Docker、Node.js、pnpm 与 Aspire CLI；宿主测试使用独立测试数据库与临时存储，不调用外部收费模型。详见 [Aspire 测试说明](hosting/README.md#测试)。
 
 覆盖：权限守卫与文档/工具授权闭环、切分边界、文档归属、检索增强（元数据白名单/操作符/RRF 融合/重排降级）、多轮历史与追问改写、台账筛选与数据库聚合、配置中心与模型运行时切换、审计与容错、健康分级、工具安全边界（host 固定/密钥不回显/响应截断/失败降级）、网关协议（SSE/usage/错误格式/权限闭包）、LDAP 开通与转义、OCR 门槛、队列双模式语义、admin 角色统一、AI 观测聚合（含 PostgreSQL 方言翻译回归）。
 
 ## 文档与边界
 
+- [Aspire 开发与部署](hosting/README.md) — 统一启动、参数、存储、Compose 发布与宿主测试
 - [部署文档](docs/部署文档.md) — 生产部署、配置项、常见问题
 - [重新发布手册](docs/重新发布手册.md) + [发布工具](deploy/publish.cs) — 重新发布流程与命令
 - [部署环境变量示例](deploy/.env.example) + [Compose 配置](deploy/docker-compose.yaml) — 环境变量与容器配置

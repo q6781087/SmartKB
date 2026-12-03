@@ -10,10 +10,12 @@ COPY src/SmartKB.Infrastructure/SmartKB.Infrastructure.csproj src/SmartKB.Infras
 COPY src/SmartKB.AI/SmartKB.AI.csproj src/SmartKB.AI/
 COPY src/SmartKB.Application/SmartKB.Application.csproj src/SmartKB.Application/
 COPY src/SmartKB.Api/SmartKB.Api.csproj src/SmartKB.Api/
+COPY hosting/SmartKB.ServiceDefaults/SmartKB.ServiceDefaults.csproj hosting/SmartKB.ServiceDefaults/
 RUN dotnet restore src/SmartKB.Api/SmartKB.Api.csproj
 
 # 再编译发布
 COPY src/ src/
+COPY hosting/SmartKB.ServiceDefaults/ hosting/SmartKB.ServiceDefaults/
 RUN dotnet publish src/SmartKB.Api -c Release -o /app/publish --no-restore
 
 # ---------- 运行阶段 ----------
