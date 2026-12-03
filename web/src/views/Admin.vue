@@ -21,7 +21,7 @@
               :aria-label="isCollapsed ? '展开侧栏' : '收起侧栏'"
               :aria-expanded="!isCollapsed"
               aria-controls="admin-navigation"
-              @click="isCollapsed = !isCollapsed"
+              @click="toggleSidebar"
             >
               <el-icon><DArrowRight v-if="isCollapsed" /><DArrowLeft v-else /></el-icon>
             </el-button>
@@ -30,47 +30,58 @@
 
         <nav id="admin-navigation" class="sidebar-navigation" aria-label="管理后台导航">
           <el-menu
+            ref="menu"
             :default-active="tab"
+            :default-openeds="openedGroups"
             :collapse="isCollapsed"
             :collapse-transition="false"
+            popper-class="admin-submenu-popup"
             class="admin-menu"
             @select="selectMenu"
+            @open="rememberOpen"
+            @close="rememberClose"
             @keydown.capture="onMenuKeydown"
           >
-            <el-menu-item-group>
-              <template #title><span v-if="!isCollapsed">基础管理</span></template>
-              <el-menu-item index="users" data-menu-index="users" aria-label="用户管理" :tabindex="focusedMenu === 'users' ? 0 : -1">
+            <el-sub-menu index="basic" data-menu-index="basic" aria-label="基础管理" tabindex="0" @click="openCollapsedGroup('basic')">
+              <template #title>
+                <el-icon><Grid /></el-icon>
+                <span>基础管理</span>
+              </template>
+              <el-menu-item index="users" data-menu-index="users" data-menu-group="basic" aria-label="用户管理" @keydown.capture="onMenuKeydown">
                 <el-icon><User /></el-icon>
                 <template #title>用户管理</template>
               </el-menu-item>
-              <el-menu-item index="roles" data-menu-index="roles" aria-label="角色管理" :tabindex="focusedMenu === 'roles' ? 0 : -1">
+              <el-menu-item index="roles" data-menu-index="roles" data-menu-group="basic" aria-label="角色管理" @keydown.capture="onMenuKeydown">
                 <el-icon><Key /></el-icon>
                 <template #title>角色管理</template>
               </el-menu-item>
-              <el-menu-item index="kbs" data-menu-index="kbs" aria-label="知识库管理" :tabindex="focusedMenu === 'kbs' ? 0 : -1">
+              <el-menu-item index="kbs" data-menu-index="kbs" data-menu-group="basic" aria-label="知识库管理" @keydown.capture="onMenuKeydown">
                 <el-icon><Reading /></el-icon>
                 <template #title>知识库管理</template>
               </el-menu-item>
-            </el-menu-item-group>
-            <el-menu-item-group v-if="auth.isAdmin" class="system-menu-group">
-              <template #title><span v-if="!isCollapsed">系统管理</span></template>
-              <el-menu-item index="tools" data-menu-index="tools" aria-label="工具注册表" :tabindex="focusedMenu === 'tools' ? 0 : -1">
+            </el-sub-menu>
+            <el-sub-menu v-if="auth.isAdmin" index="system" data-menu-index="system" class="system-menu-group" aria-label="系统管理" tabindex="0" @click="openCollapsedGroup('system')">
+              <template #title>
+                <el-icon><Operation /></el-icon>
+                <span>系统管理</span>
+              </template>
+              <el-menu-item index="tools" data-menu-index="tools" data-menu-group="system" aria-label="工具注册表" @keydown.capture="onMenuKeydown">
                 <el-icon><Share /></el-icon>
                 <template #title>工具注册表</template>
               </el-menu-item>
-              <el-menu-item index="usage" data-menu-index="usage" aria-label="AI 观测" :tabindex="focusedMenu === 'usage' ? 0 : -1">
+              <el-menu-item index="usage" data-menu-index="usage" data-menu-group="system" aria-label="AI 观测" @keydown.capture="onMenuKeydown">
                 <el-icon><Histogram /></el-icon>
                 <template #title>AI 观测</template>
               </el-menu-item>
-              <el-menu-item index="settings" data-menu-index="settings" aria-label="RAG 配置" :tabindex="focusedMenu === 'settings' ? 0 : -1">
+              <el-menu-item index="settings" data-menu-index="settings" data-menu-group="system" aria-label="RAG 配置" @keydown.capture="onMenuKeydown">
                 <el-icon><Setting /></el-icon>
                 <template #title>RAG 配置</template>
               </el-menu-item>
-              <el-menu-item index="audit" data-menu-index="audit" aria-label="审计日志" :tabindex="focusedMenu === 'audit' ? 0 : -1">
+              <el-menu-item index="audit" data-menu-index="audit" data-menu-group="system" aria-label="审计日志" @keydown.capture="onMenuKeydown">
                 <el-icon><Document /></el-icon>
                 <template #title>审计日志</template>
               </el-menu-item>
-            </el-menu-item-group>
+            </el-sub-menu>
           </el-menu>
         </nav>
 
@@ -97,8 +108,8 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
-import { Back, DArrowLeft, DArrowRight, Document, Histogram, Key, Reading, Setting, Share, User } from '@element-plus/icons-vue'
+import { nextTick, ref } from 'vue'
+import { Back, DArrowLeft, DArrowRight, Document, Grid, Histogram, Key, Operation, Reading, Setting, Share, User } from '@element-plus/icons-vue'
 import { useAuthStore } from '../stores/auth'
 import UsersPanel from '../components/UsersPanel.vue'
 import RolesPanel from '../components/RolesPanel.vue'
@@ -110,32 +121,87 @@ import AuditPanel from '../components/AuditPanel.vue'
 
 const auth = useAuthStore()
 const tab = ref('kbs')
-const focusedMenu = ref('kbs')
+const menu = ref(null)
+const openedGroups = ref(['basic', 'system'])
 const isCollapsed = ref(window.matchMedia('(max-width: 768px)').matches)
+let togglingSidebar = false
 
 function selectMenu(index) {
   tab.value = index
-  focusedMenu.value = index
 }
 
-// Element Plus 的垂直分组菜单补充键盘操作，展开与折叠时使用同一组可见菜单。
-function onMenuKeydown(event) {
+function rememberOpen(index) {
+  if (!isCollapsed.value && !togglingSidebar && !openedGroups.value.includes(index)) openedGroups.value.push(index)
+}
+
+function rememberClose(index) {
+  if (!isCollapsed.value && !togglingSidebar) openedGroups.value = openedGroups.value.filter(group => group !== index)
+}
+
+async function toggleSidebar() {
+  if (togglingSidebar) return
+  togglingSidebar = true
+  isCollapsed.value = !isCollapsed.value
+  await nextTick()
+  if (!isCollapsed.value) {
+    for (const index of auth.isAdmin ? ['basic', 'system'] : ['basic']) {
+      menu.value[openedGroups.value.includes(index) ? 'open' : 'close'](index)
+    }
+  }
+  togglingSidebar = false
+}
+
+function openCollapsedGroup(index) {
+  if (isCollapsed.value) menu.value.open(index)
+}
+
+function closeGroup(index) {
+  menu.value.close(index)
+  rememberClose(index)
+}
+
+// 同时支持内联子菜单和侧栏收起后的浮层，跳过已隐藏的菜单项。
+async function onMenuKeydown(event) {
   const item = event.target.closest('[role="menuitem"]')
   if (!item) return
+  const isGroup = item.classList.contains('el-sub-menu')
+  const index = item.dataset.menuIndex
+  const isOpen = item.getAttribute('aria-expanded') === 'true'
   if (event.key === 'Enter' || event.key === ' ') {
     event.preventDefault()
     event.stopPropagation()
-    item.click()
+    if (isGroup) {
+      if (isOpen) closeGroup(index)
+      else menu.value.open(index)
+    }
+    else item.click()
+    return
+  }
+  if (event.key === 'ArrowRight' && isGroup) {
+    event.preventDefault()
+    event.stopPropagation()
+    menu.value.open(index)
+    await nextTick()
+    document.querySelector(`[data-menu-group="${index}"]`)?.focus()
+    return
+  }
+  if (event.key === 'ArrowLeft' || event.key === 'Escape') {
+    const group = isGroup ? index : item.dataset.menuGroup
+    event.preventDefault()
+    event.stopPropagation()
+    closeGroup(group)
+    document.querySelector(`.admin-menu [data-menu-index="${group}"]`)?.focus()
     return
   }
   if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return
   event.preventDefault()
   event.stopPropagation()
-  const items = Array.from(event.currentTarget.querySelectorAll('[role="menuitem"]'))
+  const items = Array.from(document.querySelectorAll('.admin-menu [data-menu-index], .admin-submenu-popup [data-menu-index]'))
+    .filter(element => element.getClientRects().length > 0 && (!element.dataset.menuGroup
+      || document.querySelector(`.admin-menu [data-menu-index="${element.dataset.menuGroup}"]`)?.getAttribute('aria-expanded') === 'true'))
   const current = items.indexOf(item)
   const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1
     : (current + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length
-  focusedMenu.value = items[next].dataset.menuIndex
   items[next].focus()
 }
 </script>
@@ -169,33 +235,32 @@ function onMenuKeydown(event) {
 .sidebar-toggle { position: absolute; top: 24px; right: 12px; width: 28px; height: 28px; padding: 0; color: var(--el-text-color-regular); }
 .sidebar-toggle .el-icon { font-size: 18px; }
 .sidebar-navigation { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; }
-.admin-menu { width: 100%; border-right: 0; --el-menu-item-height: 48px; }
-.admin-menu :deep(.el-menu-item-group__title) {
-  box-sizing: border-box;
-  height: 36px;
-  padding: 8px 24px 12px;
-  color: var(--el-text-color-secondary);
-  font-size: 12px;
-  line-height: 16px;
-}
+.admin-menu { width: 100%; border-right: 0; --el-menu-item-height: 48px; --el-menu-sub-item-height: 48px; }
+.admin-menu :deep(.el-sub-menu__title) { height: 48px; margin: 0 12px 4px; padding: 0 12px; border-radius: var(--el-border-radius-base); font-weight: 600; }
+.admin-menu :deep(.el-sub-menu__title > .el-icon:not(.el-sub-menu__icon-arrow)) { width: 20px; margin-right: 12px; color: var(--el-text-color-regular); font-size: 20px; }
+.admin-menu :deep(.el-sub-menu__icon-arrow) { right: 12px; margin-right: 0; font-size: 14px; }
+.admin-menu :deep(.el-sub-menu.is-active > .el-sub-menu__title) { color: var(--el-color-primary); }
+.admin-menu :deep(.el-sub-menu.is-active > .el-sub-menu__title > .el-icon) { color: inherit; }
 .admin-menu :deep(.system-menu-group) { margin-top: 12px; }
-.admin-menu :deep(.el-menu-item) { height: 48px; margin: 0 12px 4px; padding: 0 12px !important; border-radius: var(--el-border-radius-base); font-weight: 500; }
+.admin-menu :deep(.el-menu-item) { height: 48px; min-width: 0; margin: 0 12px 4px; padding: 0 12px 0 44px !important; border-radius: var(--el-border-radius-base); font-weight: 500; }
 .admin-menu :deep(.el-menu-item .el-icon) { width: 20px; margin-right: 12px; color: var(--el-text-color-regular); font-size: 20px; }
 .admin-menu :deep(.el-menu-item:hover) { background: var(--el-fill-color-light); }
 .admin-menu :deep(.el-menu-item.is-active) { color: var(--el-color-primary); background: var(--el-color-primary-light-9); }
 .admin-menu :deep(.el-menu-item.is-active .el-icon) { color: inherit; }
 .admin-menu :deep(.el-menu-item:focus-visible) { outline: 2px solid var(--el-color-primary); outline-offset: -2px; }
+.admin-menu :deep(.el-sub-menu:focus-visible) { outline: none; }
+.admin-menu :deep(.el-sub-menu:focus-visible > .el-sub-menu__title) { outline: 2px solid var(--el-color-primary); outline-offset: -2px; }
+:global(.admin-submenu-popup .el-menu-item) { height: 48px; margin: 0 4px; border-radius: var(--el-border-radius-base); }
+:global(.admin-submenu-popup .el-menu-item.is-active) { background: var(--el-color-primary-light-9); }
+:global(.admin-submenu-popup .el-menu-item:focus-visible) { outline: 2px solid var(--el-color-primary); outline-offset: -2px; }
 .sidebar-footer { flex-shrink: 0; padding: 12px; border-top: 1px solid var(--el-border-color-light); }
 .sidebar-back { justify-content: flex-start; width: 100%; height: 44px; padding: 0 12px; }
 .sidebar-back .el-icon { margin-right: 12px; font-size: 18px; }
 .sidebar-brand:focus-visible, .sidebar-toggle:focus-visible, .sidebar-back:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: -2px; border-radius: var(--el-border-radius-base); }
 .admin-sidebar--collapsed .sidebar-brand { margin: 14px 0 0 19px; }
 .admin-sidebar--collapsed .sidebar-toggle { top: 52px; right: 17px; }
-.admin-sidebar--collapsed .admin-menu :deep(.el-menu-item) { margin-right: 8px; margin-left: 8px; padding: 0 !important; }
-.admin-sidebar--collapsed .admin-menu :deep(.el-menu-item .el-icon) { margin-right: 0; }
-.admin-sidebar--collapsed .admin-menu :deep(.el-menu-tooltip__trigger) { justify-content: center; padding: 0; }
-.admin-sidebar--collapsed .admin-menu :deep(.el-menu-item-group:first-child > .el-menu-item-group__title) { height: 28px; margin: 8px 12px 0; padding: 0; border-top: 1px solid var(--el-border-color-light); }
-.admin-sidebar--collapsed .admin-menu :deep(.system-menu-group > .el-menu-item-group__title) { margin: 0 12px; padding: 0; border-top: 1px solid var(--el-border-color-light); }
+.admin-sidebar--collapsed .admin-menu :deep(.el-sub-menu__title) { display: flex; justify-content: center; margin-right: 8px; margin-left: 8px; padding: 0; }
+.admin-sidebar--collapsed .admin-menu :deep(.el-sub-menu__title > .el-icon) { margin-right: 0; }
 .admin-sidebar--collapsed .sidebar-footer { padding: 12px 8px; }
 .admin-sidebar--collapsed .sidebar-back { justify-content: center; padding: 0; }
 .admin-sidebar--collapsed .sidebar-back .el-icon { margin-right: 0; }
