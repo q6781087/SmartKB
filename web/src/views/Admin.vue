@@ -108,7 +108,7 @@
 </template>
 
 <script setup>
-import { nextTick, ref } from 'vue'
+import { nextTick, onMounted, ref } from 'vue'
 import { Back, DArrowLeft, DArrowRight, Document, Grid, Histogram, Key, Operation, Reading, Setting, Share, User } from '@element-plus/icons-vue'
 import { useAuthStore } from '../stores/auth'
 import UsersPanel from '../components/UsersPanel.vue'
@@ -119,23 +119,75 @@ import UsagePanel from '../components/UsagePanel.vue'
 import SettingsPanel from '../components/SettingsPanel.vue'
 import AuditPanel from '../components/AuditPanel.vue'
 
+const sidebarStorageKey = 'smartkb.admin.sidebar'
+
+function readSidebarPreferences() {
+  const defaults = {
+    collapsed: window.matchMedia('(max-width: 768px)').matches,
+    openedGroups: ['basic', 'system']
+  }
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(sidebarStorageKey))
+    return {
+      collapsed: typeof saved?.collapsed === 'boolean' ? saved.collapsed : defaults.collapsed,
+      openedGroups: Array.isArray(saved?.openedGroups)
+        ? ['basic', 'system'].filter(group => saved.openedGroups.includes(group))
+        : defaults.openedGroups
+    }
+  } catch {
+    return defaults
+  }
+}
+
+const sidebarPreferences = readSidebarPreferences()
 const auth = useAuthStore()
 const tab = ref('kbs')
 const menu = ref(null)
-const openedGroups = ref(['basic', 'system'])
-const isCollapsed = ref(window.matchMedia('(max-width: 768px)').matches)
-let togglingSidebar = false
+const openedGroups = ref(sidebarPreferences.openedGroups)
+const isCollapsed = ref(sidebarPreferences.collapsed)
+let togglingSidebar = true
+
+function saveSidebarPreferences() {
+  try {
+    window.localStorage.setItem(sidebarStorageKey, JSON.stringify({
+      collapsed: isCollapsed.value,
+      openedGroups: openedGroups.value
+    }))
+  } catch {
+    // 浏览器禁用或耗尽本地存储时，仍允许本次页面正常展开、折叠。
+  }
+}
+
+function restoreGroups() {
+  if (isCollapsed.value) return
+  for (const index of auth.isAdmin ? ['basic', 'system'] : ['basic']) {
+    menu.value[openedGroups.value.includes(index) ? 'open' : 'close'](index)
+  }
+}
+
+onMounted(async () => {
+  await nextTick()
+  // 框架初始化会自动展开当前选中项的父菜单，随后恢复用户保存的分组状态。
+  restoreGroups()
+  togglingSidebar = false
+})
 
 function selectMenu(index) {
   tab.value = index
 }
 
 function rememberOpen(index) {
-  if (!isCollapsed.value && !togglingSidebar && !openedGroups.value.includes(index)) openedGroups.value.push(index)
+  if (!isCollapsed.value && !togglingSidebar && !openedGroups.value.includes(index)) {
+    openedGroups.value.push(index)
+    saveSidebarPreferences()
+  }
 }
 
 function rememberClose(index) {
-  if (!isCollapsed.value && !togglingSidebar) openedGroups.value = openedGroups.value.filter(group => group !== index)
+  if (!isCollapsed.value && !togglingSidebar) {
+    openedGroups.value = openedGroups.value.filter(group => group !== index)
+    saveSidebarPreferences()
+  }
 }
 
 async function toggleSidebar() {
@@ -143,12 +195,9 @@ async function toggleSidebar() {
   togglingSidebar = true
   isCollapsed.value = !isCollapsed.value
   await nextTick()
-  if (!isCollapsed.value) {
-    for (const index of auth.isAdmin ? ['basic', 'system'] : ['basic']) {
-      menu.value[openedGroups.value.includes(index) ? 'open' : 'close'](index)
-    }
-  }
+  restoreGroups()
   togglingSidebar = false
+  saveSidebarPreferences()
 }
 
 function openCollapsedGroup(index) {
