@@ -11,14 +11,12 @@
     </div>
 
     <!-- 汇总卡片 -->
-    <el-row :gutter="12" class="cards">
-      <el-col :span="4" v-for="c in cards" :key="c.label">
-        <el-card shadow="never" class="stat-card">
-          <div class="stat-value">{{ c.value }}<span v-if="c.unit" class="stat-unit">{{ c.unit }}</span></div>
-          <div class="stat-label">{{ c.label }}</div>
-        </el-card>
-      </el-col>
-    </el-row>
+    <div class="cards">
+      <el-card v-for="c in cards" :key="c.label" shadow="never" class="stat-card">
+        <div class="stat-value">{{ c.value }}<span v-if="c.unit" class="stat-unit">{{ c.unit }}</span></div>
+        <div class="stat-label">{{ c.label }}</div>
+      </el-card>
+    </div>
 
     <!-- 每日趋势（纯 CSS 条形，零图表依赖） -->
     <el-card shadow="never" class="section">
@@ -39,7 +37,7 @@
     <!-- 最近调用明细 -->
     <el-card shadow="never" class="section">
       <template #header>最近调用明细</template>
-      <el-table :data="recent" size="small" stripe>
+      <el-table :data="recent" size="small" stripe scrollbar-always-on>
         <el-table-column prop="createdAt" label="时间" width="160">
           <template #default="{ row }">{{ fmtTime(row.createdAt) }}</template>
         </el-table-column>
@@ -123,22 +121,28 @@ onMounted(load)
 </script>
 
 <style scoped>
-.usage-panel { max-width: 1200px; }
-.panel-head { display: flex; align-items: center; gap: 16px; margin-bottom: 14px; }
-.panel-head h3 { margin: 0; flex: 1; }
-.cards { margin-bottom: 14px; }
-.stat-card { text-align: center; }
-.stat-value { font-size: 22px; font-weight: 700; color: #1f3a5f; }
+.usage-panel { width: 100%; min-width: 0; container-type: inline-size; }
+.panel-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin-bottom: 14px; }
+.panel-head h3 { margin: 0; flex: 1 1 180px; }
+.cards { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+.stat-card { min-width: 0; text-align: center; }
+.stat-value { font-size: 22px; font-weight: 700; color: #1f3a5f; overflow-wrap: anywhere; }
 .stat-unit { font-size: 12px; color: #909399; margin-left: 2px; }
 .stat-label { font-size: 12px; color: #909399; margin-top: 4px; }
-.section { margin-bottom: 14px; }
+.section { min-width: 0; margin-bottom: 14px; }
 .empty-hint { color: #909399; text-align: center; padding: 24px 0; }
 .bars { display: flex; align-items: flex-end; gap: 4px; height: 140px; overflow-x: auto; padding-top: 4px; }
-.bar-col { min-width: 18px; flex: 1; display: flex; flex-direction: column; align-items: center; height: 100%; }
-.bar-stack { flex: 1; width: 100%; display: flex; flex-direction: column; justify-content: flex-end; }
+.bar-col { min-width: 28px; flex: 1 0 28px; display: flex; flex-direction: column; align-items: center; height: 100%; }
+.bar-stack { flex: 1; width: 100%; max-width: 36px; display: flex; flex-direction: column; justify-content: flex-end; }
 .bar { width: 100%; }
 .bar-ok { background: #409eff; border-radius: 2px 2px 0 0; }
 .bar-fail { background: #f56c6c; }
 .bar-label { font-size: 10px; color: #909399; margin-top: 4px; white-space: nowrap; }
 .bar-tokens { font-size: 9px; color: #c0c4cc; white-space: nowrap; }
+@container (max-width: 900px) {
+  .cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container (max-width: 480px) {
+  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 </style>
