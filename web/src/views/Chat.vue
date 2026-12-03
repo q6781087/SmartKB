@@ -8,7 +8,7 @@
                    style="width: 300px" size="default">
           <el-option v-for="kb in kbs" :key="kb.id" :value="kb.id" :label="kb.name" />
         </el-select>
-        <el-button :icon="Setting" v-if="auth.canManage" @click="$router.push('/admin')">管理后台</el-button>
+        <el-button :icon="Monitor" v-if="auth.canManage" @click="$router.push('/admin')">管理后台</el-button>
         <span class="user-name">{{ auth.user?.displayName }}</span>
         <el-button :icon="SwitchButton" link type="danger" @click="logout">退出</el-button>
       </div>
@@ -75,7 +75,7 @@
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Delete, Plus, Promotion, Setting, SwitchButton } from '@element-plus/icons-vue'
+import { Delete, Monitor, Plus, Promotion, SwitchButton } from '@element-plus/icons-vue'
 import * as signalR from '@microsoft/signalr'
 import { api } from '../api'
 import { useAuthStore } from '../stores/auth'
@@ -218,7 +218,17 @@ async function ask() {
   }
 }
 
-function logout() {
+async function logout() {
+  try {
+    await ElMessageBox.confirm('确定退出当前账号吗？', '退出确认', {
+      confirmButtonText: '确认退出',
+      cancelButtonText: '取消',
+      confirmButtonType: 'danger',
+      type: 'warning'
+    })
+  } catch {
+    return
+  }
   auth.logout()
   router.push('/login')
 }
