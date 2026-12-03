@@ -24,7 +24,8 @@ public class ChatHub(
     IPermissionService permissions,
     IRagSettingsProvider ragSettings,
     IAiUsageService aiUsage,
-    ApprovalBroker approvals) : Hub
+    ApprovalBroker approvals,
+    IServiceScopeFactory scopeFactory) : Hub
 {
     /// <summary>回答没有正常完成时，写进历史的占位消息</summary>
     public const string IncompleteAnswerText = "（本次回答未完成，请重新提问）";
@@ -69,10 +70,14 @@ public class ChatHub(
             await Clients.Caller.SendAsync("session", sessionId.Value);
 
             // 5. 流式编排 → 打字机推送（tracker 与流生命周期解耦，异常也不丢观测数据）
-            // 审批门绑定当前连接：工具需要确认时，请求只推给发起问答的人，回传也只认这个人
+            // 审批门绑定当前连接：工具需要确认时，请求只推给发起问答的人，回传也只认这个人。
+            // 审计用独立 scope：审批回调发生在后台任务里，本 Hub 的 scoped DbContext 已不可用。
             approvalGate = new ApprovalGate(
                 approvals, userId.ToString(),
-                req => Clients.Caller.SendAsync("approval_request", req));
+                req => Clients.Caller.SendAsync("approval_request", req),
+                sessionId.Value,
+                Context.User?.Identity?.Name,
+                RecordApprovalAudit);
             var orchestration = orchestrator.AskStreamAsync(
                 accessible,
                 new ToolCaller(userId, Context.User!.IsAdmin()),
@@ -187,5 +192,26 @@ public class ChatHub(
     {
         var userId = Context.User!.GetUserId();
         return Task.FromResult(approvals.Decide(requestId, approved, userId.ToString()));
+    }
+
+    /// <summary>
+    /// 审批落库。由 broker 在后台任务中调用，因此必须自己开 scope：
+    /// Hub 的 scoped 服务在推送/后台回调时生命周期已结束，不能复用。
+    /// 这里不做 try-catch——broker 侧已吞掉异常，审计失败不能影响审批决定。
+    /// </summary>
+    private async Task RecordApprovalAudit(ToolApprovalDecision decision)
+    {
+        using var scope = scopeFactory.CreateScope();
+        var audit = scope.ServiceProvider.GetRequiredService<IAuditService>();
+        await audit.RecordApprovalAsync(new Domain.Entities.ToolApprovalLog
+        {
+            RequestId = decision.RequestId,
+            SessionId = decision.SessionId,
+            UserId = decision.UserId,
+            UserName = decision.UserName,
+            ToolName = decision.ToolName,
+            Summary = decision.Summary,
+            Decision = decision.Decision
+        });
     }
 }

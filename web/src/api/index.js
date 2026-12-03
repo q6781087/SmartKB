@@ -106,7 +106,8 @@ export const api = {
 
   // 操作审计日志（仅管理员）
   audit: {
-    list: (params) => http.get('/audit-logs', { params })
+    list: (params) => http.get('/audit-logs', { params }),
+    approvals: (params) => http.get('/audit-logs/approvals', { params })
   },
 
   // 配置化 Agent 工具（仅管理员）

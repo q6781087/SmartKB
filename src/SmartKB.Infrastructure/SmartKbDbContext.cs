@@ -23,6 +23,7 @@ public class SmartKbDbContext(DbContextOptions<SmartKbDbContext> options) : DbCo
     public DbSet<AgentToolGrant> AgentToolGrants => Set<AgentToolGrant>();
     public DbSet<KbDocumentGrant> DocumentGrants => Set<KbDocumentGrant>();
     public DbSet<SysAuditLog> AuditLogs => Set<SysAuditLog>();
+    public DbSet<ToolApprovalLog> ApprovalLogs => Set<ToolApprovalLog>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -184,7 +185,8 @@ public class SmartKbDbContext(DbContextOptions<SmartKbDbContext> options) : DbCo
 
         modelBuilder.Entity<SysAuditLog>(e =>
         {
-            e.ToTable("sys_audit_logs");            e.HasIndex(x => x.CreatedAt);
+            e.ToTable("sys_audit_logs");
+            e.HasIndex(x => x.CreatedAt);
             e.HasIndex(x => new { x.Category, x.CreatedAt });
             e.HasIndex(x => x.UserId);
             e.Property(x => x.Category).HasMaxLength(32).IsRequired();
@@ -194,6 +196,20 @@ public class SmartKbDbContext(DbContextOptions<SmartKbDbContext> options) : DbCo
             e.Property(x => x.IpAddress).HasMaxLength(64);
             e.Property(x => x.UserAgent).HasMaxLength(256);
             e.Property(x => x.ErrorMessage).HasMaxLength(500);
+        });
+
+        modelBuilder.Entity<ToolApprovalLog>(e =>
+        {
+            e.ToTable("sys_tool_approval_logs");
+            e.HasIndex(x => x.CreatedAt);
+            e.HasIndex(x => new { x.SessionId, x.Id });
+            e.HasIndex(x => x.UserId);
+            e.Property(x => x.RequestId).HasMaxLength(64).IsRequired();
+            e.Property(x => x.UserId).HasMaxLength(64).IsRequired();
+            e.Property(x => x.UserName).HasMaxLength(128);
+            e.Property(x => x.ToolName).HasMaxLength(128).IsRequired();
+            e.Property(x => x.Summary).HasMaxLength(500).IsRequired();
+            e.Property(x => x.Decision).HasMaxLength(32).IsRequired();
         });
     }
 }

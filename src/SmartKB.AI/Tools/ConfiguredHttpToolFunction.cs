@@ -54,7 +54,13 @@ public sealed class ConfiguredHttpToolFunction(
         return await executor.InvokeAsync(definition, args, cancellationToken);
     }
 
-    /// <summary>给用户看的调用摘要：工具名和参数，截断到 500 字符</summary>
+    /// <summary>
+    /// 摘要上限。审计表列是 varchar(500)，多一个字落库就会失败——
+    /// 所以这里硬截断，宁可少一个参数也不让审计悄悄丢掉。
+    /// </summary>
+    internal const int MaxSummaryChars = 500;
+
+    /// <summary>给用户看的调用摘要：工具名和参数，硬截断到 500 字符以内</summary>
     private static string Summarize(IReadOnlyDictionary<string, object?> args)
     {
         var sb = new StringBuilder();
@@ -62,9 +68,12 @@ public sealed class ConfiguredHttpToolFunction(
         {
             if (sb.Length > 0) sb.Append("，");
             sb.Append(name).Append('=').Append(Format(value));
-            if (sb.Length >= 500) { sb.Append("……"); break; }
+            if (sb.Length >= MaxSummaryChars) break;
         }
-        return sb.Length == 0 ? "（无参数）" : sb.ToString();
+        if (sb.Length == 0) return "（无参数）";
+        return sb.Length > MaxSummaryChars
+            ? sb.ToString(0, MaxSummaryChars - 1) + "…"
+            : sb.ToString();
     }
 
     private static string Format(object? value) => value switch
