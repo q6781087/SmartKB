@@ -116,6 +116,20 @@ public record AuditLogPageDto(
     List<AuditLogDto> Items, int Total, int Page, int PageSize,
     int TodayCount, int TodayFailures);
 
+// ---------- 工具审批审计 ----------
+
+public record ApprovalLogDto(
+    long Id, string RequestId, long? SessionId, string UserId, string? UserName,
+    string ToolName, string Summary, string Decision, DateTime CreatedAt);
+
+public record ApprovalLogQuery(
+    int Page, int PageSize, string? Decision, long? SessionId,
+    string? UserId, string? Keyword, DateTime? From, DateTime? To);
+
+public record ApprovalLogPageDto(
+    List<ApprovalLogDto> Items, int Total, int Page, int PageSize,
+    int TodayCount, int TodayDenied);
+
 // ---------- 配置化 Agent 工具（P2） ----------
 
 /// <summary>后台列表项。SecretConfigured 只表示环境变量已设置，绝不回显密钥值</summary>

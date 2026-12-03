@@ -32,4 +32,26 @@ public class AuditLogsController(IAuditService audit) : ControllerBase
             new AuditLogQuery(page, pageSize, category, userId, success, keyword, from, to), ct);
         return Ok(result);
     }
+
+    /// <summary>
+    /// 工具审批决定查询：批准 / 拒绝 / 超时 / 断开 / 撤销都在这里。
+    /// 走 SignalR 的审批不经过操作审计过滤器，单独留痕。
+    /// </summary>
+    [HttpGet("approvals")]
+    public async Task<IActionResult> GetApprovals(
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20,
+        [FromQuery] string? decision = null,
+        [FromQuery] long? sessionId = null,
+        [FromQuery] string? userId = null,
+        [FromQuery] string? keyword = null,
+        [FromQuery] DateTime? from = null,
+        [FromQuery] DateTime? to = null,
+        CancellationToken ct = default)
+    {
+        if (IsNotAdmin) return Forbid();
+        var result = await audit.QueryApprovalsAsync(
+            new ApprovalLogQuery(page, pageSize, decision, sessionId, userId, keyword, from, to), ct);
+        return Ok(result);
+    }
 }

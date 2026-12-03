@@ -114,6 +114,27 @@ public class ToolApprovalTests
     }
 
     [Fact]
+    public async Task 超长摘要硬截断到500字符以内()
+    {
+        // 审计表列是 varchar(500)：摘要超长会让落库悄悄失败，所以必须硬截断
+        var gate = new FixedGate(true);
+        var function = new ConfiguredHttpToolFunction(
+            Definition(true), new CountingExecutor(), approvalGate: gate);
+        var args = new AIFunctionArguments
+        {
+            ["device_no"] = new string('X', 600),
+            ["reason"] = new string('Y', 600)
+        };
+
+        await function.InvokeAsync(args);
+
+        var summary = gate.LastSummary ?? "";
+        Assert.True(summary.Length <= ConfiguredHttpToolFunction.MaxSummaryChars,
+            $"摘要长度 {summary.Length} 超过上限 {ConfiguredHttpToolFunction.MaxSummaryChars}");
+        Assert.EndsWith("…", summary);
+    }
+
+    [Fact]
     public async Task Broker_用户决定后等待方拿到结果()
     {
         var broker = new ApprovalBroker();
