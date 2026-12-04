@@ -9,6 +9,7 @@ namespace SmartKB.AI.Tools;
 /// 与 AIFunctionFactory.Create(委托) 不同：参数 schema 完全来自 sys_agent_tools 的配置，
 /// 客户加一个工具不需要改代码、不需要重新发版。
 /// RequiresApproval 为真时，真正发请求之前先过审批门；没批就不执行。
+/// 没有审批门的链路（如 OpenAI 兼容网关）一律不执行——审批门不是可选增强，是写操作的必要条件。
 /// </summary>
 public sealed class ConfiguredHttpToolFunction(
     AgentToolDefinition definition,
@@ -31,8 +32,14 @@ public sealed class ConfiguredHttpToolFunction(
         foreach (var pair in arguments)
             args[pair.Key] = pair.Value;
 
-        if (definition.RequiresApproval && approvalGate is not null)
+        if (definition.RequiresApproval)
         {
+            if (approvalGate is null)
+            {
+                // 标了"需要确认"却跑在没有审批门的链路（如网关：没有前端可弹窗）——
+                // 宁可让这次调用失败，也不能静默放行一个写操作。
+                return "该工具需要人工确认，当前调用链路没有审批门，操作未执行。";
+            }
             try
             {
                 var approved = await approvalGate.RequestAsync(

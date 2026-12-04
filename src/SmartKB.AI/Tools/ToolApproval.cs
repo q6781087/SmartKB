@@ -16,8 +16,9 @@ public sealed record ToolApprovalDecision(
     string Decision, long? SessionId = null, string? UserName = null);
 
 /// <summary>
-/// 工具调用前的审批门。默认实现直接放行，用于网关、后台试运行和单元测试；
-/// 问答链路传入基于 SignalR 的实现，由用户决定是否执行。
+/// 工具调用前的审批门。问答链路传入基于 SignalR 的实现，由用户决定是否执行；
+/// 单元测试用 AutoApprovalGate 直接放行。没有审批门的链路（网关），
+/// 需要确认的工具在 ConfiguredHttpToolFunction 里直接拒绝，不会静默放行。
 /// </summary>
 public interface IToolApprovalGate
 {

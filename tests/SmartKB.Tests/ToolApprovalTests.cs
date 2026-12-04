@@ -100,6 +100,19 @@ public class ToolApprovalTests
     }
 
     [Fact]
+    public async Task 需要确认但没有审批门_直接拒绝()
+    {
+        // 网关等无弹窗链路：approvalGate 为 null。需要确认的工具必须拒绝，不能静默放行
+        var executor = new CountingExecutor();
+        var function = new ConfiguredHttpToolFunction(Definition(true), executor);
+
+        var result = await function.InvokeAsync(new AIFunctionArguments());
+
+        Assert.Contains("未执行", result?.ToString() ?? "");
+        Assert.Equal(0, executor.Calls);
+    }
+
+    [Fact]
     public async Task 审批摘要包含参数值()
     {
         var gate = new FixedGate(true);

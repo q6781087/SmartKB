@@ -182,7 +182,11 @@
 
     <!-- 试运行 -->
     <el-dialog v-model="testing" title="试运行工具" width="620px" destroy-on-close>
-      <el-alert type="warning" :closable="false" show-icon class="tip">
+      <el-alert v-if="testRequiresApproval" type="error" :closable="false" show-icon class="tip">
+        该工具在问答链路需要用户逐次确认，但<strong>试运行会直接执行、不走审批门</strong>，
+        也不会留下审批记录（只在操作审计里有一条 test_tool）。请确认上游操作可承受后再执行。
+      </el-alert>
+      <el-alert v-else type="warning" :closable="false" show-icon class="tip">
         会真实调用上游接口，请确认该操作无副作用。响应只回显文本且按配置截断。
       </el-alert>
       <el-form label-width="140px" label-position="left">
@@ -253,6 +257,7 @@ const testParams = ref([])
 const testArgs = reactive({})
 const testResult = ref(null)
 const testId = ref(null)
+const testRequiresApproval = ref(false)
 const granting = ref(false)
 const grantLoading = ref(false)
 const grantSaving = ref(false)
@@ -371,6 +376,7 @@ async function remove(row) {
 
 function openTest(row) {
   testId.value = row.id
+  testRequiresApproval.value = !!row.requiresApproval
   testParams.value = parseParams(row.parametersJson)
   Object.keys(testArgs).forEach((k) => delete testArgs[k])
   testResult.value = null
