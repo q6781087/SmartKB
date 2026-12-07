@@ -90,7 +90,39 @@ public class HttpToolExecutorTests
 
         Assert.False(result.Success);
         Assert.Contains("device_no", result.Output);
+        Assert.Contains("缺少必填参数", result.Output);
         Assert.Null(handler.Last);
+    }
+
+    [Fact]
+    public async Task 类型不符与缺失分开说_且回显收到的值()
+    {
+        var (executor, handler) = New(_ => Json("{}"));
+        var ps = new[] { new ToolParameter("device_no", "integer", "设备编号", true, "path"),
+                         new ToolParameter("year", "integer", "年份", false, "query") };
+        var result = await executor.InvokeDetailedAsync(Def(ps: ps),
+            Args(("device_no", JsonElement.Parse("3.14"))), TestContext.Current.CancellationToken);
+
+        Assert.False(result.Success);
+        Assert.Contains("类型不符", result.Output);
+        Assert.Contains("整数", result.Output);
+        Assert.Contains("3.14", result.Output);      // 回显收到的值，模型才知道给错了什么
+        Assert.DoesNotContain("缺少必填参数", result.Output); // 不再和缺失混为一谈
+        Assert.Null(handler.Last);                    // 没发请求
+    }
+
+    [Fact]
+    public async Task 类型不符的非必填参数被忽略_不阻塞调用()
+    {
+        var (executor, handler) = New(_ => Json("{\"ok\":true}"));
+        var ps = new[] { new ToolParameter("device_no", "string", "设备编号", true, "path"),
+                         new ToolParameter("year", "integer", "年份", false, "query") };
+        var result = await executor.InvokeDetailedAsync(Def(ps: ps),
+            Args(("device_no", "D-1"), ("year", JsonElement.Parse("3.14"))), TestContext.Current.CancellationToken);
+
+        Assert.True(result.Success);                  // 非必填给错类型：跳过该参数，调用照常
+        Assert.DoesNotContain("3.14", handler.Last!.Url);
+        Assert.EndsWith("year=", handler.Last.Url);   // 占位符替换为空值
     }
 
     [Fact]

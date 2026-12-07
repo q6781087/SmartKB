@@ -64,13 +64,29 @@ public class HttpToolExecutor(
             return Fail($"工具配置错误：{ex.Message}");
         }
 
-        // ---------- 1. 参数：只取声明过的，必填缺失/类型不符直接回给模型 ----------
+        // ---------- 1. 参数：只取声明过的；"没给"和"给了但类型不对"分开说，模型才知道怎么改 ----------
         var values = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var p in definition.Parameters)
         {
             arguments.TryGetValue(p.Name, out var raw);
+            var missing = raw is null ||
+                (raw is JsonElement je && je.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined);
+            if (missing)
+            {
+                if (p.Required) return Fail($"缺少必填参数 {p.Name}（{p.Description}）");
+                continue;
+            }
+
             var value = AgentToolValidator.Coerce(raw, p.Type);
-            if (value is null || value.Length == 0)
+            if (value is null)
+            {
+                // 给了值但转不成声明类型。如果只报"缺少必填"，模型多半会原样再给一次，
+                // 同样的错重复两轮；把收到的值回显出来，模型才能换一种给法。
+                if (p.Required)
+                    return Fail($"参数 {p.Name} 类型不符：需要{TypeLabel(p.Type)}，收到的是「{Preview(raw)}」（{p.Description}）");
+                continue;
+            }
+            if (value.Length == 0)
             {
                 if (p.Required) return Fail($"缺少必填参数 {p.Name}（{p.Description}）");
                 continue;
@@ -201,6 +217,22 @@ public class HttpToolExecutor(
 
         using var doc = JsonDocument.Parse(body); // 替换后必须仍是合法 JSON
         return body;
+    }
+
+    /// <summary>声明类型的中文说法，用于回给模型的错误消息</summary>
+    internal static string TypeLabel(string type) => type.ToLowerInvariant() switch
+    {
+        "integer" => "整数",
+        "number" => "数字",
+        "boolean" => "true/false",
+        _ => "文本"
+    };
+
+    /// <summary>回显模型给的原始值（截到 50 字符），帮模型看出自己给错了什么</summary>
+    internal static string Preview(object? raw)
+    {
+        var text = raw?.ToString() ?? string.Empty;
+        return text.Length <= 50 ? text : text[..50] + "…";
     }
 
     /// <summary>按字符数限长读取，避免上游返回超大响应把内存打爆</summary>
