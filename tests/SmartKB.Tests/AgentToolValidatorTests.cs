@@ -62,6 +62,38 @@ public class AgentToolValidatorTests
     }
 
     [Fact]
+    public void 声明了参数但模板没有占位符被拒()
+    {
+        // query 参数忘了写进 URL 模板：值会被静默丢弃，工具永远查错数据还不报错
+        var ex = Assert.Throws<ArgumentException>(() =>
+            AgentToolValidator.Validate(Def(
+                "https://erp.internal/api/device/{device_no}",
+                [new ToolParameter("device_no", "string", "设备编号", true, "path"),
+                 new ToolParameter("year", "integer", "年份", false, "query")])));
+        Assert.Contains("year", ex.Message);
+
+        // body 参数忘了写进请求体模板：同样拒绝
+        var ex2 = Assert.Throws<ArgumentException>(() =>
+            AgentToolValidator.Validate(Def(
+                "https://erp.internal/api/query",
+                [new ToolParameter("device_no", "string", "设备编号", true, "body"),
+                 new ToolParameter("deep", "boolean", "是否深查", true, "body")],
+                method: "POST",
+                body: "{\"deviceNo\":{device_no}}")));
+        Assert.Contains("deep", ex2.Message);
+    }
+
+    [Fact]
+    public void Coerce_integer拒绝小数_number保留小数()
+    {
+        Assert.Null(AgentToolValidator.Coerce(JsonSerializer.SerializeToElement(3.14), "integer"));
+        Assert.Equal("3", AgentToolValidator.Coerce(JsonSerializer.SerializeToElement(3), "integer"));
+        Assert.Equal("-5", AgentToolValidator.Coerce(JsonSerializer.SerializeToElement(-5), "integer"));
+        Assert.Null(AgentToolValidator.Coerce("3.14", "integer"));
+        Assert.Equal("3.14", AgentToolValidator.Coerce("3.14", "number"));
+    }
+
+    [Fact]
     public void 主机白名单外的地址被拒()
     {
         // 同主机（含显式端口）通过

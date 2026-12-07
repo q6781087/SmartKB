@@ -155,6 +155,25 @@ public static class AgentToolValidator
             if (!declared.Contains(m.Groups[1].Value))
                 throw new ArgumentException($"URL 中的占位符 {{{m.Groups[1].Value}}} 未在参数中声明");
 
+        // 反方向也要查：声明了的参数必须真的被模板使用。
+        // 只查"占位符有声明"不查"声明有占位符"，管理员漏写 {name} 时
+        // 参数值会被静默丢弃——工具永远查错数据，还不报错。
+        foreach (var p in d.Parameters)
+        {
+            var placeholder = "{" + p.Name + "}";
+            if (p.Location.Equals("body", StringComparison.OrdinalIgnoreCase))
+            {
+                if (d.BodyTemplate?.Contains(placeholder) != true)
+                    throw new ArgumentException(
+                        $"参数 {p.Name} 位于 body，但请求体模板中没有占位符 {{{p.Name}}}，值会被丢弃");
+            }
+            else if (!d.UrlTemplate.Contains(placeholder))
+            {
+                throw new ArgumentException(
+                    $"参数 {p.Name} 位于 {p.Location}，但 URL 模板中没有占位符 {{{p.Name}}}，值会被丢弃");
+            }
+        }
+
         if (d.BodyTemplate is { Length: > 0 } body)
         {
             if (d.HttpMethod != "POST")
@@ -231,7 +250,12 @@ public static class AgentToolValidator
         var text = Convert.ToString(raw, System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty;
         return type.ToLowerInvariant() switch
         {
-            "number" or "integer" when !decimal.TryParse(text, out _) => null,
+            "number" when !decimal.TryParse(text, System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out _) => null,
+            // integer 必须是整数字面量：3.14 之类的小数放行，进了 JSON body 会变成 3.14，
+            // 上游按整数解析要么报错要么悄悄截断
+            "integer" when !long.TryParse(text, System.Globalization.NumberStyles.Integer,
+                System.Globalization.CultureInfo.InvariantCulture, out _) => null,
             "boolean" when !bool.TryParse(text, out _) => null,
             _ => text
         };
