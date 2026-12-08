@@ -41,6 +41,7 @@ public class HttpToolExecutorTests
 
     private static AgentToolDefinition Def(
         string? authHeader = null, string? authEnv = null, string? prefix = null,
+        string? authQueryParam = null,
         int maxChars = 4000, int timeout = 8, string method = "GET",
         IReadOnlyList<ToolParameter>? ps = null, string? body = null) => new(
             1, "query_device", "设备状态", "按编号查设备状态",
@@ -51,7 +52,7 @@ public class HttpToolExecutorTests
             body,
             ps ?? [new ToolParameter("device_no", "string", "设备编号", true, "path"),
                    new ToolParameter("year", "string", "年份", false, "query")],
-            authHeader, authEnv, prefix, timeout, maxChars);
+            authHeader, authEnv, prefix, authQueryParam, timeout, maxChars);
 
     private static (HttpToolExecutor Executor, RecordingHandler Handler) New(
         Func<HttpRequestMessage, HttpResponseMessage> respond, TimeSpan? delay = null)
@@ -123,6 +124,64 @@ public class HttpToolExecutorTests
         Assert.True(result.Success);                  // 非必填给错类型：跳过该参数，调用照常
         Assert.DoesNotContain("3.14", handler.Last!.Url);
         Assert.EndsWith("year=", handler.Last.Url);   // 占位符替换为空值
+    }
+
+    [Fact]
+    public async Task Query凭据从环境变量取值追加到查询串_且不回显()
+    {
+        const string env = "SMARTKB_TEST_TOOL_QUERY_TOKEN";
+        const string secret = "q-secret-42";
+        Environment.SetEnvironmentVariable(env, secret);
+        try
+        {
+            var (executor, handler) = New(_ => Json("{\"ok\":true}"));
+            var result = await executor.InvokeDetailedAsync(Def(authEnv: env, authQueryParam: "token"),
+                Args(("device_no", "D-1")), TestContext.Current.CancellationToken);
+
+            Assert.True(result.Success);
+            Assert.Contains($"token={secret}", handler.Last!.Url);   // 密钥追加到了查询串
+            Assert.Contains("/device/D-1", handler.Last.Url);        // path 参数走原位置
+            Assert.DoesNotContain(secret, result.Output);            // 密钥绝不进返回文本
+            Assert.DoesNotContain("Authorization", handler.Last.Headers); // query 凭据方式不带鉴权头
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(env, null);
+        }
+    }
+
+    [Fact]
+    public async Task Query凭据的值经过URL编码()
+    {
+        const string env = "SMARTKB_TEST_TOOL_QUERY_TOKEN2";
+        Environment.SetEnvironmentVariable(env, "a b&c=d");
+        try
+        {
+            var (executor, handler) = New(_ => Json("{\"ok\":true}"));
+            var result = await executor.InvokeDetailedAsync(Def(authEnv: env, authQueryParam: "token"),
+                Args(("device_no", "D-1")), TestContext.Current.CancellationToken);
+
+            Assert.True(result.Success);
+            // 用转义形式检查（Uri.ToString 会把 %20 显示成空格，不能直接比）
+            var query = new Uri(handler.Last!.Url).GetComponents(UriComponents.Query, UriFormat.UriEscaped);
+            Assert.Contains("token=a%20b%26c%3Dd", query); // 编码后不改变查询串结构
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(env, null);
+        }
+    }
+
+    [Fact]
+    public async Task Query凭据环境变量缺失_明确报错且不发请求()
+    {
+        var (executor, handler) = New(_ => Json("{}"));
+        var result = await executor.InvokeDetailedAsync(Def(authEnv: "SMARTKB_MISSING_QUERY_TOKEN_XYZ", authQueryParam: "token"),
+            Args(("device_no", "D-1")), TestContext.Current.CancellationToken);
+
+        Assert.False(result.Success);
+        Assert.Contains("SMARTKB_MISSING_QUERY_TOKEN_XYZ", result.Output); // 变量名可以提示，值永远不会
+        Assert.Null(handler.Last);
     }
 
     [Fact]

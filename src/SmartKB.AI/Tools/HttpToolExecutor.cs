@@ -118,15 +118,23 @@ public class HttpToolExecutor(
             return Fail("请求体模板替换后不是合法 JSON，请联系管理员检查配置");
         }
 
-        // ---------- 4. 鉴权：只从环境变量取值，缺失即失败 ----------
+        // ---------- 4. 鉴权：请求头或 Query 参数二选一，密钥只从环境变量取值，缺失即失败 ----------
         string? authValue = null;
-        if (definition.AuthHeaderName is { Length: > 0 } headerName)
+        string? authQueryParam = null;
+        if (definition.AuthHeaderName is { Length: > 0 })
         {
-            var envName = definition.AuthEnvVar!;
-            var secret = Environment.GetEnvironmentVariable(envName);
+            var secret = Environment.GetEnvironmentVariable(definition.AuthEnvVar!);
             if (string.IsNullOrEmpty(secret))
-                return Fail($"工具鉴权未配置：请在服务端设置环境变量 {envName}");
+                return Fail($"工具鉴权未配置：请在服务端设置环境变量 {definition.AuthEnvVar}");
             authValue = (definition.AuthValuePrefix ?? string.Empty) + secret;
+        }
+        else if (definition.AuthQueryParam is { Length: > 0 } queryName)
+        {
+            var secret = Environment.GetEnvironmentVariable(definition.AuthEnvVar!);
+            if (string.IsNullOrEmpty(secret))
+                return Fail($"工具鉴权未配置：请在服务端设置环境变量 {definition.AuthEnvVar}");
+            authQueryParam = queryName;
+            authValue = secret; // Query 凭据不带 Bearer 之类前缀，AuthValuePrefix 仅对请求头生效
         }
 
         // ---------- 5. 调用（短超时 + 不跟随重定向） ----------
@@ -136,6 +144,18 @@ public class HttpToolExecutor(
             cts.CancelAfter(TimeSpan.FromSeconds(definition.TimeoutSeconds));
             var client = httpFactory.CreateClient("agent-tools");
             using var request = new HttpRequestMessage(new HttpMethod(definition.HttpMethod), url);
+
+            // Query 凭据在主机断言之后追加：只往查询串末尾添键值，不会改写 authority。
+            // 字符串拼接 + 重新 new Uri，避免 UriBuilder 对已转义值的二次处理。
+            if (authQueryParam is not null && authValue is not null)
+            {
+                var escaped = Uri.EscapeDataString(authValue);
+                var raw = request.RequestUri!.ToString();
+                var joined = raw.Contains('?')
+                    ? $"{raw}&{authQueryParam}={escaped}"
+                    : $"{raw}?{authQueryParam}={escaped}";
+                request.RequestUri = new Uri(joined);
+            }
 
             if (body is not null)
                 request.Content = new StringContent(body, Encoding.UTF8, "application/json");

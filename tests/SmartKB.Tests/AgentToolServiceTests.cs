@@ -50,7 +50,7 @@ public class AgentToolServiceTests
         bool enabled = true) => new(
         name, "设备状态", "按设备编号查询当前状态", "GET", url, null,
         "[{\"name\":\"device_no\",\"type\":\"string\",\"description\":\"设备编号\",\"required\":true,\"location\":\"path\"}]",
-        null, null, null, 8, 4000, enabled, 0);
+        null, null, null, null, 8, 4000, enabled, 0);
 
     [Fact]
     public async Task 非法配置在保存时被拦住()

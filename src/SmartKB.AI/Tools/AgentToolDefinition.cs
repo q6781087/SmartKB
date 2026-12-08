@@ -19,6 +19,7 @@ public sealed record AgentToolDefinition(
     string? AuthHeaderName = null,
     string? AuthEnvVar = null,
     string? AuthValuePrefix = null,
+    string? AuthQueryParam = null,
     int TimeoutSeconds = 8,
     int MaxResponseChars = 4000,
     IReadOnlyList<string>? AllowedHosts = null,
@@ -51,6 +52,15 @@ public static class AgentToolValidator
         { "path", "query", "body" };
     private static readonly HashSet<string> ForbiddenHeaders = new(StringComparer.OrdinalIgnoreCase)
         { "Host", "Content-Length", "Transfer-Encoding", "Connection", "Cookie" };
+
+    /// <summary>
+    /// URL 查询串里的疑似凭据参数（[?&amp;] 锚定参数名边界，monkey 之类的业务名不会误报）。
+    /// 写死的值会明文进库，占位符形式则意味着凭据由模型提供——两种都不允许，
+    /// 唯一正规通道是"鉴权配置 + 环境变量"。
+    /// </summary>
+    private static readonly Regex CredentialParamRegex = new(
+        @"[?&](token|access_token|apikey|api_key|key|secret|password|passwd|sign)=[^&]*",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     public const int MaxParameters = 12;
 
@@ -151,6 +161,13 @@ public static class AgentToolValidator
                             string.Equals(h, uri.Authority, StringComparison.OrdinalIgnoreCase)))
             throw new ArgumentException($"目标主机 {uri.Host} 不在 Tools:AllowedHosts 白名单内");
 
+        // 查询串里写死的凭据会明文进库、进后台列表展示，"密钥不入库"在配置入口就要把关
+        var credentialMatch = CredentialParamRegex.Match(d.UrlTemplate);
+        if (credentialMatch.Success)
+            throw new ArgumentException(
+                $"URL 查询串包含疑似凭据参数 {credentialMatch.Groups[1].Value}（会明文写入数据库）。" +
+                "请改用\"鉴权\"配置：请求头或 Query 凭据参数，密钥放环境变量");
+
         foreach (Match m in PlaceholderRegex.Matches(d.UrlTemplate))
             if (!declared.Contains(m.Groups[1].Value))
                 throw new ArgumentException($"URL 中的占位符 {{{m.Groups[1].Value}}} 未在参数中声明");
@@ -185,7 +202,21 @@ public static class AgentToolValidator
                     throw new ArgumentException($"请求体中的占位符 {{{m.Groups[1].Value}}} 未在参数中声明");
         }
 
-        if (!string.IsNullOrEmpty(d.AuthHeaderName))
+        if (!string.IsNullOrEmpty(d.AuthHeaderName) && !string.IsNullOrEmpty(d.AuthQueryParam))
+            throw new ArgumentException("鉴权方式二选一：请求头或 Query 凭据参数，不能同时配置");
+
+        if (!string.IsNullOrEmpty(d.AuthQueryParam))
+        {
+            if (!ParamNameRegex.IsMatch(d.AuthQueryParam))
+                throw new ArgumentException($"Query 凭据参数名 {d.AuthQueryParam} 不合法（字母开头，仅含字母/数字/下划线）");
+            if (declared.Contains(d.AuthQueryParam))
+                throw new ArgumentException($"Query 凭据参数名 {d.AuthQueryParam} 与已声明参数重名——凭据必须来自环境变量，不能由模型提供");
+            if (d.UrlTemplate.Contains(d.AuthQueryParam + "="))
+                throw new ArgumentException($"URL 模板里不要手写 {d.AuthQueryParam}=，执行时会自动从环境变量取值追加");
+            if (string.IsNullOrEmpty(d.AuthEnvVar) || !EnvVarRegex.IsMatch(d.AuthEnvVar))
+                throw new ArgumentException("配置 Query 凭据参数时必须给出合法的密钥环境变量名（只存变量名，密钥不入库）");
+        }
+        else if (!string.IsNullOrEmpty(d.AuthHeaderName))
         {
             if (!HeaderRegex.IsMatch(d.AuthHeaderName) || ForbiddenHeaders.Contains(d.AuthHeaderName))
                 throw new ArgumentException($"鉴权头 {d.AuthHeaderName} 不合法或属于禁止改写的请求头");

@@ -38,7 +38,7 @@ public class AgentToolGrantTests
     private static AgentToolUpsertDto Dto(string name) => new(
         name, "显示名", "按条件查询业务系统", "GET",
         "https://erp.internal/api/ping", null, "[]",
-        null, null, null, 8, 4000, true, 0);
+        null, null, null, null, 8, 4000, true, 0);
 
     private static (long A, long B, long C, long RoleId) SeedPrincipals(SmartKbDbContext db)
     {

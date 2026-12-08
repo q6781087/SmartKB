@@ -149,6 +149,7 @@ public class SmartKbDbContext(DbContextOptions<SmartKbDbContext> options) : DbCo
             e.Property(x => x.AuthHeaderName).HasMaxLength(64);
             e.Property(x => x.AuthEnvVar).HasMaxLength(64);
             e.Property(x => x.AuthValuePrefix).HasMaxLength(64);
+            e.Property(x => x.AuthQueryParam).HasMaxLength(64);
         });
 
         // 工具调用白名单：工具/工具删除时级联清理；UserId 与 RoleId 二选一

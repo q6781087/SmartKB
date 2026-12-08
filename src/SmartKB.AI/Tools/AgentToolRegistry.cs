@@ -144,7 +144,7 @@ public class AgentToolRegistry(
     public static AgentToolDefinition FromEntity(AgentTool t, IReadOnlyList<string>? allowedHosts = null) => new(
         t.Id, t.Name, t.DisplayName, t.Description, t.HttpMethod, t.UrlTemplate, t.BodyTemplate,
         AgentToolValidator.ParseParameters(t.ParametersJson),
-        t.AuthHeaderName, t.AuthEnvVar, t.AuthValuePrefix,
+        t.AuthHeaderName, t.AuthEnvVar, t.AuthValuePrefix, t.AuthQueryParam,
         t.TimeoutSeconds, t.MaxResponseChars, allowedHosts,
         AgentToolValidator.ParseAllowedKbIds(t.AllowedKbIdsJson), t.RequiresApproval);
 

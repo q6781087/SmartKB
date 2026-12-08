@@ -220,6 +220,7 @@ public class AgentToolService(
                 NullIfBlank(dto.AuthHeaderName),
                 NullIfBlank(dto.AuthEnvVar),
                 dto.AuthValuePrefix,
+                NullIfBlank(dto.AuthQueryParam),
                 dto.TimeoutSeconds,
                 dto.MaxResponseChars,
                 AgentToolRegistry.ParseAllowedHosts(configuration["Tools:AllowedHosts"]),
@@ -248,6 +249,7 @@ public class AgentToolService(
         entity.AuthHeaderName = NullIfBlank(dto.AuthHeaderName);
         entity.AuthEnvVar = NullIfBlank(dto.AuthEnvVar);
         entity.AuthValuePrefix = NullIfBlank(dto.AuthValuePrefix);
+        entity.AuthQueryParam = NullIfBlank(dto.AuthQueryParam);
         entity.TimeoutSeconds = dto.TimeoutSeconds;
         entity.MaxResponseChars = dto.MaxResponseChars;
         entity.Enabled = dto.Enabled;
@@ -258,7 +260,7 @@ public class AgentToolService(
 
     private static AgentToolUpsertDto ToUpsert(AgentTool t) => new(
         t.Name, t.DisplayName, t.Description, t.HttpMethod, t.UrlTemplate, t.BodyTemplate,
-        t.ParametersJson, t.AuthHeaderName, t.AuthEnvVar, t.AuthValuePrefix,
+        t.ParametersJson, t.AuthHeaderName, t.AuthEnvVar, t.AuthValuePrefix, t.AuthQueryParam,
         t.TimeoutSeconds, t.MaxResponseChars, t.Enabled, t.SortOrder,
         AgentToolValidator.ParseAllowedKbIds(t.AllowedKbIdsJson).ToList(), t.RequiresApproval);
 
@@ -267,7 +269,7 @@ public class AgentToolService(
 
     private static AgentToolDto ToDto(AgentTool t, bool restricted) => new(
         t.Id, t.Name, t.DisplayName, t.Description, t.HttpMethod, t.UrlTemplate,
-        t.BodyTemplate, t.ParametersJson, t.AuthHeaderName, t.AuthEnvVar, t.AuthValuePrefix,
+        t.BodyTemplate, t.ParametersJson, t.AuthHeaderName, t.AuthEnvVar, t.AuthValuePrefix, t.AuthQueryParam,
         t.TimeoutSeconds, t.MaxResponseChars, t.Enabled, t.SortOrder,
         !string.IsNullOrEmpty(t.AuthEnvVar) &&
         !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(t.AuthEnvVar)),
