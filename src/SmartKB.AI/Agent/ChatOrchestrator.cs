@@ -76,6 +76,20 @@ public class InvocationTracker(string model)
         Model, InputTokens, OutputTokens,
         TotalTokens ?? (InputTokens + OutputTokens),
         FirstTokenMs, totalMs, ToolCalls, RetrievedChunks);
+
+    /// <summary>
+    /// 落库前统一截断：按完整码点切（不切在 emoji 等代理对中间），码点数不超过 max，
+    /// 与 PostgreSQL varchar 的字符数口径一致。观测列超宽会让整条记录落库失败，
+    /// 而落库失败被 catch 吞掉时，观测恰好在你最需要它的那轮问答消失。
+    /// </summary>
+    public static string Truncate(string? text, int max)
+    {
+        if (string.IsNullOrEmpty(text) || text.Length <= max) return text ?? string.Empty;
+        var info = new System.Globalization.StringInfo(text);
+        return info.LengthInTextElements <= max
+            ? text
+            : info.SubstringByTextElements(0, max);
+    }
 }
 
 /// <summary>单次问答观测统计快照</summary>
