@@ -202,25 +202,33 @@ public class ChatOrchestrator(
         }
 
         // ---------- 2. 检索工具（调用即累积引用） ----------
+        // 序号即引用编号：检索命中时给片段编全局序号 [n]，模型回答时标注 [n]，
+        // 用户就能知道答案的哪句来自哪个片段。模型不守约不标注时，引用列表照常展示，只是没有精确对应——降级安全。
         var citations = new List<Citation>();
         var kbDesc = await DescribeKbScopeAsync(kbScope, ct);
         var fields = await retrieval.GetFilterableFieldsAsync(kbScope, ct);
         var fieldDesc = MetadataFilterEngine.Describe(fields);
 
-        void AddCitations(IEnumerable<RetrievedChunk> chunks)
+        /// <summary>累积引用并返回本次新增片段的全局序号（1 起，与前端展示一致）</summary>
+        List<int> AddCitations(IEnumerable<RetrievedChunk> chunks)
         {
+            var indexes = new List<int>();
             foreach (var c in chunks.Where(c => !citations.Any(x => x.ChunkId == c.ChunkId)))
             {
                 citations.Add(new Citation(
                     c.ChunkId, c.DocumentId, c.FileName, c.Seq, c.Title,
-                    c.Content.Length > 200 ? c.Content[..200] + "…" : c.Content,
+                    InvocationTracker.Truncate(c.Content, 200),
                     c.Score));
+                indexes.Add(citations.Count); // 1-based
             }
+            return indexes;
         }
 
-        string FormatResults(List<RetrievedChunk> chunks) => chunks.Count == 0
+        string FormatResults(List<RetrievedChunk> chunks, List<int> indexes) => chunks.Count == 0
             ? "（知识库中未检索到相关内容）"
-            : string.Join("\n\n---\n\n", chunks.Select(FormatChunk));
+            : string.Join("\n\n---\n\n",
+                chunks.Select((c, i) => $"[{indexes[i]}] {FormatChunk(c)}")) + "\n\n" +
+                "（回答引用了某个片段的内容时，请在对应句子末尾标注该片段的 [序号]，如 [1]。没有引用的句子不要标注。）";
 
         var searchTool = AIFunctionFactory.Create(
             async (string question, string filters) =>
@@ -241,8 +249,8 @@ public class ChatOrchestrator(
                     var chunks = await retrieval.SearchAsync(
                         question, kbScope, settings.TopK, parsed, caller, ct);
                     tracker.RetrievedChunks += chunks.Count;
-                    AddCitations(chunks);
-                    return FormatResults(chunks);
+                    var indexes = AddCitations(chunks);
+                    return FormatResults(chunks, indexes);
                 }
                 catch (ArgumentException ex)
                 {
@@ -341,8 +349,8 @@ public class ChatOrchestrator(
 
         var preChunks = await retrieval.SearchAsync(retrievalQuery, kbScope, settings.TopK, null, caller, ct);
         tracker.RetrievedChunks += preChunks.Count;
-        AddCitations(preChunks);
-        messages.Add(new ChatMessage(ChatRole.User, $"[知识库预检索结果]\n{FormatResults(preChunks)}"));
+        var preIndexes = AddCitations(preChunks);
+        messages.Add(new ChatMessage(ChatRole.User, $"[知识库预检索结果]\n{FormatResults(preChunks, preIndexes)}"));
         messages.Add(new ChatMessage(ChatRole.User, question));
 
         // ---------- 4.8 配置化 HTTP 工具（后台登记，运行时注入） ----------

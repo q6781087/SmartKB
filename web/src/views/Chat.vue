@@ -45,10 +45,10 @@
               <!-- 引用出处卡片 -->
               <div v-if="m.citations?.length" class="citations">
                 <div class="citations-title">引用来源（{{ m.citations.length }}）</div>
-                <el-popover v-for="c in m.citations" :key="c.chunkId" placement="top" :width="420">
+                <el-popover v-for="(c, ci) in m.citations" :key="c.chunkId" placement="top" :width="420">
                   <template #reference>
                     <div class="citation-chip">
-                      📄 {{ c.fileName }} · 第{{ c.seq + 1 }}段
+                      [{{ ci + 1 }}] 📄 {{ c.fileName }} · 第{{ c.seq + 1 }}段
                     </div>
                   </template>
                   <div class="citation-detail">{{ c.excerpt }}</div>
