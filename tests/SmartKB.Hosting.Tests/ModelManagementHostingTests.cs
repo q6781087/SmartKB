@@ -14,7 +14,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Pgvector;
+using Pgvector.EntityFrameworkCore;
 using SmartKB.Domain.Entities;
 using SmartKB.Domain.Enums;
 using SmartKB.Infrastructure;
@@ -54,7 +54,7 @@ public class ModelManagementHostingTests(AppHostFixture fixture)
             db.Settings.Add(new SysSetting { Key = "llm.chat.model", ValueJson = "\"page-chat\"" });
             await db.SaveChangesAsync(ct);
             var chunk = new KbChunk { DocumentId = document.Id, KbId = document.KbId, Content = "升级前的原文",
-                Embedding = new Vector(Enumerable.Repeat(0.1f, 1024).ToArray()) };
+                Embedding = Enumerable.Repeat(0.1f, 1024).ToArray() };
             db.Chunks.Add(chunk);
             await db.SaveChangesAsync(ct);
             await db.Database.MigrateAsync(ct);
@@ -70,7 +70,7 @@ public class ModelManagementHostingTests(AppHostFixture fixture)
             var preserved = await db.Chunks.AsNoTracking().SingleAsync(ct);
             Assert.Equal(chunk.Id, preserved.Id);
             Assert.Equal("升级前的原文", preserved.Content);
-            Assert.Equal(1024, preserved.Embedding!.ToArray().Length);
+            Assert.Equal(1024, preserved.Embedding!.Length);
             Assert.False(await db.Settings.AnyAsync(s => s.ValueJson.Contains("not-persisted"), ct));
         }
         finally
@@ -159,7 +159,7 @@ public class ModelManagementHostingTests(AppHostFixture fixture)
         await db.SaveChangesAsync(ct);
         for (var i = 0; i < 34; i++)
             db.Chunks.Add(new KbChunk { KbId = kb.Id, DocumentId = document.Id, Seq = i,
-                Content = "分块" + i, Embedding = new Vector(Enumerable.Range(0, 1024).Select(d => d == 0 ? 1f : 0f).ToArray()) });
+                Content = "分块" + i, Embedding = Enumerable.Range(0, 1024).Select(d => d == 0 ? 1f : 0f).ToArray() });
         db.DocumentGrants.Add(new KbDocumentGrant { DocumentId = document.Id, UserId = 1 });
         await db.SaveChangesAsync(ct);
         var originalIds = await db.Chunks.OrderBy(c => c.Id).Select(c => c.Id).ToArrayAsync(ct);
@@ -184,11 +184,11 @@ public class ModelManagementHostingTests(AppHostFixture fixture)
                 using var current = await client.GetFromJsonAsync<JsonDocument>("/api/settings", ct);
                 Assert.Equal("old-model", current!.RootElement.GetProperty("llm").GetProperty("embeddingModel").GetString());
                 var old = await readerDb.Chunks.AsNoTracking().FirstAsync(ct);
-                Assert.Equal(1f, old.Embedding!.ToArray()[0]);
+                Assert.Equal(1f, old.Embedding![0]);
             }
             await WaitStatus(client, "failed", ct);
             Assert.Equal(32, await db.EmbeddingRebuildVectors.CountAsync(ct));
-            Assert.All(await db.Chunks.AsNoTracking().ToListAsync(ct), c => Assert.Equal(1f, c.Embedding!.ToArray()[0]));
+            Assert.All(await db.Chunks.AsNoTracking().ToListAsync(ct), c => Assert.Equal(1f, c.Embedding![0]));
             fail = false;
             using var retried = await client.PostAsync("/api/settings/models/rebuild", null, ct);
             retried.EnsureSuccessStatusCode();
@@ -197,8 +197,8 @@ public class ModelManagementHostingTests(AppHostFixture fixture)
             Assert.Equal(originalIds, await db.Chunks.OrderBy(c => c.Id).Select(c => c.Id).ToArrayAsync(ct));
             Assert.All(await db.Chunks.AsNoTracking().ToListAsync(ct), c =>
             {
-                Assert.Equal(0f, c.Embedding!.ToArray()[0]);
-                Assert.Equal(1f, c.Embedding.ToArray()[1]);
+                Assert.Equal(0f, c.Embedding![0]);
+                Assert.Equal(1f, c.Embedding![1]);
             });
             Assert.True(await db.DocumentGrants.AnyAsync(g => g.DocumentId == document.Id && g.UserId == 1, ct));
             Assert.Empty(await db.EmbeddingRebuildVectors.ToListAsync(ct));

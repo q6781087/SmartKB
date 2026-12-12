@@ -16,8 +16,8 @@
     <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.Http" />
     <PackageReference Include="PdfPig" />
-    <!-- 检索层用 CosineDistance 做向量排序；此前靠 Infrastructure 传递获得，显式声明避免隐式依赖 -->
-    <PackageReference Include="Pgvector.EntityFrameworkCore" />
+    <!-- 检索层把 float[] 包成 Pgvector.Vector 作为原生 SQL 参数；只需纯类型包 -->
+    <PackageReference Include="Pgvector" />
   </ItemGroup>
 
   <ItemGroup>

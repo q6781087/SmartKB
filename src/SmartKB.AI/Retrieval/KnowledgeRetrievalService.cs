@@ -2,7 +2,6 @@ using System.Data.Common;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Pgvector;
-using Pgvector.EntityFrameworkCore;
 using SmartKB.Abstractions.Configuration;
 using SmartKB.Abstractions.Embedding;
 using SmartKB.AI.Embedding;
@@ -91,28 +90,10 @@ public class KnowledgeRetrievalService(
         // ---------- 1.5 文档级授权：有授权记录的文档仅白名单用户/角色可见 ----------
         var acl = await ResolveDocAclAsync(accessibleKbIds, caller, ct);
 
-        // ---------- 2. 向量路（EF LINQ，pgvector HNSW 索引） ----------
+        // ---------- 2. 向量路（原生 SQL，pgvector HNSW 索引） ----------
         var vectors = await embeddingProvider.EmbedBatchAsync([question.Trim()], ct);
-        var queryVector = new Vector(vectors[0]);
+        var vectorIds = await VectorSearchAsync(vectors[0], accessibleKbIds, allowedDocIds, acl, candidateK, ct);
 
-        var vq = db.Chunks.AsNoTracking().AsQueryable();
-        if (accessibleKbIds is not null)
-            vq = vq.Where(c => accessibleKbIds.Contains(c.KbId));
-        if (allowedDocIds is not null)
-            vq = vq.Where(c => allowedDocIds.Contains(c.DocumentId));
-        if (acl is not null)
-            vq = vq.Where(c =>
-                !db.DocumentGrants.Any(g => g.DocumentId == c.DocumentId) ||
-                db.DocumentGrants.Any(g => g.DocumentId == c.DocumentId &&
-                    (g.UserId == acl.UserId || (g.RoleId != null && acl.RoleIds.Contains(g.RoleId.Value)))));
-
-        var vectorRows = await vq
-            .OrderBy(c => c.Embedding!.CosineDistance(queryVector))
-            .Take(candidateK)
-            .Select(c => new { c.Id, Distance = c.Embedding!.CosineDistance(queryVector) })
-            .ToListAsync(ct);
-
-        var vectorIds = vectorRows.Select(r => r.Id).ToList();
         if (vectorIds.Count == 0 && !settings.HybridEnabled) return [];
 
         // ---------- 3. 关键词路（原生 SQL：tsvector + 精确词 ILIKE 兜底） ----------
@@ -268,54 +249,9 @@ public class KnowledgeRetrievalService(
             AddParam("q", question.Length > 512 ? question[..512] : question);
             AddParam("take", take);
 
-            string kbFilter = "TRUE";
-            if (accessibleKbIds is not null)
-            {
-                var names = new List<string>();
-                for (var i = 0; i < accessibleKbIds.Count; i++)
-                {
-                    var n = $"@kb{i}";
-                    AddParam(n, accessibleKbIds[i]);
-                    names.Add(n);
-                }
-                kbFilter = $"\"KbId\" IN ({string.Join(",", names)})";
-            }
-
-            string docFilter = "TRUE";
-            if (allowedDocIds is not null)
-            {
-                var names = new List<string>();
-                for (var i = 0; i < allowedDocIds.Count; i++)
-                {
-                    var n = $"@doc{i}";
-                    AddParam(n, allowedDocIds[i]);
-                    names.Add(n);
-                }
-                docFilter = $"\"DocumentId\" IN ({string.Join(",", names)})";
-            }
-
-            // 文档级授权：有授权记录的文档仅白名单可见（子查询下推，不物化 ID 列表）
-            string aclFilter = "TRUE";
-            if (acl is not null)
-            {
-                AddParam("aclUid", acl.UserId);
-                var aclConds = new List<string> { "\"UserId\" = @aclUid" };
-                if (acl.RoleIds.Count > 0)
-                {
-                    var roleNames = new List<string>();
-                    var i = 0;
-                    foreach (var roleId in acl.RoleIds)
-                    {
-                        var n = $"@aclr{i++}";
-                        AddParam(n, roleId);
-                        roleNames.Add(n);
-                    }
-                    aclConds.Add($"\"RoleId\" IN ({string.Join(",", roleNames)})");
-                }
-                var granted = $"SELECT \"DocumentId\" FROM kb_document_grants WHERE {string.Join(" OR ", aclConds)}";
-                aclFilter = "(\"DocumentId\" NOT IN (SELECT \"DocumentId\" FROM kb_document_grants) " +
-                            $"OR \"DocumentId\" IN ({granted}))";
-            }
+            // 权限 / 元数据白名单 / 文档级授权与向量路完全同源，避免两条召回路径的安全边界漂移
+            var scope = BuildScopeSql(accessibleKbIds, allowedDocIds, acl);
+            foreach (var (name, value) in scope.Parameters) AddParam(name, value);
 
             for (var i = 0; i < keywords.Count; i++)
             {
@@ -324,9 +260,9 @@ public class KnowledgeRetrievalService(
             }
 
             cmd.CommandText = sql
-                .Replace("{kbFilter}", kbFilter)
-                .Replace("{docFilter}", docFilter)
-                .Replace("{aclFilter}", aclFilter)
+                .Replace("{kbFilter}", scope.KbFilter)
+                .Replace("{docFilter}", scope.DocFilter)
+                .Replace("{aclFilter}", scope.AclFilter)
                 .Replace("{likeClauses}", string.Join(" ", clauses));
 
             var ids = new List<long>();
@@ -340,4 +276,115 @@ public class KnowledgeRetrievalService(
             if (closeAfter) await conn.CloseAsync();
         }
     }
+
+    /// <summary>
+    /// 向量路：原生 SQL 走 pgvector 余弦距离运算符（&lt;=&gt;），按距离升序取候选，命中 HNSW 索引。
+    /// 只用 Id，不取回距离——融合与打分由 RRF 负责，与改造前的语义一致。
+    /// </summary>
+    private async Task<List<long>> VectorSearchAsync(
+        float[] queryEmbedding, List<long>? accessibleKbIds, List<long>? allowedDocIds,
+        DocAcl? acl, int take, CancellationToken ct)
+    {
+        if (accessibleKbIds is { Count: 0 } || allowedDocIds is { Count: 0 }) return [];
+
+        var scope = BuildScopeSql(accessibleKbIds, allowedDocIds, acl);
+
+        var sql = """
+            SELECT "Id" FROM kb_chunks
+            WHERE {kbFilter} AND {docFilter} AND {aclFilter}
+            ORDER BY "Embedding" <=> @qvec
+            LIMIT @take
+            """;
+
+        var conn = db.Database.GetDbConnection();
+        var closeAfter = conn.State != System.Data.ConnectionState.Open;
+        if (closeAfter) await conn.OpenAsync(ct);
+
+        try
+        {
+            await using var cmd = conn.CreateCommand();
+
+            void AddParam(string name, object value)
+            {
+                var p = cmd.CreateParameter();
+                p.ParameterName = name.TrimStart('@');
+                p.Value = value;
+                cmd.Parameters.Add(p);
+            }
+
+            // Vector 的 Npgsql 类型映射由 UseVector() 注册，参数按 CLR 类型推断为 vector
+            AddParam("qvec", new Vector(queryEmbedding));
+            AddParam("take", take);
+            foreach (var (name, value) in scope.Parameters) AddParam(name, value);
+
+            cmd.CommandText = sql
+                .Replace("{kbFilter}", scope.KbFilter)
+                .Replace("{docFilter}", scope.DocFilter)
+                .Replace("{aclFilter}", scope.AclFilter);
+
+            var ids = new List<long>();
+            await using var reader = await cmd.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+                ids.Add(reader.GetInt64(0));
+            return ids;
+        }
+        finally
+        {
+            if (closeAfter) await conn.CloseAsync();
+        }
+    }
+
+    /// <summary>
+    /// 权限范围 / 元数据白名单 / 文档级授权的 SQL 片段与参数。
+    /// 由向量路与关键词路共用，确保两条召回路径的安全边界不会各自漂移。
+    /// ID 集合用数组参数（= ANY）而非 IN 列表：无参数个数上限，也不会出现空列表的语法错误。
+    /// </summary>
+    private static ScopeSql BuildScopeSql(
+        List<long>? accessibleKbIds, List<long>? allowedDocIds, DocAcl? acl)
+    {
+        var parameters = new List<(string Name, object Value)>();
+
+        string kbFilter = "TRUE";
+        if (accessibleKbIds is not null)
+        {
+            parameters.Add(("@kbIds", accessibleKbIds.ToArray()));
+            kbFilter = "\"KbId\" = ANY(@kbIds)";
+        }
+
+        string docFilter = "TRUE";
+        if (allowedDocIds is not null)
+        {
+            parameters.Add(("@docIds", allowedDocIds.ToArray()));
+            docFilter = "\"DocumentId\" = ANY(@docIds)";
+        }
+
+        // 文档级授权：有授权记录的文档仅白名单可见（子查询下推，不物化 ID 列表）
+        string aclFilter = "TRUE";
+        if (acl is not null)
+        {
+            parameters.Add(("@aclUid", acl.UserId));
+            var aclConds = new List<string> { "\"UserId\" = @aclUid" };
+            if (acl.RoleIds.Count > 0)
+            {
+                var roleNames = new List<string>();
+                var i = 0;
+                foreach (var roleId in acl.RoleIds)
+                {
+                    var n = $"@aclr{i++}";
+                    parameters.Add((n, roleId));
+                    roleNames.Add(n);
+                }
+                aclConds.Add($"\"RoleId\" IN ({string.Join(",", roleNames)})");
+            }
+            var granted = $"SELECT \"DocumentId\" FROM kb_document_grants WHERE {string.Join(" OR ", aclConds)}";
+            aclFilter = "(\"DocumentId\" NOT IN (SELECT \"DocumentId\" FROM kb_document_grants) " +
+                        $"OR \"DocumentId\" IN ({granted}))";
+        }
+
+        return new ScopeSql(kbFilter, docFilter, aclFilter, parameters);
+    }
+
+    private sealed record ScopeSql(
+        string KbFilter, string DocFilter, string AclFilter,
+        IReadOnlyList<(string Name, object Value)> Parameters);
 }

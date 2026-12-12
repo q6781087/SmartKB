@@ -1,9 +1,6 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
-  <ItemGroup>
-    <!-- 实体上的 Embedding 字段用的是 Pgvector.Vector，只需纯类型包；
-         列映射、CosineDistance 与向量检索归 Infrastructure/AI 层负责 -->
-    <PackageReference Include="Pgvector" />
-  </ItemGroup>
+  <!-- 领域层保持零第三方依赖：向量以 float[] 表达，
+       pgvector 的列映射（ValueConverter）与距离运算归 Infrastructure / AI 层负责 -->
 
 </Project>

@@ -57,7 +57,7 @@ public sealed class EmbeddingRebuildStore(SmartKbDbContext db) : StoreBase(db), 
             JobId = jobId,
             ChunkId = v.ChunkId,
             ContentHash = v.ContentHash,
-            Embedding = new Pgvector.Vector(v.Embedding)
+            Embedding = v.Embedding
         }));
 
     public void DetachVectors()

@@ -2,7 +2,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Pgvector;
 using SmartKB.AI.Chunking;
 using SmartKB.Abstractions.Configuration;
 using SmartKB.Abstractions.Embedding;
@@ -97,7 +96,7 @@ public class DocumentIngestionService(
                             title = batch[i].TitlePath,
                             page = batch[i].PageIndex
                         }),
-                        Embedding = new Vector(vectors[i])
+                        Embedding = vectors[i]
                     });
                 }
                 await db.SaveChangesAsync(ct);

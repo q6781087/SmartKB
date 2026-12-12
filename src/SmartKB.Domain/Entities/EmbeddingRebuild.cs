@@ -19,5 +19,6 @@ public class EmbeddingRebuildVector
     public Guid JobId { get; set; }
     public long ChunkId { get; set; }
     public string ContentHash { get; set; } = "";
-    public Pgvector.Vector? Embedding { get; set; }
+    /// <summary>原始浮点向量；pgvector 类型转换在 Infrastructure 的列映射里完成</summary>
+    public float[]? Embedding { get; set; }
 }

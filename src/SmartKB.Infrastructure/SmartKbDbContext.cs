@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
-using Pgvector.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+using Pgvector;
 using SmartKB.Domain.Entities;
 
 namespace SmartKB.Infrastructure;
@@ -7,6 +8,14 @@ namespace SmartKB.Infrastructure;
 /// <summary>EF Core 数据上下文（PostgreSQL + pgvector）</summary>
 public class SmartKbDbContext(DbContextOptions<SmartKbDbContext> options) : DbContext(options)
 {
+    /// <summary>
+    /// 实体层用 float[] 表达向量，列上是 pgvector 的 vector 类型。
+    /// 转换放在数据层，领域模型因此不依赖 pgvector 包；空向量按 null 列存。
+    /// </summary>
+    private static readonly ValueConverter<float[]?, Vector?> VectorConverter = new(
+        v => v == null ? null : new Vector(v),
+        v => v == null ? null : v.ToArray());
+
     public DbSet<User> Users => Set<User>();
     public DbSet<Role> Roles => Set<Role>();
     public DbSet<KnowledgeBase> KnowledgeBases => Set<KnowledgeBase>();
@@ -43,7 +52,8 @@ public class SmartKbDbContext(DbContextOptions<SmartKbDbContext> options) : DbCo
             e.Property(x => x.ContentHash).HasMaxLength(64);
             e.HasOne<EmbeddingRebuildJob>().WithMany().HasForeignKey(x => x.JobId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<KbChunk>().WithMany().HasForeignKey(x => x.ChunkId).OnDelete(DeleteBehavior.Cascade);
-            if (Database.IsRelational()) e.Property(x => x.Embedding).HasColumnType("vector(1024)");
+            if (Database.IsRelational())
+                e.Property(x => x.Embedding).HasColumnType("vector(1024)").HasConversion(VectorConverter);
             else e.Ignore(x => x.Embedding);
         });
         modelBuilder.Entity<User>(e =>
@@ -94,7 +104,7 @@ public class SmartKbDbContext(DbContextOptions<SmartKbDbContext> options) : DbCo
             // 非关系型 provider（如单测用的 InMemory）忽略该列，业务表查询不受影响。
             if (Database.IsRelational())
             {
-                e.Property(x => x.Embedding).HasColumnType("vector(1024)");
+                e.Property(x => x.Embedding).HasColumnType("vector(1024)").HasConversion(VectorConverter);
                 // HNSW 余弦相似度索引（RAG 检索主索引）
                 e.HasIndex(x => x.Embedding)
                     .HasMethod("hnsw")
