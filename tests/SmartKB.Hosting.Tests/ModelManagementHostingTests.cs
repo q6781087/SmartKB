@@ -59,7 +59,9 @@ public class ModelManagementHostingTests(AppHostFixture fixture)
             await db.SaveChangesAsync(ct);
             await db.Database.MigrateAsync(ct);
             var baseline = new LlmOptions { Embedding = new() { EmbeddingModel = "before-upgrade", ApiKey = "not-persisted" } };
-            var migration = new ModelConfigurationMigration(db, baseline, new ConfigurationBuilder().Build());
+            var migration = new ModelConfigurationMigration(
+                new SmartKB.Infrastructure.Persistence.SettingsStore(db), baseline,
+                new ConfigurationBuilder().Build());
             await migration.RunAsync(ct);
             baseline.Embedding.EmbeddingModel = "changed-deployment-default";
             await migration.RunAsync(ct);

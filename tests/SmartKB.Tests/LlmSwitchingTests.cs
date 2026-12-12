@@ -42,8 +42,12 @@ public class LlmSwitchingTests
         return result;
     }
 
-    private static SettingsService NewService() =>
-        new(TestDb.Create(), new ConfigurationBuilder().Build(), new SettingsCache());
+    private static SettingsService NewService()
+    {
+        var db = TestDb.Create();
+        return new(new SettingsStore(db), new EmbeddingRebuildStore(db),
+            new ConfigurationBuilder().Build(), new SettingsCache());
+    }
 
     // ---------- Merge：运行时设置合并进静态配置 ----------
 

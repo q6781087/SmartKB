@@ -11,7 +11,7 @@ namespace SmartKB.Tests;
 /// </summary>
 public class AiUsageServiceTests
 {
-    private static AiUsageService NewService(SmartKbDbContext db) => new(db);
+    private static AiUsageService NewService(SmartKbDbContext db) => new(new AiUsageStore(db));
 
     private static AiInvocationLog Log(DateTime at, bool success = true,
         int? totalTokens = 100, int totalMs = 1000) => new()

@@ -23,6 +23,9 @@
     <Using Include="SmartKB.Abstractions.Embedding" />
     <Using Include="SmartKB.Abstractions.Ingestion" />
     <Using Include="SmartKB.Abstractions.Tools" />
+    <!-- 数据访问端口与 EF 实现：测试里直接构造服务时高频出现 -->
+    <Using Include="SmartKB.Abstractions.Persistence" />
+    <Using Include="SmartKB.Infrastructure.Persistence" />
   </ItemGroup>
 
   <ItemGroup>

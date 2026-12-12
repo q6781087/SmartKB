@@ -34,8 +34,10 @@ public class DocumentOwnershipTests
         });
         await db.SaveChangesAsync();
 
-        var guard = new KbAccessGuard(db, new FakeCurrentUser(userId));
-        var svc = new DocumentService(db, new DocumentQueue(),
+        var guard = new KbAccessGuard(new UserStore(db), new PermissionStore(db), new FakeCurrentUser(userId));
+        var svc = new DocumentService(
+            new DocumentStore(db), new KnowledgeBaseStore(db), new UserStore(db), new RoleStore(db),
+            new DocumentQueue(),
             new ConfigurationBuilder().Build(), guard, new FakeCurrentUser(userId));
         return (db, svc);
     }

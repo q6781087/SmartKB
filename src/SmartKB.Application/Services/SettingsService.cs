@@ -1,11 +1,10 @@
 using System.Text.Json;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using SmartKB.Abstractions.Configuration;
 using SmartKB.Abstractions.Embedding;
+using SmartKB.Abstractions.Persistence;
 using SmartKB.Application.Dtos;
 using SmartKB.Domain.Entities;
-using SmartKB.Infrastructure;
 
 namespace SmartKB.Application.Services;
 
@@ -26,7 +25,8 @@ public interface ISettingsService : IRagSettingsProvider, ILlmSettingsProvider
 }
 
 public class SettingsService(
-    SmartKbDbContext db,
+    ISettingsStore settings,
+    IEmbeddingRebuildStore rebuild,
     IConfiguration configuration,
     SettingsCache cache,
     LlmOptions? llmOptions = null) : ISettingsService
@@ -87,36 +87,19 @@ public class SettingsService(
     private async Task<LlmRuntimeSettings> LoadLlmAsync(CancellationToken ct)
     {
         var overrides = await ReadOverridesAsync(ct);
-        var settings = LlmDefaults.Apply(BuildLlmDefaults(), overrides);
-        return cache.SetLlm(settings);
+        var settingsValue = LlmDefaults.Apply(BuildLlmDefaults(), overrides);
+        return cache.SetLlm(settingsValue);
     }
 
     private async Task<RagSettings> LoadAsync(CancellationToken ct)
     {
         var overrides = await ReadOverridesAsync(ct);
-        var settings = Apply(BuildDefaults(), overrides);
-        return cache.Set(settings);
+        var settingsValue = Apply(BuildDefaults(), overrides);
+        return cache.Set(settingsValue);
     }
 
-    private async Task<Dictionary<string, JsonElement>> ReadOverridesAsync(CancellationToken ct)
-    {
-        var rows = await db.Settings.AsNoTracking()
-            .Where(s => s.Key.StartsWith(KeyPrefix) || s.Key.StartsWith(LlmKeyPrefix))
-            .ToListAsync(ct);
-
-        var result = new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase);
-        foreach (var row in rows)
-        {
-            if (!KnownKeys.Contains(row.Key)) continue;
-            try
-            {
-                using var doc = JsonDocument.Parse(row.ValueJson);
-                result[row.Key] = doc.RootElement.Clone();
-            }
-            catch (JsonException) { /* 坏配置忽略，回退默认 */ }
-        }
-        return result;
-    }
+    private async Task<Dictionary<string, JsonElement>> ReadOverridesAsync(CancellationToken ct) =>
+        ToOverrides(await settings.ListRuntimeSettingsAsync(ct));
 
     /// <summary>把 sys_settings 覆盖项应用到默认配置（纯函数，可单测）</summary>
     public static RagSettings Apply(RagSettings defaults, IReadOnlyDictionary<string, JsonElement> overrides)
@@ -149,18 +132,17 @@ public class SettingsService(
 
     public async Task<SettingsResponse> GetAllAsync(CancellationToken ct = default)
     {
-        var job = await ModelConfiguration.LatestAsync(db, ct);
+        var job = await rebuild.GetLatestJobAsync(ct);
         var pending = job is { Status: "pending" or "queued" or "running" or "failed" }
             ? ModelConfiguration.ReadPending(job) : new Dictionary<string, JsonElement>();
-        var overrides = await ReadOverridesAsync(ct);
+        var runtimeRows = await settings.ListRuntimeSettingsAsync(ct);
+        var overrides = ToOverrides(runtimeRows);
         var defaults = BuildDefaults();
         var effective = Apply(defaults, overrides);
         var llmDefaults = BuildLlmDefaults();
         var llmEffective = LlmDefaults.Apply(llmDefaults, overrides);
 
-        var rows = await db.Settings.AsNoTracking()
-            .Where(s => s.Key.StartsWith(KeyPrefix) || s.Key.StartsWith(LlmKeyPrefix))
-            .ToDictionaryAsync(s => s.Key, ct);
+        var rows = runtimeRows.ToDictionary(s => s.Key, StringComparer.Ordinal);
 
         var items = RagDefaults.Descriptors.Concat(LlmDefaults.Descriptors).Select(d =>
         {
@@ -178,6 +160,23 @@ public class SettingsService(
         return new SettingsResponse(items, effective, llmEffective,
             job is null ? null : new EmbeddingRebuildDto(job.Id, job.Status, job.Completed, job.Total, job.Error),
             !string.IsNullOrWhiteSpace(_llmOptions.Chat.ApiKey), !string.IsNullOrWhiteSpace(_llmOptions.Embedding.ApiKey));
+    }
+
+    /// <summary>把 sys_settings 行投影成覆盖字典（坏 JSON 与未知 key 忽略）</summary>
+    private static Dictionary<string, JsonElement> ToOverrides(IEnumerable<SysSetting> rows)
+    {
+        var result = new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase);
+        foreach (var row in rows)
+        {
+            if (!KnownKeys.Contains(row.Key)) continue;
+            try
+            {
+                using var doc = JsonDocument.Parse(row.ValueJson);
+                result[row.Key] = doc.RootElement.Clone();
+            }
+            catch (JsonException) { /* 坏配置忽略，回退默认 */ }
+        }
+        return result;
     }
 
     /// <summary>默认值的 JSON 表示（前端表单用）</summary>
@@ -212,7 +211,7 @@ public class SettingsService(
     public async Task<RagSettings> UpdateAsync(
         Dictionary<string, JsonElement> updates, CancellationToken ct = default)
     {
-        await using var modelLock = await EmbeddingModelLock.AcquireAsync(db, exclusive: true, ct);
+        await using var modelLock = await settings.AcquireModelLockAsync(exclusive: true, ct);
         if (updates.Count == 0)
             throw new BusinessRuleException("没有需要更新的配置项");
 
@@ -237,10 +236,10 @@ public class SettingsService(
             var descriptor = AllDescriptors.First(d => d.Key == canonicalKey);
             var json = JsonSerializer.Serialize(value);
 
-            var existing = await db.Settings.FindAsync(new object?[] { canonicalKey }, ct);
+            var existing = await settings.FindAsync(canonicalKey, ct);
             if (existing is null)
             {
-                db.Settings.Add(new SysSetting
+                settings.Add(new SysSetting
                 {
                     Key = canonicalKey,
                     ValueJson = json,
@@ -255,24 +254,22 @@ public class SettingsService(
             }
         }
 
-        await db.SaveChangesAsync(ct);
+        await settings.SaveChangesAsync(ct);
         Invalidate();
         return await LoadAsync(ct);
     }
 
     public async Task<RagSettings> ResetAsync(CancellationToken ct = default)
     {
-        await using var modelLock = await EmbeddingModelLock.AcquireAsync(db, exclusive: true, ct);
+        await using var modelLock = await settings.AcquireModelLockAsync(exclusive: true, ct);
         var staged = await StageEmbeddingAsync(ModelConfiguration.EmbeddingValues(BuildLlmDefaults()), ct);
-        var rows = await db.Settings
-            .Where(s => s.Key.StartsWith(KeyPrefix) || s.Key.StartsWith(LlmKeyPrefix))
-            .ToListAsync(ct);
+        var rows = await settings.ListRuntimeSettingsForWriteAsync(ct);
         if (staged) rows = rows.Where(s => !s.Key.StartsWith("llm.embedding.")).ToList();
         if (rows.Count > 0)
         {
-            db.Settings.RemoveRange(rows);
+            settings.RemoveRange(rows);
         }
-        await db.SaveChangesAsync(ct);
+        await settings.SaveChangesAsync(ct);
         Invalidate();
         return await GetAsync(ct);
     }
@@ -283,7 +280,7 @@ public class SettingsService(
     {
         if (!updates.Keys.Any(k => k.StartsWith("llm.embedding."))) return false;
         var current = await GetLlmAsync(ct);
-        var latest = await ModelConfiguration.LatestAsync(db, ct);
+        var latest = await rebuild.GetLatestJobAsync(ct);
         if (latest is { Status: "queued" or "running" })
             throw new BusinessRuleException("嵌入模型正在重建，请等待任务完成后再修改或恢复默认值");
         var basis = latest is { Status: "pending" or "failed" }
@@ -296,15 +293,15 @@ public class SettingsService(
             latest.UpdatedAt = DateTime.UtcNow;
         }
         if (ModelConfiguration.SameEmbedding(current, proposed)) return false;
-        if (!await db.Chunks.AnyAsync(ct))
+        if (!await rebuild.HasChunksAsync(ct))
         {
             foreach (var (key, value) in ModelConfiguration.EmbeddingValues(proposed)) updates[key] = value;
             return false;
         }
-        db.EmbeddingRebuildJobs.Add(new EmbeddingRebuildJob
+        rebuild.AddJob(new EmbeddingRebuildJob
         {
             ConfigurationJson = JsonSerializer.Serialize(ModelConfiguration.EmbeddingValues(proposed)),
-            Total = await db.Chunks.CountAsync(ct)
+            Total = await rebuild.CountChunksAsync(ct)
         });
         return true;
     }

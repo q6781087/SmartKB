@@ -1,7 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using SmartKB.Abstractions.Persistence;
 using SmartKB.Domain.Entities;
+using SmartKB.Infrastructure.Persistence;
 using Npgsql;
 
 namespace SmartKB.Infrastructure;
@@ -20,6 +22,20 @@ public static class DependencyInjection
             {
                 npgsql.UseVector();
             }));
+
+        // 数据访问端口实现：全部 Scoped，与 DbContext 同生命周期，
+        // 因此同一作用域内多个 Store 共享同一工作单元。
+        services.AddScoped<IUserStore, UserStore>();
+        services.AddScoped<IRoleStore, RoleStore>();
+        services.AddScoped<IKnowledgeBaseStore, KnowledgeBaseStore>();
+        services.AddScoped<IDocumentStore, DocumentStore>();
+        services.AddScoped<IPermissionStore, PermissionStore>();
+        services.AddScoped<IChatStore, ChatStore>();
+        services.AddScoped<ISettingsStore, SettingsStore>();
+        services.AddScoped<IAgentToolStore, AgentToolStore>();
+        services.AddScoped<IAuditStore, AuditStore>();
+        services.AddScoped<IAiUsageStore, AiUsageStore>();
+        services.AddScoped<IEmbeddingRebuildStore, EmbeddingRebuildStore>();
 
         return services;
     }

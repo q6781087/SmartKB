@@ -23,7 +23,15 @@ public class ModelManagementTests
     };
     private static Dictionary<string, JsonElement> Updates(params (string Key, object Value)[] items) =>
         items.ToDictionary(x => x.Key, x => JsonSerializer.SerializeToElement(x.Value));
-    private static SettingsService Settings(SmartKbDbContext db) => new(db, new ConfigurationBuilder().Build(), new SettingsCache(), Baseline());
+    private static SettingsService Settings(SmartKbDbContext db) => new(
+        new SettingsStore(db), new EmbeddingRebuildStore(db),
+        new ConfigurationBuilder().Build(), new SettingsCache(), Baseline());
+
+    private static EmbeddingRebuildService Worker(SmartKbDbContext db, IEmbeddingProviderFactory factory) =>
+        new(new EmbeddingRebuildStore(db), new SettingsStore(db), factory, Baseline(), new SettingsCache());
+
+    private static Task<EmbeddingRebuildJob?> LatestAsync(SmartKbDbContext db, CancellationToken ct) =>
+        new EmbeddingRebuildStore(db).GetLatestJobAsync(ct);
 
     [Fact]
     public async Task 首次导入_页面值优先_旧Aspire值导入_幂等且不保存密钥()
@@ -37,7 +45,7 @@ public class ModelManagementTests
                 ("llm.chat.model", "aspire-chat"), ("llm.embedding.model", "aspire-embed"),
                 ("llm.embedding.api_key", "DO-NOT-IMPORT")))
         }).Build();
-        var migration = new ModelConfigurationMigration(db, Baseline(), config);
+        var migration = new ModelConfigurationMigration(new SettingsStore(db), Baseline(), config);
         await migration.RunAsync(Ct);
         await migration.RunAsync(Ct);
         var values = await db.Settings.ToListAsync(Ct);
@@ -75,16 +83,16 @@ public class ModelManagementTests
         var settings = Settings(db);
         await settings.UpdateAsync(Updates(("llm.embedding.model", "next-embed")), Ct);
         var factory = new EmbeddingFactory { FailOnCall = 2 };
-        var worker = new EmbeddingRebuildService(db, factory, Baseline(), new SettingsCache());
+        var worker = Worker(db, factory);
         await worker.QueueAsync(Ct);
         await worker.RunOnceAsync(Ct);
-        Assert.Equal("failed", (await ModelConfiguration.LatestAsync(db, Ct))!.Status);
+        Assert.Equal("failed", (await LatestAsync(db, Ct))!.Status);
         Assert.Equal(32, await db.EmbeddingRebuildVectors.CountAsync(Ct));
         Assert.Equal("old-embed", (await settings.GetLlmAsync(Ct)).EmbeddingModel);
         factory.FailOnCall = 0;
         await worker.QueueAsync(Ct);
         await worker.RunOnceAsync(Ct);
-        Assert.Equal("completed", (await ModelConfiguration.LatestAsync(db, Ct))!.Status);
+        Assert.Equal("completed", (await LatestAsync(db, Ct))!.Status);
         Assert.Equal("next-embed", (await settings.GetLlmAsync(Ct)).EmbeddingModel);
         Assert.Equal(3, factory.Calls);
         Assert.Equal(34, await db.Chunks.CountAsync(Ct));
@@ -101,7 +109,7 @@ public class ModelManagementTests
         await db.SaveChangesAsync(Ct);
         var settings = Settings(db);
         await settings.UpdateAsync(Updates(("llm.embedding.model", "next")), Ct);
-        var job = (await ModelConfiguration.LatestAsync(db, Ct))!;
+        var job = (await LatestAsync(db, Ct))!;
         job.Status = "running"; // 模拟上次进程中断。
         await db.SaveChangesAsync(Ct);
         var factory = new EmbeddingFactory
@@ -114,7 +122,7 @@ public class ModelManagementTests
                 await db.SaveChangesAsync(Ct);
             }
         };
-        await new EmbeddingRebuildService(db, factory, Baseline(), new SettingsCache()).RunOnceAsync(Ct);
+        await Worker(db, factory).RunOnceAsync(Ct);
         Assert.Equal(2, factory.Calls);
         Assert.Equal("completed", job.Status);
         Assert.Equal(1, job.Completed);
@@ -130,9 +138,9 @@ public class ModelManagementTests
         var settings = Settings(db);
         await settings.UpdateAsync(Updates(("llm.embedding.base_url", "http://localhost:9000/v1")), Ct);
         await settings.UpdateAsync(Updates(("llm.embedding.model", "new")), Ct);
-        var pending = ModelConfiguration.ReadPending((await ModelConfiguration.LatestAsync(db, Ct))!);
+        var pending = ModelConfiguration.ReadPending((await LatestAsync(db, Ct))!);
         Assert.Equal("http://localhost:9000/v1", pending["llm.embedding.base_url"].GetString());
-        var worker = new EmbeddingRebuildService(db, new EmbeddingFactory(), Baseline(), new SettingsCache());
+        var worker = Worker(db, new EmbeddingFactory());
         await worker.CancelAsync(Ct);
         Assert.Equal("old-embed", (await settings.GetLlmAsync(Ct)).EmbeddingModel);
         await settings.UpdateAsync(Updates(("llm.embedding.model", "new")), Ct);
@@ -151,7 +159,7 @@ public class ModelManagementTests
         await db.SaveChangesAsync(Ct);
         await settings.ResetAsync(Ct);
         Assert.Equal("custom", (await settings.GetLlmAsync(Ct)).EmbeddingModel);
-        var pending = ModelConfiguration.ReadPending((await ModelConfiguration.LatestAsync(db, Ct))!);
+        var pending = ModelConfiguration.ReadPending((await LatestAsync(db, Ct))!);
         Assert.Equal("old-embed", pending["llm.embedding.model"].GetString());
     }
 
@@ -178,10 +186,10 @@ public class ModelManagementTests
         await db.SaveChangesAsync(Ct);
         var settings = Settings(db);
         await settings.UpdateAsync(Updates(("llm.embedding.model", "wrong-dims")), Ct);
-        var worker = new EmbeddingRebuildService(db, new EmbeddingFactory { Dimensions = 768 }, Baseline(), new SettingsCache());
+        var worker = Worker(db, new EmbeddingFactory { Dimensions = 768 });
         await worker.QueueAsync(Ct);
         await worker.RunOnceAsync(Ct);
-        Assert.Equal("failed", (await ModelConfiguration.LatestAsync(db, Ct))!.Status);
+        Assert.Equal("failed", (await LatestAsync(db, Ct))!.Status);
         Assert.Equal("old-embed", (await settings.GetLlmAsync(Ct)).EmbeddingModel);
     }
 

@@ -21,7 +21,7 @@ public class KbAccessGuardTests
             new KbPermission { KbId = 10, UserId = 1, Level = PermissionLevel.Read },
             new KbPermission { KbId = 20, UserId = 1, Level = PermissionLevel.Manage });
         await db.SaveChangesAsync();
-        return (db, new KbAccessGuard(db, new FakeCurrentUser(1, isAdmin)));
+        return (db, new KbAccessGuard(new UserStore(db), new PermissionStore(db), new FakeCurrentUser(1, isAdmin)));
     }
 
     [Fact]
@@ -71,7 +71,7 @@ public class KbAccessGuardTests
     public void 非管理员_AssertAdmin_被拒()
     {
         using var db = TestDb.Create();
-        var guard = new KbAccessGuard(db, new FakeCurrentUser(1));
+        var guard = new KbAccessGuard(new UserStore(db), new PermissionStore(db), new FakeCurrentUser(1));
 
         Assert.Throws<ForbiddenException>(() => guard.AssertAdmin());
     }
@@ -90,7 +90,7 @@ public class KbAccessGuardTests
         });
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        var guard = new KbAccessGuard(db, new FakeCurrentUser(2));
+        var guard = new KbAccessGuard(new UserStore(db), new PermissionStore(db), new FakeCurrentUser(2));
         await guard.AssertManageAsync(40, TestContext.Current.CancellationToken);
         await Assert.ThrowsAsync<ForbiddenException>(() => guard.AssertManageAsync(10, TestContext.Current.CancellationToken));
     }

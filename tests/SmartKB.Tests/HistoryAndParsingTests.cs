@@ -18,7 +18,7 @@ public class ChatHistoryTests
         db.ChatSessions.Add(session);
         await db.SaveChangesAsync();
 
-        var chat = new ChatService(db);
+        var chat = new ChatService(new ChatStore(db));
         for (var i = 1; i <= turns; i++)
         {
             await chat.AddUserMessageAsync(1, session.Id, $"问{i}");
@@ -57,7 +57,7 @@ public class ChatHistoryTests
         var session = new ChatSession { UserId = 1 };
         db.ChatSessions.Add(session);
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
-        var chat = new ChatService(db);
+        var chat = new ChatService(new ChatStore(db));
         await chat.AddUserMessageAsync(1, session.Id, "问题A");
         await chat.SaveAssistantMessageAsync(session.Id, "（本次回答未完成，请重新提问）", null);
         await chat.AddUserMessageAsync(1, session.Id, "问题A");
@@ -77,7 +77,7 @@ public class ChatHistoryTests
         var session = new ChatSession { UserId = 1 };
         db.ChatSessions.Add(session);
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
-        var chat = new ChatService(db);
+        var chat = new ChatService(new ChatStore(db));
         await chat.AddUserMessageAsync(1, session.Id, "问1");
         await chat.SaveAssistantMessageAsync(session.Id, "答1", null);
         await chat.AddUserMessageAsync(1, session.Id, "问2");
@@ -227,7 +227,8 @@ public class ContextSettingsTests
     [Fact]
     public async Task 更新_越界的历史条数被拒绝()
     {
-        var svc = new SettingsService(TestDb.Create(),
+        var db = TestDb.Create();
+        var svc = new SettingsService(new SettingsStore(db), new EmbeddingRebuildStore(db),
             new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build(), new SettingsCache());
 
         await Assert.ThrowsAsync<BusinessRuleException>(() =>

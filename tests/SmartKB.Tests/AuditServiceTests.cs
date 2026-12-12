@@ -13,7 +13,7 @@ namespace SmartKB.Tests;
 public class AuditServiceTests
 {
     private static AuditService NewService(SmartKbDbContext db) =>
-        new(db, NullLogger<AuditService>.Instance);
+        new(new AuditStore(db), NullLogger<AuditService>.Instance);
 
     private static SysAuditLog Log(string category, string action, string user, bool success = true) => new()
     {

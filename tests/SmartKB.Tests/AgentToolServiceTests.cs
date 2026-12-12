@@ -40,7 +40,9 @@ public class AgentToolServiceTests
         var cache = new AgentToolCache();
         var registry = new AgentToolRegistry(
             db, cache, config, NullLogger<AgentToolRegistry>.Instance);
-        var service = new AgentToolService(db, registry, new FakeExecutor(), config);
+        var service = new AgentToolService(
+            new AgentToolStore(db), new UserStore(db), new RoleStore(db),
+            registry, new FakeExecutor(), config);
         return (db, service, registry, cache);
     }
 

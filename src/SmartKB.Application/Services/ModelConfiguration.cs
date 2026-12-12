@@ -1,8 +1,7 @@
 using System.Text.Json;
-using Microsoft.EntityFrameworkCore;
 using SmartKB.Abstractions.Configuration;
+using SmartKB.Abstractions.Persistence;
 using SmartKB.Domain.Entities;
-using SmartKB.Infrastructure;
 
 namespace SmartKB.Application.Services;
 
@@ -31,22 +30,16 @@ public static class ModelConfiguration
     public static Dictionary<string, JsonElement> ReadPending(EmbeddingRebuildJob job) =>
         JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(job.ConfigurationJson)!;
 
-    public static async Task WriteAsync(SmartKbDbContext db, Dictionary<string, JsonElement> values, CancellationToken ct)
+    /// <summary>把配置值写入 sys_settings（不提交，由调用方统一 SaveChanges）</summary>
+    public static async Task WriteAsync(
+        ISettingsStore settings, Dictionary<string, JsonElement> values, CancellationToken ct)
     {
         foreach (var (key, value) in values)
         {
-            var row = await db.Settings.FindAsync([key], ct);
-            if (row is null)
-            {
-                row = new SysSetting { Key = key };
-                db.Settings.Add(row);
-            }
+            var row = await settings.GetOrCreateAsync(key, ct);
             row.ValueJson = value.GetRawText();
             row.UpdatedAt = DateTime.UtcNow;
             row.Description = LlmDefaults.Descriptors.FirstOrDefault(d => d.Key == key)?.Label ?? row.Description;
         }
     }
-
-    public static Task<EmbeddingRebuildJob?> LatestAsync(SmartKbDbContext db, CancellationToken ct) =>
-        db.EmbeddingRebuildJobs.OrderByDescending(j => j.CreatedAt).FirstOrDefaultAsync(ct);
 }

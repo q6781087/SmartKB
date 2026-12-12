@@ -1,7 +1,6 @@
-using Microsoft.EntityFrameworkCore;
+using SmartKB.Abstractions.Persistence;
 using SmartKB.Application.Dtos;
 using SmartKB.Domain.Entities;
-using SmartKB.Infrastructure;
 
 namespace SmartKB.Application.Services;
 
@@ -13,27 +12,27 @@ public interface IRoleService
 }
 
 /// <summary>角色管理：系统内置角色（admin/kb_manager/user）不可删</summary>
-public class RoleService(SmartKbDbContext db) : IRoleService
+public class RoleService(IRoleStore roles) : IRoleService
 {
     public async Task<List<RoleDto>> GetListAsync() =>
-        await db.Roles.AsNoTracking()
-            .Select(r => new RoleDto(r.Id, r.Name, r.Description, r.IsSystem))
-            .ToListAsync();
+        (await roles.ListAsync())
+        .Select(r => new RoleDto(r.Id, r.Name, r.Description, r.IsSystem))
+        .ToList();
 
     public async Task<RoleDto> CreateAsync(CreateRoleRequest request)
     {
-        if (await db.Roles.AnyAsync(r => r.Name == request.Name))
+        if (await roles.AnyByNameAsync(request.Name))
             throw new BusinessRuleException($"角色 {request.Name} 已存在");
 
         var role = new Role { Name = request.Name, Description = request.Description };
-        db.Roles.Add(role);
-        await db.SaveChangesAsync();
+        roles.Add(role);
+        await roles.SaveChangesAsync();
         return new RoleDto(role.Id, role.Name, role.Description, false);
     }
 
     public async Task DeleteAsync(long id)
     {
-        var role = await db.Roles.Include(r => r.Users).FirstOrDefaultAsync(r => r.Id == id)
+        var role = await roles.FindWithUsersAsync(id)
             ?? throw new BusinessRuleException("角色不存在");
 
         if (role.IsSystem)
@@ -41,7 +40,7 @@ public class RoleService(SmartKbDbContext db) : IRoleService
         if (role.Users.Count > 0)
             throw new BusinessRuleException($"仍有 {role.Users.Count} 个用户绑定该角色，先解除绑定");
 
-        db.Roles.Remove(role);
-        await db.SaveChangesAsync();
+        roles.Remove(role);
+        await roles.SaveChangesAsync();
     }
 }
