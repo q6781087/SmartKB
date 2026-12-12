@@ -1,6 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
-using SmartKB.AI.Ingestion;
+using SmartKB.Abstractions.Ingestion;
 using SmartKB.Application.Dtos;
 using SmartKB.Domain.Entities;
 using SmartKB.Domain.Enums;

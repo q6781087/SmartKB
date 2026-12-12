@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
-using SmartKB.AI.Tools;
+using SmartKB.Abstractions.Tools;
 using SmartKB.Application.Dtos;
 using SmartKB.Domain.Entities;
 using SmartKB.Infrastructure;
@@ -33,7 +33,7 @@ public interface IAgentToolService
 
 public class AgentToolService(
     SmartKbDbContext db,
-    IAgentToolRegistry registry,
+    IAgentToolCacheInvalidator registry,
     IHttpToolExecutor executor,
     IConfiguration configuration) : IAgentToolService
 {
@@ -222,7 +222,7 @@ public class AgentToolService(
                 dto.AuthValuePrefix,
                 dto.TimeoutSeconds,
                 dto.MaxResponseChars,
-                AgentToolRegistry.ParseAllowedHosts(configuration["Tools:AllowedHosts"]),
+                ToolPolicy.ParseAllowedHosts(configuration["Tools:AllowedHosts"]),
                 allowedKbIds, dto.RequiresApproval);
             AgentToolValidator.Validate(def);
             return def;
@@ -287,8 +287,8 @@ public class AgentToolService(
         if (!enabled) return;
         var count = await db.AgentTools.AsNoTracking()
             .CountAsync(t => t.Enabled && (excludeId == null || t.Id != excludeId), ct);
-        if (count >= AgentToolRegistry.MaxEnabledTools)
+        if (count >= ToolPolicy.MaxEnabledTools)
             throw new BusinessRuleException(
-                $"同时启用的工具最多 {AgentToolRegistry.MaxEnabledTools} 个，请先停用其他工具");
+                $"同时启用的工具最多 {ToolPolicy.MaxEnabledTools} 个，请先停用其他工具");
     }
 }

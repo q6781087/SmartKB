@@ -4,7 +4,6 @@
     <ProjectReference Include="..\SmartKB.Abstractions\SmartKB.Abstractions.csproj" />
     <ProjectReference Include="..\SmartKB.Domain\SmartKB.Domain.csproj" />
     <ProjectReference Include="..\SmartKB.Infrastructure\SmartKB.Infrastructure.csproj" />
-    <ProjectReference Include="..\SmartKB.AI\SmartKB.AI.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -14,6 +13,9 @@
     <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Binder" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+    <!-- EmbeddingRebuildHost 需要 BackgroundService。此前靠 AI 层的包传递获得，
+         断开对 AI 的引用后须显式声明；向量化客户端由 IEmbeddingProviderFactory 提供 -->
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
     <PackageReference Include="System.IdentityModel.Tokens.Jwt" />
   </ItemGroup>
 

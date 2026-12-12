@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using SmartKB.Abstractions.Configuration;
+using SmartKB.Abstractions.Embedding;
 
 namespace SmartKB.AI.Embedding;
 

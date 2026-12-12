@@ -228,8 +228,8 @@ public class AgentToolValidatorTests
         Assert.ThrowsAny<JsonException>(() => AgentToolValidator.ParseParameters("[{bad"));
         Assert.Throws<ArgumentException>(() => AgentToolValidator.ParseParameters("{\"name\":\"a\"}"));
 
-        var hosts = AgentToolRegistry.ParseAllowedHosts("erp.internal; crm.internal, erp.internal\n");
+        var hosts = ToolPolicy.ParseAllowedHosts("erp.internal; crm.internal, erp.internal\n");
         Assert.Equal(2, hosts.Count);
-        Assert.Empty(AgentToolRegistry.ParseAllowedHosts(null));
+        Assert.Empty(ToolPolicy.ParseAllowedHosts(null));
     }
 }

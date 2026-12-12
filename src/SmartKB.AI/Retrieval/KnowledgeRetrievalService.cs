@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Pgvector;
 using Pgvector.EntityFrameworkCore;
 using SmartKB.Abstractions.Configuration;
+using SmartKB.Abstractions.Embedding;
 using SmartKB.AI.Embedding;
 using SmartKB.Infrastructure;
 

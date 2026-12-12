@@ -2,7 +2,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using SmartKB.Abstractions.Configuration;
-using SmartKB.AI.Embedding;
+using SmartKB.Abstractions.Embedding;
 using SmartKB.Application.Dtos;
 using SmartKB.Domain.Entities;
 using SmartKB.Infrastructure;

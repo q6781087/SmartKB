@@ -4,6 +4,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using SmartKB.AI.Chunking;
 using SmartKB.Abstractions.Configuration;
+using SmartKB.Abstractions.Embedding;
+using SmartKB.Abstractions.Ingestion;
+using SmartKB.Abstractions.Tools;
 using SmartKB.AI.Embedding;
 using SmartKB.AI.Ingestion;
 using SmartKB.AI.Parsing;
@@ -85,12 +88,18 @@ public static class DependencyInjection
             sp.GetRequiredService<Retrieval.ApiRerankProvider>());
         services.AddSingleton<Retrieval.IRerankService, Retrieval.RerankService>();
 
+        services.AddSingleton<IEmbeddingProviderFactory, EmbeddingProviderFactory>();
+
         // ---------- 配置化 HTTP 工具（P2） ----------
         services.AddSingleton<Tools.AgentToolCache>();
-        services.AddSingleton<Tools.IHttpToolExecutor, Tools.HttpToolExecutor>();
+        services.AddSingleton<IHttpToolExecutor, Tools.HttpToolExecutor>();
         // 审批请求与等待者：单例，跨 SignalR 方法调用保存状态
         services.AddSingleton<Tools.ApprovalBroker>();
         services.AddScoped<Tools.IAgentToolRegistry, Tools.AgentToolRegistry>();
+        // 业务层只需要「缓存失效」这一最小能力面，复用同一实例避免双份缓存
+        services.AddScoped<IAgentToolCacheInvalidator>(sp =>
+            sp.GetRequiredService<Tools.IAgentToolRegistry>() as IAgentToolCacheInvalidator
+            ?? throw new InvalidOperationException("AgentToolRegistry 必须实现 IAgentToolCacheInvalidator。"));
 
         // ---------- 问答编排 ----------
         // IChatClient 是可切换包装：按后台 llm.chat.* 运行时配置构建/复用内部客户端（配置中心可热切模型）

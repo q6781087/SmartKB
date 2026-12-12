@@ -2,7 +2,9 @@ using Microsoft.Agents.AI;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
+using SmartKB.Abstractions.Chat;
 using SmartKB.Abstractions.Configuration;
+using SmartKB.Abstractions.Tools;
 using SmartKB.AI.Embedding;
 using SmartKB.AI.Retrieval;
 using SmartKB.AI.Tools;
@@ -10,16 +12,6 @@ using SmartKB.Domain.Enums;
 using SmartKB.Infrastructure;
 
 namespace SmartKB.AI.Agent;
-
-/// <summary>引用出处（落库到 ChatMessage.CitationsJson）</summary>
-public record Citation(
-    long ChunkId,
-    long DocumentId,
-    string FileName,
-    int Seq,
-    string? Title,
-    string Excerpt,
-    float Score);
 
 /// <summary>流式增量类型</summary>
 public enum DeltaKind

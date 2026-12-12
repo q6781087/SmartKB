@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-namespace SmartKB.AI.Tools;
+namespace SmartKB.Abstractions.Tools;
 
 /// <summary>
 /// 工具定义（AI 层纯数据，不依赖 EF 实体）。Application 层负责从 sys_agent_tools 映射，

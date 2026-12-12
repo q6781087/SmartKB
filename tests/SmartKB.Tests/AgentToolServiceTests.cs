@@ -38,7 +38,7 @@ public class AgentToolServiceTests
         var db = TestDb.Create();
         var config = Config(allowedHosts);
         var cache = new AgentToolCache();
-        IAgentToolRegistry registry = new AgentToolRegistry(
+        var registry = new AgentToolRegistry(
             db, cache, config, NullLogger<AgentToolRegistry>.Instance);
         var service = new AgentToolService(db, registry, new FakeExecutor(), config);
         return (db, service, registry, cache);
@@ -139,7 +139,7 @@ public class AgentToolServiceTests
     {
         var scope = New();
         using var db = scope.Db;
-        for (var i = 0; i < AgentToolRegistry.MaxEnabledTools; i++)
+        for (var i = 0; i < ToolPolicy.MaxEnabledTools; i++)
             await scope.Service.CreateAsync(Dto(name: $"tool_{i}"), TestContext.Current.CancellationToken);
 
         await Assert.ThrowsAsync<BusinessRuleException>(() =>

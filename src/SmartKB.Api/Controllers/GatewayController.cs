@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using SmartKB.Abstractions.Chat;
 using SmartKB.AI.Agent;
 using SmartKB.AI.Tools;
 using SmartKB.Api.Gateway;

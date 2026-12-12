@@ -5,7 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using SmartKB.Abstractions.Configuration;
-using SmartKB.AI.Embedding;
+using SmartKB.Abstractions.Embedding;
 using SmartKB.Domain.Entities;
 using SmartKB.Infrastructure;
 
@@ -13,7 +13,7 @@ namespace SmartKB.Application.Services;
 
 /// <summary>持久化暂存、失败重试和跨实例原子激活；不会调用文档重解析或删除旧分块。</summary>
 public sealed class EmbeddingRebuildService(
-    SmartKbDbContext db, IHttpClientFactory clients, LlmOptions baseline, SettingsCache cache,
+    SmartKbDbContext db, IEmbeddingProviderFactory providers, LlmOptions baseline, SettingsCache cache,
     ILogger<EmbeddingRebuildService>? logger = null)
 {
     public async Task QueueAsync(CancellationToken ct = default)
@@ -72,7 +72,7 @@ public sealed class EmbeddingRebuildService(
                 await db.SaveChangesAsync(ct);
                 var options = LlmDefaults.Merge(baseline,
                     LlmDefaults.Apply(LlmDefaults.FromOptions(baseline), ModelConfiguration.ReadPending(job)));
-                var provider = new OpenAiEmbeddingProvider(clients, options);
+                var provider = providers.Create(options);
                 while (true)
                 {
                     var batch = await MissingAsync(job.Id, ct);

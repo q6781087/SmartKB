@@ -185,13 +185,17 @@ public class ModelManagementTests
         Assert.Equal("old-embed", (await settings.GetLlmAsync(Ct)).EmbeddingModel);
     }
 
-    private sealed class EmbeddingFactory : HttpMessageHandler, IHttpClientFactory
+    private sealed class EmbeddingFactory : HttpMessageHandler, IHttpClientFactory, IEmbeddingProviderFactory
     {
         public int Calls { get; private set; }
         public int FailOnCall { get; set; }
         public int Dimensions { get; init; } = 1024;
         public Func<int, Task>? BeforeReply { get; init; }
         public HttpClient CreateClient(string name) => new(this, disposeHandler: false);
+
+        /// <summary>按待应用配置快照造一次性 Provider，等价于生产侧的 EmbeddingProviderFactory</summary>
+        public IEmbeddingProvider Create(LlmOptions options) =>
+            new SmartKB.AI.Embedding.OpenAiEmbeddingProvider(this, options);
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             Calls++;

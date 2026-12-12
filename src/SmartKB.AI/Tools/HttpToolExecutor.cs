@@ -3,11 +3,9 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
+using SmartKB.Abstractions.Tools;
 
 namespace SmartKB.AI.Tools;
-
-/// <summary>工具调用结果：Success 供后台"试运行"显示，Output 是回给 LLM / 后台的文本</summary>
-public record HttpToolResult(bool Success, string Output);
 
 /// <summary>
 /// 配置化 HTTP 工具执行器：把 LLM 给出的参数安全地填进管理员登记的 URL 模板并调用。
@@ -19,21 +17,6 @@ public record HttpToolResult(bool Success, string Output);
 /// 3. 响应按字符数截断，只允许文本类 content-type；不跟随重定向（防白名单绕过）。
 /// 4. 所有失败降级为可读文本返回给模型，问答主流程不中断。
 /// </summary>
-public interface IHttpToolExecutor
-{
-    /// <summary>问答链路用：失败也返回可读文本，让模型能解释并继续回答</summary>
-    Task<string> InvokeAsync(
-        AgentToolDefinition definition,
-        IReadOnlyDictionary<string, object?> arguments,
-        CancellationToken ct = default);
-
-    /// <summary>后台试运行用：带明确的成功标记</summary>
-    Task<HttpToolResult> InvokeDetailedAsync(
-        AgentToolDefinition definition,
-        IReadOnlyDictionary<string, object?> arguments,
-        CancellationToken ct = default);
-}
-
 public class HttpToolExecutor(
     IHttpClientFactory httpFactory,
     ILogger<HttpToolExecutor> logger) : IHttpToolExecutor

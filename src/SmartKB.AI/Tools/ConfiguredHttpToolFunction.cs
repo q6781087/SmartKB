@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.AI;
+using SmartKB.Abstractions.Tools;
 
 namespace SmartKB.AI.Tools;
 

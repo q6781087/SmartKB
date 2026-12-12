@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using Pgvector;
 using SmartKB.AI.Chunking;
 using SmartKB.Abstractions.Configuration;
+using SmartKB.Abstractions.Embedding;
 using SmartKB.AI.Embedding;
 using SmartKB.AI.Parsing;
 using SmartKB.Domain.Entities;
