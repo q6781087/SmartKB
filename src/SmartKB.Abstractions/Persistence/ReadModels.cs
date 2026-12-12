@@ -29,6 +29,25 @@ public sealed record ChunkTextRow(long Id, string Content);
 /// <summary>待写入的暂存向量：向量类型在数据层构造，应用层只传原始浮点数组</summary>
 public sealed record PendingVector(long ChunkId, string ContentHash, float[] Embedding);
 
+/// <summary>检索命中的分块内容（含所属文件名，供引用溯源）</summary>
+public sealed record ChunkContentRow(
+    long Id, long DocumentId, int Seq, string Content, string MetadataJson, string FileName);
+
+/// <summary>文档 Id 与其元数据 JSON（元数据过滤的粗筛结果）</summary>
+public sealed record DocumentMetaRow(long Id, string MetadataJson);
+
+/// <summary>检索的调用者上下文（null = 管理员/系统调用，不做文档级授权过滤）</summary>
+public sealed record RetrievalAcl(long UserId, IReadOnlyCollection<long> RoleIds);
+
+/// <summary>
+/// 检索安全范围：三条条件都在 SQL 层强制，向量路与关键词路共用同一份。
+/// KbIds / DocumentIds 为 null 表示该条件不生效（管理员不过滤 / 未启用元数据过滤）。
+/// </summary>
+public sealed record RetrievalScope(
+    IReadOnlyCollection<long>? KbIds,
+    IReadOnlyCollection<long>? DocumentIds,
+    RetrievalAcl? Acl);
+
 /// <summary>操作审计分页条件</summary>
 public sealed record AuditPageQuery(
     string? Category, long? UserId, bool? Success, string? Keyword,
@@ -44,3 +63,8 @@ public sealed record AuditLogPageResult(
 
 public sealed record ApprovalLogPageResult(
     List<ToolApprovalLog> Items, int Total, int TodayCount, int TodayDenied);
+
+/// <summary>台账聚合查询的原始行（列别名与属性名一致，供原生 SQL 映射）</summary>
+public sealed record LedgerAggregateRow(
+    long Rows, long NumericRows, decimal? Sum, decimal? Avg,
+    decimal? MinNumeric, decimal? MaxNumeric, string? MinText, string? MaxText);

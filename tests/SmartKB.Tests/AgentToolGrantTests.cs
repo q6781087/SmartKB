@@ -30,7 +30,8 @@ public class AgentToolGrantTests
             .AddInMemoryCollection(new Dictionary<string, string?> { ["Tools:AllowedHosts"] = null })
             .Build();
         var registry = new AgentToolRegistry(
-            db, new AgentToolCache(), config, NullLogger<AgentToolRegistry>.Instance);
+            new AgentToolStore(db), new UserStore(db), new AgentToolCache(), config,
+            NullLogger<AgentToolRegistry>.Instance);
         var service = new AgentToolService(
             new AgentToolStore(db), new UserStore(db), new RoleStore(db),
             registry, new FakeExecutor(), config);

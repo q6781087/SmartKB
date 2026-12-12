@@ -50,6 +50,12 @@ public interface IAgentToolStore : IStore
     /// <summary>全部工具，按 SortOrder 升序</summary>
     Task<List<AgentTool>> ListAsync(CancellationToken ct = default);
 
+    /// <summary>已启用工具，按 SortOrder 升序取前 max 条（问答时加载注册表快照用）</summary>
+    Task<List<AgentTool>> ListEnabledAsync(int max, CancellationToken ct = default);
+
+    /// <summary>全部授权记录（问答时按工具聚合成白名单规则）</summary>
+    Task<List<AgentToolGrant>> ListAllGrantsAsync(CancellationToken ct = default);
+
     /// <summary>存在任意授权记录（即"受白名单限制"）的工具 Id 集合</summary>
     Task<List<long>> ListRestrictedToolIdsAsync(CancellationToken ct = default);
 

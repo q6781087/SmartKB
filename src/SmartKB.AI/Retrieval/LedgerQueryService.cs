@@ -1,8 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
-using Microsoft.EntityFrameworkCore;
+using SmartKB.Abstractions.Persistence;
 using SmartKB.Domain.Entities;
-using SmartKB.Infrastructure;
 
 namespace SmartKB.AI.Retrieval;
 
@@ -24,11 +23,6 @@ public static class LedgerAggregates
 /// <summary>聚合结果：Rows 满足条件的行数；NumericRows 其中该字段是数字的行数</summary>
 public sealed record LedgerAggregateResult(
     long Rows, long NumericRows, decimal? Sum, decimal? Avg, string? Min, string? Max);
-
-/// <summary>聚合查询的原始行（列别名与属性名一致，供 SqlQueryRaw 映射）</summary>
-public sealed record LedgerAggregateRow(
-    long Rows, long NumericRows, decimal? Sum, decimal? Avg,
-    decimal? MinNumeric, decimal? MaxNumeric, string? MinText, string? MaxText);
 
 /// <summary>一条已校验的 SQL 及其参数</summary>
 public sealed record LedgerQueryPlan(string Sql, IReadOnlyList<object> Parameters);
@@ -337,25 +331,16 @@ public static class LedgerSqlBuilder
         value.Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_");
 }
 
-public class LedgerQueryService(SmartKbDbContext db) : ILedgerQueryService
+public class LedgerQueryService(ILedgerStore store, IUserStore users) : ILedgerQueryService
 {
     public async Task<List<string>> GetLedgerFieldsAsync(long kbId, CancellationToken ct = default)
     {
-        if (db.Database.IsRelational())
-        {
-            // 在数据库端取该库全部行的键（不再只采样前 200 行）。
-            // RowDataJson 是 text 列，先转 jsonb 再展开键；行由入库流水线写入，均为合法 JSON。
-            var sql = "SELECT k AS \"Value\" FROM kb_ledger_rows, " +
-                      "LATERAL jsonb_object_keys(\"RowDataJson\"::jsonb) AS k " +
-                      "WHERE \"KbId\" = {0} GROUP BY k ORDER BY k";
-            return await db.Database.SqlQueryRaw<string>(sql, kbId).ToListAsync(ct);
-        }
+        if (store.IsRelational)
+            // 在数据库端取该库全部行的键（不再只采样前 200 行）
+            return await store.ListFieldNamesAsync(kbId, ct);
 
         // 非关系型提供程序（单测用 InMemory）：逐行解析
-        var jsons = await db.LedgerRows.AsNoTracking()
-            .Where(r => r.KbId == kbId)
-            .Select(r => r.RowDataJson)
-            .ToListAsync(ct);
+        var jsons = await store.ListRowJsonsAsync(kbId, ct);
 
         var keys = new SortedSet<string>(StringComparer.Ordinal);
         foreach (var json in jsons)
@@ -380,10 +365,7 @@ public class LedgerQueryService(SmartKbDbContext db) : ILedgerQueryService
         var (aclSql, aclParameters) = await BuildDocumentGrantFilterAsync(kbId, caller, ct);
         var plan = LedgerSqlBuilder.BuildRows(kbId, filters, whitelist, maxRows, aclSql, aclParameters);
 
-        var rows = await db.LedgerRows
-            .FromSqlRaw(plan.Sql, [.. plan.Parameters])
-            .AsNoTracking()
-            .ToListAsync(ct);
+        var rows = await store.QueryRowsAsync(plan.Sql, plan.Parameters, ct);
 
         return rows.Select(ToPlainDict).ToList();
     }
@@ -397,9 +379,7 @@ public class LedgerQueryService(SmartKbDbContext db) : ILedgerQueryService
         var plan = LedgerSqlBuilder.BuildAggregate(
             kbId, filters, whitelist, aggregate, aggregateField, aclSql, aclParameters);
 
-        var row = await db.Database
-            .SqlQueryRaw<LedgerAggregateRow>(plan.Sql, [.. plan.Parameters])
-            .SingleAsync(ct);
+        var row = await store.AggregateAsync(plan.Sql, plan.Parameters, ct);
 
         // 该列全部是数字时，最值按数值比较（否则 "9" 会大于 "10"）；否则按文本比较
         var allNumeric = row.Rows > 0 && row.NumericRows == row.Rows;
@@ -420,15 +400,10 @@ public class LedgerQueryService(SmartKbDbContext db) : ILedgerQueryService
     {
         if (caller is null || caller.IsAdmin) return (null, []);
 
-        var kbDocIds = db.Documents.AsNoTracking().Where(d => d.KbId == kbId).Select(d => d.Id);
-        var hasGrants = await db.DocumentGrants.AsNoTracking()
-            .AnyAsync(g => kbDocIds.Contains(g.DocumentId), ct);
+        var hasGrants = await store.AnyDocumentGrantInKbAsync(kbId, ct);
         if (!hasGrants) return (null, []);
 
-        var roleIds = await db.Users.AsNoTracking()
-            .Where(u => u.Id == caller.UserId)
-            .SelectMany(u => u.Roles.Select(r => r.Id))
-            .ToListAsync(ct);
+        var roleIds = await users.ListRoleIdsAsync(caller.UserId, ct);
 
         return LedgerSqlBuilder.DocumentGrantFilter(caller.UserId, roleIds);
     }

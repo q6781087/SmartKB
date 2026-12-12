@@ -104,7 +104,7 @@ public class OcrSidecarTests
         var options = Microsoft.Extensions.Options.Options.Create(OcrOptions.FromConfiguration(configuration));
 
         var ingest = new DocumentIngestionService(
-            db, [new ShortTextParser(emptyParse)],
+            new IngestionStore(db), [new ShortTextParser(emptyParse)],
             new TextChunker(),
             new FixedEmbedding(),
             ocr, configuration, NullLogger<DocumentIngestionService>.Instance);

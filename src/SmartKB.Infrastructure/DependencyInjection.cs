@@ -37,6 +37,10 @@ public static class DependencyInjection
         services.AddScoped<IAiUsageStore, AiUsageStore>();
         services.AddScoped<IEmbeddingRebuildStore, EmbeddingRebuildStore>();
         services.AddScoped<IDbHealthProbe, DbHealthProbe>();
+        services.AddScoped<IDocumentQueueStore, DocumentQueueStore>();
+        services.AddScoped<IIngestionStore, IngestionStore>();
+        services.AddScoped<IRetrievalStore, RetrievalStore>();
+        services.AddScoped<ILedgerStore, LedgerStore>();
 
         return services;
     }

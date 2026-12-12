@@ -3,7 +3,6 @@
   <ItemGroup>
     <ProjectReference Include="..\SmartKB.Abstractions\SmartKB.Abstractions.csproj" />
     <ProjectReference Include="..\SmartKB.Domain\SmartKB.Domain.csproj" />
-    <ProjectReference Include="..\SmartKB.Infrastructure\SmartKB.Infrastructure.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -11,13 +10,9 @@
     <PackageReference Include="DocumentFormat.OpenXml" />
     <PackageReference Include="Microsoft.Agents.AI" />
     <PackageReference Include="Microsoft.Agents.AI.OpenAI" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
     <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.Http" />
     <PackageReference Include="PdfPig" />
-    <!-- 检索层把 float[] 包成 Pgvector.Vector 作为原生 SQL 参数；只需纯类型包 -->
-    <PackageReference Include="Pgvector" />
   </ItemGroup>
 
   <ItemGroup>

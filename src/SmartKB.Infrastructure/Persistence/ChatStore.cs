@@ -82,6 +82,16 @@ public sealed class AgentToolStore(SmartKbDbContext db) : StoreBase(db), IAgentT
             .OrderBy(t => t.SortOrder).ThenBy(t => t.Id)
             .ToListAsync(ct);
 
+    public Task<List<AgentTool>> ListEnabledAsync(int max, CancellationToken ct = default) =>
+        Db.AgentTools.AsNoTracking()
+            .Where(t => t.Enabled)
+            .OrderBy(t => t.SortOrder).ThenBy(t => t.Id)
+            .Take(max)
+            .ToListAsync(ct);
+
+    public Task<List<AgentToolGrant>> ListAllGrantsAsync(CancellationToken ct = default) =>
+        Db.AgentToolGrants.AsNoTracking().ToListAsync(ct);
+
     public async Task<List<long>> ListRestrictedToolIdsAsync(CancellationToken ct = default) =>
         await Db.AgentToolGrants.AsNoTracking()
             .Select(g => g.ToolId).Distinct().ToListAsync(ct);

@@ -1,15 +1,14 @@
 using Microsoft.Agents.AI;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using SmartKB.Abstractions.Chat;
 using SmartKB.Abstractions.Configuration;
+using SmartKB.Abstractions.Persistence;
 using SmartKB.Abstractions.Tools;
 using SmartKB.AI.Embedding;
 using SmartKB.AI.Retrieval;
 using SmartKB.AI.Tools;
 using SmartKB.Domain.Enums;
-using SmartKB.Infrastructure;
 
 namespace SmartKB.AI.Agent;
 
@@ -109,7 +108,7 @@ public class ChatOrchestrator(
     IChatClient chatClient,
     IKnowledgeRetrievalService retrieval,
     ILedgerQueryService ledger,
-    SmartKbDbContext db,
+    IKnowledgeBaseStore kbs,
     LlmOptions llmOptions,
     IRagSettingsProvider settingsProvider,
     ILlmSettingsProvider llmSettingsProvider,
@@ -422,10 +421,8 @@ public class ChatOrchestrator(
         if (kbScope.Count == 0)
             return "用户尚未被授权任何知识库。";
 
-        var names = await db.KnowledgeBases.AsNoTracking()
-            .Where(k => kbScope.Contains(k.Id))
-            .Select(k => $"{k.Id}={k.Name}")
-            .ToListAsync(ct);
+        var briefs = await kbs.ListBriefAsync(kbScope, ct);
+        var names = briefs.Select(k => $"{k.Id}={k.Name}");
         return $"可检索的知识库：{string.Join("、", names)}。";
     }
 }

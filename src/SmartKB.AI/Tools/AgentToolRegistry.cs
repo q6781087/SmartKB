@@ -1,10 +1,9 @@
 using System.Text.Json;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using SmartKB.Abstractions.Persistence;
 using SmartKB.Abstractions.Tools;
 using SmartKB.Domain.Entities;
-using SmartKB.Infrastructure;
 
 namespace SmartKB.AI.Tools;
 
@@ -65,7 +64,8 @@ public sealed class AgentToolCache
 }
 
 public class AgentToolRegistry(
-    SmartKbDbContext db,
+    IAgentToolStore tools,
+    IUserStore users,
     AgentToolCache cache,
     IConfiguration configuration,
     ILogger<AgentToolRegistry> logger) : IAgentToolRegistry, IAgentToolCacheInvalidator
@@ -82,10 +82,8 @@ public class AgentToolRegistry(
         if (catalog.Rules.Count == 0 || caller.IsAdmin) return catalog.Tools;
 
         // 角色 ID 现查库，不信任可能过期的 JWT 角色声明。
-        // 用 Include 显式加载多对多导航（InMemory provider 下导航投影不可靠）
-        var user = await db.Users.AsNoTracking()
-            .Include(u => u.Roles)
-            .FirstOrDefaultAsync(u => u.Id == caller.UserId, ct);
+        // 显式加载多对多导航（InMemory provider 下导航投影不可靠）
+        var user = await users.FindWithRolesAsync(caller.UserId, tracking: false, ct);
         var roleIds = user?.Roles.Select(r => r.Id).ToHashSet() ?? [];
 
         return catalog.Tools
@@ -100,14 +98,8 @@ public class AgentToolRegistry(
 
     private async Task<AgentToolCatalog> LoadAsync(CancellationToken ct)
     {
-        var rows = await db.AgentTools.AsNoTracking()
-            .Where(t => t.Enabled)
-            .OrderBy(t => t.SortOrder)
-            .ThenBy(t => t.Id)
-            .Take(ToolPolicy.MaxEnabledTools)
-            .ToListAsync(ct);
-
-        var grants = await db.AgentToolGrants.AsNoTracking().ToListAsync(ct);
+        var rows = await tools.ListEnabledAsync(ToolPolicy.MaxEnabledTools, ct);
+        var grants = await tools.ListAllGrantsAsync(ct);
 
         var hosts = ToolPolicy.ParseAllowedHosts(configuration["Tools:AllowedHosts"]);
         var list = new List<AgentToolDefinition>(rows.Count);

@@ -39,7 +39,8 @@ public class AgentToolServiceTests
         var config = Config(allowedHosts);
         var cache = new AgentToolCache();
         var registry = new AgentToolRegistry(
-            db, cache, config, NullLogger<AgentToolRegistry>.Instance);
+            new AgentToolStore(db), new UserStore(db), cache, config,
+            NullLogger<AgentToolRegistry>.Instance);
         var service = new AgentToolService(
             new AgentToolStore(db), new UserStore(db), new RoleStore(db),
             registry, new FakeExecutor(), config);

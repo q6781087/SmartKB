@@ -1,0 +1,102 @@
+using Microsoft.EntityFrameworkCore;
+using SmartKB.Abstractions.Persistence;
+using SmartKB.Domain.Entities;
+using SmartKB.Domain.Enums;
+
+namespace SmartKB.Infrastructure.Persistence;
+
+/// <summary>
+/// 文档处理队列的持久化实现。
+/// Database 模式的认领依赖 PostgreSQL 的 FOR UPDATE SKIP LOCKED：
+/// 认领与状态推进（Uploaded → Parsing）在同一条 UPDATE 内完成，多实例不会重复消费。
+/// </summary>
+public sealed class DocumentQueueStore(SmartKbDbContext db) : StoreBase(db), IDocumentQueueStore
+{
+    public bool IsRelational => Db.Database.IsRelational();
+
+    public Task<List<long>> ListPendingIdsAsync(CancellationToken ct = default) =>
+        Db.Documents.AsNoTracking()
+            .Where(d => d.Status == DocumentStatus.Uploaded || d.Status == DocumentStatus.Parsing)
+            .Select(d => d.Id)
+            .ToListAsync(ct);
+
+    public async Task<long?> ClaimNextAsync(CancellationToken ct = default)
+    {
+        var conn = Db.Database.GetDbConnection();
+        var closeAfter = conn.State != System.Data.ConnectionState.Open;
+        if (closeAfter) await conn.OpenAsync(ct);
+        try
+        {
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                UPDATE kb_documents SET "Status" = 1
+                WHERE "Id" = (
+                    SELECT "Id" FROM kb_documents
+                    WHERE "Status" = 0
+                    ORDER BY "Id"
+                    FOR UPDATE SKIP LOCKED LIMIT 1
+                )
+                RETURNING "Id";
+                """;
+            var result = await cmd.ExecuteScalarAsync(ct);
+            return result is long id ? id : result is int i ? i : null;
+        }
+        finally
+        {
+            if (closeAfter) await conn.CloseAsync();
+        }
+    }
+
+    public async Task<int> RecoverStaleParsingAsync(CancellationToken ct = default)
+    {
+        var conn = Db.Database.GetDbConnection();
+        var closeAfter = conn.State != System.Data.ConnectionState.Open;
+        if (closeAfter) await conn.OpenAsync(ct);
+        try
+        {
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                UPDATE kb_documents SET "Status" = 0, "ErrorMessage" = NULL
+                WHERE "Status" = 1;
+                """;
+            return await cmd.ExecuteNonQueryAsync(ct);
+        }
+        finally
+        {
+            if (closeAfter) await conn.CloseAsync();
+        }
+    }
+}
+
+/// <summary>
+/// 文档入库流水线的持久化实现。
+/// 分块与台账行的写入只挂起变更，提交时机由调用方按批控制——
+/// 与改造前"逐批 db.SaveChangesAsync"的事务边界完全一致。
+/// </summary>
+public sealed class IngestionStore(SmartKbDbContext db) : StoreBase(db), IIngestionStore
+{
+    public Task<KbDocument?> FindWithKnowledgeBaseAsync(
+        long documentId, CancellationToken ct = default) =>
+        Db.Documents.Include(d => d.KnowledgeBase)
+            .FirstOrDefaultAsync(d => d.Id == documentId, ct);
+
+    public async Task PurgeDerivedAsync(long documentId, CancellationToken ct = default)
+    {
+        // 关系型：单条 DELETE 批量清理；InMemory 不支持 ExecuteDelete，走逐条移除
+        if (Db.Database.IsRelational())
+        {
+            await Db.Chunks.Where(c => c.DocumentId == documentId).ExecuteDeleteAsync(ct);
+            await Db.LedgerRows.Where(r => r.SourceDocumentId == documentId).ExecuteDeleteAsync(ct);
+            return;
+        }
+
+        Db.Chunks.RemoveRange(await Db.Chunks.Where(c => c.DocumentId == documentId).ToListAsync(ct));
+        Db.LedgerRows.RemoveRange(
+            await Db.LedgerRows.Where(r => r.SourceDocumentId == documentId).ToListAsync(ct));
+        await Db.SaveChangesAsync(ct);
+    }
+
+    public void AddChunks(IEnumerable<KbChunk> chunks) => Db.Chunks.AddRange(chunks);
+
+    public void AddLedgerRows(IEnumerable<KbLedgerRow> rows) => Db.LedgerRows.AddRange(rows);
+}
