@@ -137,7 +137,7 @@ public class GatewayAuthTests
             db.SaveChanges();
         }
         var auth = new GatewayAuthenticator(
-            Options.Create(options), db, NullLogger<GatewayAuthenticator>.Instance);
+            Options.Create(options), new UserStore(db), NullLogger<GatewayAuthenticator>.Instance);
         return (db, auth);
     }
 

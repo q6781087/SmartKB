@@ -12,6 +12,12 @@ public interface IKnowledgeBaseStore : IStore
     Task<List<KnowledgeBaseListRow>> ListAsync(
         long userId, IReadOnlyCollection<long> roleIds, bool isAdmin, CancellationToken ct = default);
 
+    /// <summary>
+    /// 按可见范围取 (Id, Name)，按 Id 升序；scope 为 null 表示不过滤（管理员）。
+    /// </summary>
+    Task<List<KnowledgeBaseBrief>> ListBriefAsync(
+        IReadOnlyCollection<long>? scope, CancellationToken ct = default);
+
     /// <summary>按主键取知识库（跟踪实体）</summary>
     Task<KnowledgeBase?> FindAsync(long id, CancellationToken ct = default);
 

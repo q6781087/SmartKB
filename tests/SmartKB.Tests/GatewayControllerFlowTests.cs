@@ -141,7 +141,7 @@ public class GatewayControllerFlowTests
             Options.Create(options),
             new FakeAuth(new GatewayIdentity(42, "svc", false)),
             orchestrator, chat, new FakePermissions([1L, 2L]), usage,
-            db, NullLogger<GatewayController>.Instance)
+            new KnowledgeBaseStore(db), NullLogger<GatewayController>.Instance)
         {
             ControllerContext = new ControllerContext { HttpContext = http }
         };

@@ -18,6 +18,9 @@ public interface IUserStore : IStore
     /// <summary>按用户名取用户，可选是否加载角色</summary>
     Task<User?> FindByUsernameAsync(string username, bool withRoles = false, CancellationToken ct = default);
 
+    /// <summary>按用户名取启用账号（含角色）；不存在或已禁用返回 null</summary>
+    Task<User?> FindActiveByUsernameAsync(string username, CancellationToken ct = default);
+
     Task<bool> AnyByUsernameAsync(string username, CancellationToken ct = default);
 
     /// <summary>按主键集合取用户（跟踪实体）</summary>

@@ -17,6 +17,9 @@ public sealed record AiUsageAggregate(
 /// <summary>知识库列表行：实体 + 文档数（避免加载全部文档行）</summary>
 public sealed record KnowledgeBaseListRow(KnowledgeBase Entity, int DocumentCount);
 
+/// <summary>知识库简要信息（网关模型列表等只需 Id 与名称的场景）</summary>
+public sealed record KnowledgeBaseBrief(long Id, string Name);
+
 /// <summary>文档列表行：实体 + 分块数</summary>
 public sealed record DocumentListRow(KbDocument Entity, int ChunkCount);
 

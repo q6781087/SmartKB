@@ -37,7 +37,7 @@ public class HealthProbeTests
     private static HealthProbe NewProbe(
         SmartKbDbContext db, IConfiguration config, HttpClient? client = null,
         HealthCheckCache? cache = null, ILlmSettingsProvider? llmSettings = null) =>
-        new(db, config, new FakeFactory(client ?? new HttpClient(new NoNetworkHandler())),
+        new(new DbHealthProbe(db), config, new FakeFactory(client ?? new HttpClient(new NoNetworkHandler())),
             cache ?? new HealthCheckCache(), NullLogger<HealthProbe>.Instance, llmSettings);
 
     [Fact]

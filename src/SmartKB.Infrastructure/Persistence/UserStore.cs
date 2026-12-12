@@ -40,6 +40,11 @@ public sealed class UserStore(SmartKbDbContext db) : StoreBase(db), IUserStore
         return query.FirstOrDefaultAsync(u => u.Username == username, ct);
     }
 
+    public Task<User?> FindActiveByUsernameAsync(string username, CancellationToken ct = default) =>
+        Db.Users.AsNoTracking()
+            .Include(u => u.Roles)
+            .FirstOrDefaultAsync(u => u.Username == username && u.IsActive, ct);
+
     public Task<bool> AnyByUsernameAsync(string username, CancellationToken ct = default) =>
         Db.Users.AnyAsync(u => u.Username == username, ct);
 

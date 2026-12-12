@@ -3,11 +3,10 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using SmartKB.Abstractions.Persistence;
 using SmartKB.Api;
 using SmartKB.Domain.Entities;
-using SmartKB.Infrastructure;
 
 namespace SmartKB.Api.Gateway;
 
@@ -30,7 +29,7 @@ public interface IGatewayAuthenticator
 
 public class GatewayAuthenticator(
     IOptions<GatewayOptions> options,
-    SmartKbDbContext db,
+    IUserStore users,
     ILogger<GatewayAuthenticator> logger) : IGatewayAuthenticator
 {
     private readonly GatewayOptions _options = options.Value;
@@ -44,9 +43,7 @@ public class GatewayAuthenticator(
 
         if (_options.Configured && KeyEquals(supplied, _options.ApiKey))
         {
-            var account = await db.Users.AsNoTracking()
-                .Include(u => u.Roles)
-                .FirstOrDefaultAsync(u => u.Username == _options.ServiceUsername && u.IsActive, ct);
+            var account = await users.FindActiveByUsernameAsync(_options.ServiceUsername, ct);
             if (account is null)
             {
                 logger.LogError("网关绑定的服务账号 {User} 不存在或已禁用", _options.ServiceUsername);

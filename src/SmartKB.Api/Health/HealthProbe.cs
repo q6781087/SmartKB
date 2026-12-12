@@ -1,7 +1,6 @@
 using System.Diagnostics;
-using Microsoft.EntityFrameworkCore;
 using SmartKB.Abstractions.Configuration;
-using SmartKB.Infrastructure;
+using SmartKB.Abstractions.Persistence;
 
 namespace SmartKB.Api.Health;
 
@@ -29,12 +28,13 @@ public interface IHealthProbe
 ///   LLM 临时抖动不应触发编排器重启容器；
 /// - 非关系型 provider（单测）→ skipped，不参与评级。
 ///
+/// 数据库探测通过 IDbHealthProbe 端口完成（不持有 DbContext）。
 /// 同一个 Scoped DbContext 不能被多个并行 Task 共用（EF 非线程安全），
 /// 因此 database、pgvector 与运行时 LLM 配置读取串行执行；文件存储与 LLM 探活可并行。
 /// 密钥只用于发请求，绝不回显到 Detail。
 /// </summary>
 public class HealthProbe(
-    SmartKbDbContext db,
+    IDbHealthProbe dbProbe,
     IConfiguration configuration,
     IHttpClientFactory httpFactory,
     HealthCheckCache cache,
@@ -76,7 +76,7 @@ public class HealthProbe(
         bool connected;
         try
         {
-            connected = await db.Database.CanConnectAsync(ct);
+            connected = await dbProbe.CanConnectAsync(ct);
             result.Add(new HealthComponent("database", connected ? Healthy : Unhealthy,
                 (int)sw.ElapsedMilliseconds, connected ? null : "无法连接数据库"));
         }
@@ -86,7 +86,7 @@ public class HealthProbe(
             connected = false;
         }
 
-        if (!connected || !db.Database.IsRelational())
+        if (!connected || !dbProbe.IsRelational)
         {
             result.Add(new HealthComponent("pgvector", Skipped, 0,
                 connected ? "非关系型 provider（测试环境）" : "数据库不可用，跳过检查"));
@@ -96,46 +96,20 @@ public class HealthProbe(
         sw.Restart();
         try
         {
-            var conn = db.Database.GetDbConnection();
-            var closeAfter = conn.State != System.Data.ConnectionState.Open;
-            if (closeAfter) await conn.OpenAsync(ct);
-            try
-            {
-                await using var cmd = conn.CreateCommand();
-                cmd.CommandText = """
-                    SELECT
-                      EXISTS(SELECT 1 FROM pg_extension WHERE extname = 'vector') AS has_ext,
-                      EXISTS(SELECT 1 FROM pg_indexes WHERE tablename = 'kb_chunks'
-                             AND indexdef ILIKE '%hnsw%') AS has_hnsw,
-                      EXISTS(SELECT 1 FROM pg_indexes
-                             WHERE indexname = 'IX_kb_chunks_Content_Fts') AS has_fts
-                    """;
+            var capability = await dbProbe.CheckVectorCapabilityAsync(ct);
+            var hasExt = capability.HasVectorExtension;
+            var hasHnsw = capability.HasHnswIndex;
+            var hasFts = capability.HasFtsIndex;
 
-                bool hasExt = false, hasHnsw = false, hasFts = false;
-                await using (var reader = await cmd.ExecuteReaderAsync(ct))
-                {
-                    if (await reader.ReadAsync(ct))
-                    {
-                        hasExt = reader.GetBoolean(0);
-                        hasHnsw = reader.GetBoolean(1);
-                        hasFts = reader.GetBoolean(2);
-                    }
-                }
-
-                var missing = new List<string>();
-                if (!hasExt) missing.Add("vector 扩展");
-                if (!hasHnsw) missing.Add("HNSW 向量索引");
-                var detail = $"vector扩展={(hasExt ? "有" : "无")}、HNSW={(hasHnsw ? "有" : "无")}、" +
-                             $"全文GIN索引={(hasFts ? "有" : "无")}";
-                result.Add(new HealthComponent("pgvector",
-                    missing.Count > 0 ? Degraded : Healthy,
-                    (int)sw.ElapsedMilliseconds,
-                    missing.Count > 0 ? "缺失：" + string.Join("、", missing) : detail));
-            }
-            finally
-            {
-                if (closeAfter) await conn.CloseAsync();
-            }
+            var missing = new List<string>();
+            if (!hasExt) missing.Add("vector 扩展");
+            if (!hasHnsw) missing.Add("HNSW 向量索引");
+            var detail = $"vector扩展={(hasExt ? "有" : "无")}、HNSW={(hasHnsw ? "有" : "无")}、" +
+                         $"全文GIN索引={(hasFts ? "有" : "无")}";
+            result.Add(new HealthComponent("pgvector",
+                missing.Count > 0 ? Degraded : Healthy,
+                (int)sw.ElapsedMilliseconds,
+                missing.Count > 0 ? "缺失：" + string.Join("、", missing) : detail));
         }
         catch (Exception ex)
         {

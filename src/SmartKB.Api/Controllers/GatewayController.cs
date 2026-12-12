@@ -3,9 +3,9 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using SmartKB.Abstractions.Chat;
+using SmartKB.Abstractions.Persistence;
 using SmartKB.AI.Agent;
 using SmartKB.AI.Tools;
 using SmartKB.Api.Gateway;
@@ -13,7 +13,6 @@ using SmartKB.Application;
 using SmartKB.Application.Dtos;
 using SmartKB.Application.Services;
 using SmartKB.Domain.Entities;
-using SmartKB.Infrastructure;
 
 namespace SmartKB.Api.Controllers;
 
@@ -34,7 +33,7 @@ public class GatewayController(
     IChatService chat,
     IPermissionService permissions,
     IAiUsageService aiUsage,
-    SmartKbDbContext db,
+    IKnowledgeBaseStore kbs,
     ILogger<GatewayController> logger) : ControllerBase
 {
     private static readonly JsonSerializerOptions JsonOpts = new(JsonSerializerDefaults.Web)
@@ -53,19 +52,13 @@ public class GatewayController(
         try
         {
             var accessible = await permissions.GetAccessibleKbIdsAsync(identity!.UserId);
-            var query = db.KnowledgeBases.AsNoTracking();
-            if (accessible is not null)
-                query = query.Where(k => accessible.Contains(k.Id));
-
-            var kbs = await query.OrderBy(k => k.Id)
-                .Select(k => new { k.Id, k.Name })
-                .ToListAsync(ct);
+            var list = await kbs.ListBriefAsync(accessible, ct);
 
             var data = new List<object>
             {
                 new { id = GatewayRequestParser.DefaultModel, @object = "model", owned_by = "smartkb" }
             };
-            foreach (var kb in kbs)
+            foreach (var kb in list)
                 data.Add(new { id = $"smartkb:{kb.Id}", @object = "model", owned_by = "smartkb", name = kb.Name });
 
             return JsonResult(StatusCodes.Status200OK, new { @object = "list", data });

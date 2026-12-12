@@ -25,6 +25,18 @@ public sealed class KnowledgeBaseStore(SmartKbDbContext db) : StoreBase(db), IKn
             .ToListAsync(ct);
     }
 
+    public Task<List<KnowledgeBaseBrief>> ListBriefAsync(
+        IReadOnlyCollection<long>? scope, CancellationToken ct = default)
+    {
+        var query = Db.KnowledgeBases.AsNoTracking();
+        if (scope is not null)
+            query = query.Where(k => scope.Contains(k.Id));
+
+        return query.OrderBy(k => k.Id)
+            .Select(k => new KnowledgeBaseBrief(k.Id, k.Name))
+            .ToListAsync(ct);
+    }
+
     public async Task<KnowledgeBase?> FindAsync(long id, CancellationToken ct = default) =>
         await Db.KnowledgeBases.FindAsync([id], ct);
 
