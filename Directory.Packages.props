@@ -39,6 +39,8 @@
     <PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="1.21.0" />
     <PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="1.21.0" />
     <PackageVersion Include="PdfPig" Version="0.1.16" />
+    <!-- 纯类型包（Vector/HalfVector 等），不含 EF Core 集成；Domain 只需它，避免把 EF 拖进实体层 -->
+    <PackageVersion Include="Pgvector" Version="0.3.2" />
     <PackageVersion Include="Pgvector.EntityFrameworkCore" Version="0.3.0" />
     <PackageVersion Include="Serilog.AspNetCore" Version="10.0.0" />
     <PackageVersion Include="System.DirectoryServices.Protocols" Version="10.0.15" />

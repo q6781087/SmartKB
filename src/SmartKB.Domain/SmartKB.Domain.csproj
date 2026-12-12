@@ -1,7 +1,9 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
-    <PackageReference Include="Pgvector.EntityFrameworkCore" />
+    <!-- 实体上的 Embedding 字段用的是 Pgvector.Vector，只需纯类型包；
+         列映射、CosineDistance 与向量检索归 Infrastructure/AI 层负责 -->
+    <PackageReference Include="Pgvector" />
   </ItemGroup>
 
 </Project>
