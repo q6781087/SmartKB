@@ -4,7 +4,7 @@ using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using SmartKB.AI.Configuration;
+using SmartKB.Abstractions.Configuration;
 using SmartKB.Api.Controllers;
 using SmartKB.Application.Dtos;
 

@@ -3,7 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using SmartKB.AI.Chunking;
-using SmartKB.AI.Configuration;
+using SmartKB.Abstractions.Configuration;
 using SmartKB.AI.Embedding;
 using SmartKB.AI.Ingestion;
 using SmartKB.AI.Parsing;
@@ -61,13 +61,13 @@ public static class DependencyInjection
         services.AddScoped<IDocumentIngestionService, DocumentIngestionService>();
         services.AddHostedService<DocumentProcessingHost>();
 
-        // ---------- 运行时配置（依赖倒置：接口在 AI 层，实现在 Application 层） ----------
+        // ---------- 运行时配置（依赖倒置：接口在 Abstractions 层，实现在 Application 层） ----------
         // TryAdd：Application 先注册了 SettingsService（读 sys_settings）时用它，
         // 否则退化为静态默认，保证 AI 层可独立运行/单测。
-        services.TryAddSingleton<Configuration.IRagSettingsProvider>(
-            Configuration.StaticRagSettingsProvider.Default);
-        services.TryAddSingleton<Configuration.ILlmSettingsProvider>(
-            Configuration.StaticLlmSettingsProvider.Empty);
+        services.TryAddSingleton<IRagSettingsProvider>(
+            StaticRagSettingsProvider.Default);
+        services.TryAddSingleton<ILlmSettingsProvider>(
+            StaticLlmSettingsProvider.Empty);
 
         // ---------- 重排（默认关闭；外部 API 失败自动降级启发式） ----------
         var rerankApi = new Retrieval.RerankApiOptions

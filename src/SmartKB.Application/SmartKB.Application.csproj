@@ -1,6 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <ProjectReference Include="..\SmartKB.Abstractions\SmartKB.Abstractions.csproj" />
     <ProjectReference Include="..\SmartKB.Domain\SmartKB.Domain.csproj" />
     <ProjectReference Include="..\SmartKB.Infrastructure\SmartKB.Infrastructure.csproj" />
     <ProjectReference Include="..\SmartKB.AI\SmartKB.AI.csproj" />

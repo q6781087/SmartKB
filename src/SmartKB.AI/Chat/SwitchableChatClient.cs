@@ -1,6 +1,6 @@
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
-using SmartKB.AI.Configuration;
+using SmartKB.Abstractions.Configuration;
 using SmartKB.AI.Embedding;
 
 namespace SmartKB.AI.Chat;

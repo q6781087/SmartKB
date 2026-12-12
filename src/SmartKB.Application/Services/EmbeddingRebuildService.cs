@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using SmartKB.AI.Configuration;
+using SmartKB.Abstractions.Configuration;
 using SmartKB.AI.Embedding;
 using SmartKB.Domain.Entities;
 using SmartKB.Infrastructure;

@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace SmartKB.AI.Configuration;
+namespace SmartKB.Abstractions.Configuration;
 
 /// <summary>
 /// 模型模式只有两种：Local（本地 OpenAI 兼容服务，如 Ollama / Foundry Local）

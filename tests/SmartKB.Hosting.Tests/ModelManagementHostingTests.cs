@@ -18,7 +18,7 @@ using Pgvector;
 using SmartKB.Domain.Entities;
 using SmartKB.Domain.Enums;
 using SmartKB.Infrastructure;
-using SmartKB.AI.Configuration;
+using SmartKB.Abstractions.Configuration;
 using SmartKB.Application.Services;
 using Npgsql;
 

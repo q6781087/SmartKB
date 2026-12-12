@@ -2,7 +2,7 @@ using Microsoft.Agents.AI;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
-using SmartKB.AI.Configuration;
+using SmartKB.Abstractions.Configuration;
 using SmartKB.AI.Embedding;
 using SmartKB.AI.Retrieval;
 using SmartKB.AI.Tools;

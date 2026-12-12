@@ -1,4 +1,4 @@
-using SmartKB.AI.Configuration;
+using SmartKB.Abstractions.Configuration;
 
 namespace SmartKB.Application.Services;
 

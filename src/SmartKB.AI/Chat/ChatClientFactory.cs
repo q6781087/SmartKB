@@ -1,7 +1,7 @@
 using System.ClientModel;
 using Microsoft.Extensions.AI;
 using OpenAI;
-using SmartKB.AI.Configuration;
+using SmartKB.Abstractions.Configuration;
 
 namespace SmartKB.AI.Chat;
 

@@ -1,5 +1,5 @@
 using System.Text.Json;
-using SmartKB.AI.Configuration;
+using SmartKB.Abstractions.Configuration;
 using SmartKB.Domain.Enums;
 
 namespace SmartKB.Application.Dtos;

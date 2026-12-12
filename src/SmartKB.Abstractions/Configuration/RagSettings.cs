@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace SmartKB.AI.Configuration;
+namespace SmartKB.Abstractions.Configuration;
 
 /// <summary>
 /// RAG / Agent 运行时参数。默认值来自 appsettings 的 RAG 节，

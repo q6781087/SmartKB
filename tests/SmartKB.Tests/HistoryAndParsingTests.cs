@@ -1,5 +1,5 @@
 using ClosedXML.Excel;
-using SmartKB.AI.Configuration;
+using SmartKB.Abstractions.Configuration;
 using SmartKB.AI.Parsing;
 using SmartKB.Application;
 using SmartKB.Application.Services;

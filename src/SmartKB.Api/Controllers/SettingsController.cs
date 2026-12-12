@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 using SmartKB.Application.Services;
 using SmartKB.Application;
 using SmartKB.Application.Dtos;
-using SmartKB.AI.Configuration;
+using SmartKB.Abstractions.Configuration;
 using SmartKB.AI.Chat;
 using SmartKB.AI.Embedding;
 using Microsoft.Extensions.AI;

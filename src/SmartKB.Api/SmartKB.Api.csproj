@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\hosting\SmartKB.ServiceDefaults\SmartKB.ServiceDefaults.csproj" />
+    <ProjectReference Include="..\SmartKB.Abstractions\SmartKB.Abstractions.csproj" />
     <ProjectReference Include="..\SmartKB.Application\SmartKB.Application.csproj" />
     <ProjectReference Include="..\SmartKB.Infrastructure\SmartKB.Infrastructure.csproj" />
     <ProjectReference Include="..\SmartKB.AI\SmartKB.AI.csproj" />
