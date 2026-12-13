@@ -1,3 +1,11 @@
 allowBuilds:
   esbuild: true
   vue-demi: true
+
+# 同一台开发机上可能同时存在 x64 与 arm64 的 Node（如 WorkBuddy 内置 x64 + nvm 托管 arm64），
+# 只按当前进程架构装原生包会让另一架构跑不起来（rolldown 报 Cannot find native binding）。
+# 这里按 CPU 架构装两套可选原生依赖；os 不写，仍跟随当前平台，避免把别的平台包也拉下来。
+supportedArchitectures:
+  cpu:
+    - x64
+    - arm64
