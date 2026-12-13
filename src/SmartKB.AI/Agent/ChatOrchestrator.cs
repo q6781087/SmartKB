@@ -83,6 +83,45 @@ public class InvocationTracker(string model)
     }
 }
 
+/// <summary>
+/// 引用累积器：给检索片段编全局序号，让「答案里的 [n]」与「前端卡片序号」始终一致。
+///
+/// 两条不变量（调用方按位置取号，破坏任一条都会错位或崩）：
+/// 1. 序号一经分配不再变动——重复命中的片段回填既有序号，不重新编号；
+/// 2. 返回值与入参等长——即使整批都是重复命中，也要逐个给号。
+/// </summary>
+internal sealed class CitationAccumulator
+{
+    private const int ExcerptChars = 200;
+
+    private readonly List<Citation> _citations = [];
+    private readonly Dictionary<long, int> _indexByChunk = [];
+
+    public IReadOnlyList<Citation> Citations => _citations;
+
+    /// <summary>累积引用并返回与 <paramref name="chunks"/> 等长的全局序号（1 起）。</summary>
+    public List<int> Add(IEnumerable<RetrievedChunk> chunks)
+    {
+        var indexes = new List<int>();
+        foreach (var c in chunks)
+        {
+            if (_indexByChunk.TryGetValue(c.ChunkId, out var existing))
+            {
+                indexes.Add(existing);
+                continue;
+            }
+
+            _citations.Add(new Citation(
+                c.ChunkId, c.DocumentId, c.FileName, c.Seq, c.Title,
+                InvocationTracker.Truncate(c.Content, ExcerptChars),
+                c.Score));
+            _indexByChunk[c.ChunkId] = _citations.Count; // 1-based，与前端展示一致
+            indexes.Add(_citations.Count);
+        }
+        return indexes;
+    }
+}
+
 /// <summary>单次问答观测统计快照</summary>
 public record InvocationStats(
     string Model,
@@ -191,26 +230,12 @@ public class ChatOrchestrator(
         // ---------- 2. 检索工具（调用即累积引用） ----------
         // 序号即引用编号：检索命中时给片段编全局序号 [n]，模型回答时标注 [n]，
         // 用户就能知道答案的哪句来自哪个片段。模型不守约不标注时，引用列表照常展示，只是没有精确对应——降级安全。
-        var citations = new List<Citation>();
+        var citationAcc = new CitationAccumulator();
         var kbDesc = await DescribeKbScopeAsync(kbScope, ct);
         var fields = await retrieval.GetFilterableFieldsAsync(kbScope, ct);
         var fieldDesc = MetadataFilterEngine.Describe(fields);
 
-        /// <summary>累积引用并返回本次新增片段的全局序号（1 起，与前端展示一致）</summary>
-        List<int> AddCitations(IEnumerable<RetrievedChunk> chunks)
-        {
-            var indexes = new List<int>();
-            foreach (var c in chunks.Where(c => !citations.Any(x => x.ChunkId == c.ChunkId)))
-            {
-                citations.Add(new Citation(
-                    c.ChunkId, c.DocumentId, c.FileName, c.Seq, c.Title,
-                    InvocationTracker.Truncate(c.Content, 200),
-                    c.Score));
-                indexes.Add(citations.Count); // 1-based
-            }
-            return indexes;
-        }
-
+        // indexes 与 chunks 等长（CitationAccumulator 保证），所以可以按下标直接取号
         string FormatResults(List<RetrievedChunk> chunks, List<int> indexes) => chunks.Count == 0
             ? "（知识库中未检索到相关内容）"
             : string.Join("\n\n---\n\n",
@@ -236,7 +261,7 @@ public class ChatOrchestrator(
                     var chunks = await retrieval.SearchAsync(
                         question, kbScope, settings.TopK, parsed, caller, ct);
                     tracker.RetrievedChunks += chunks.Count;
-                    var indexes = AddCitations(chunks);
+                    var indexes = citationAcc.Add(chunks);
                     return FormatResults(chunks, indexes);
                 }
                 catch (ArgumentException ex)
@@ -336,7 +361,7 @@ public class ChatOrchestrator(
 
         var preChunks = await retrieval.SearchAsync(retrievalQuery, kbScope, settings.TopK, null, caller, ct);
         tracker.RetrievedChunks += preChunks.Count;
-        var preIndexes = AddCitations(preChunks);
+        var preIndexes = citationAcc.Add(preChunks);
         messages.Add(new ChatMessage(ChatRole.User, $"[知识库预检索结果]\n{FormatResults(preChunks, preIndexes)}"));
         messages.Add(new ChatMessage(ChatRole.User, question));
 
@@ -399,8 +424,8 @@ public class ChatOrchestrator(
             yield return new StreamDelta(DeltaKind.Token, text);
         }
 
-        if (citations.Count > 0)
-            yield return new StreamDelta(DeltaKind.Citations, string.Empty, citations);
+        if (citationAcc.Citations.Count > 0)
+            yield return new StreamDelta(DeltaKind.Citations, string.Empty, citationAcc.Citations);
 
         yield return new StreamDelta(DeltaKind.Done, answer.ToString());
     }
