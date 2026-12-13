@@ -145,6 +145,10 @@
         <el-form-item label="值前缀">
           <el-input v-model="form.authValuePrefix" placeholder="Bearer " style="width: 260px" />
         </el-form-item>
+        <el-form-item label="Query 凭据参数名">
+          <el-input v-model="form.authQueryParam" placeholder="token" style="width: 260px" />
+          <div class="hint">与请求头名二选一（接口只认 ?token=xxx 之类查询参数时用）。执行时密钥同样从环境变量读取后追加到查询串，不入库、不进日志。</div>
+        </el-form-item>
 
         <el-divider content-position="left">限制</el-divider>
         <el-form-item label="超时（秒）">
@@ -272,7 +276,7 @@ const kbOptions = ref([])
 const blank = () => ({
   name: '', displayName: '', description: '', httpMethod: 'GET', urlTemplate: '',
   bodyTemplate: '', parametersJson: '[]', authHeaderName: '', authEnvVar: '',
-  authValuePrefix: '', timeoutSeconds: 8, maxResponseChars: 4000,
+  authValuePrefix: '', authQueryParam: '', timeoutSeconds: 8, maxResponseChars: 4000,
   enabled: true, sortOrder: 0, allowedKbIds: [], requiresApproval: false
 })
 const form = reactive(blank())
@@ -284,6 +288,7 @@ function fill(target, src) {
     authHeaderName: src.authHeaderName || '',
     authEnvVar: src.authEnvVar || '',
     authValuePrefix: src.authValuePrefix || '',
+    authQueryParam: src.authQueryParam || '',
     allowedKbIds: src.allowedKbIds || []
   })
 }

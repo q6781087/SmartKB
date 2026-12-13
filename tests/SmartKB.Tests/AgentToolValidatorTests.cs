@@ -29,6 +29,66 @@ public class AgentToolValidatorTests
     }
 
     [Theory]
+    [InlineData("https://erp.internal/api/device?token=abc123&no={device_no}")]
+    [InlineData("https://erp.internal/api/device?no={device_no}&token={token}")]
+    [InlineData("https://erp.internal/api/device?no={device_no}&apikey=xyz")]
+    [InlineData("https://erp.internal/api/device?no={device_no}&password=hunter2")]
+    public void URL查询串写死疑似凭据被拒(string url)
+    {
+        // 写死的值会明文进库；{token} 占位符形式则意味着凭据由模型提供——两种都不行
+        var ex = Assert.Throws<ArgumentException>(() => AgentToolValidator.Validate(Def(url)));
+        Assert.Contains("疑似凭据", ex.Message);
+    }
+
+    [Fact]
+    public void 业务查询参数与凭据相似名不误报()
+    {
+        // monkey 里含 key 的字样，但 [?&] 锚定了参数名边界，不应误报
+        AgentToolValidator.Validate(Def("https://erp.internal/api/device/{device_no}?monkey=1&year=2025"));
+    }
+
+    [Fact]
+    public void 合法的Query凭据配置通过校验()
+    {
+        var d = Def() with { AuthQueryParam = "token", AuthEnvVar = "ERP_API_TOKEN" };
+        AgentToolValidator.Validate(d);
+    }
+
+    [Fact]
+    public void 请求头与Query凭据同时配置被拒()
+    {
+        var d = Def() with { AuthHeaderName = "Authorization", AuthEnvVar = "ERP_API_TOKEN", AuthQueryParam = "token" };
+        var ex = Assert.Throws<ArgumentException>(() => AgentToolValidator.Validate(d));
+        Assert.Contains("二选一", ex.Message);
+    }
+
+    [Fact]
+    public void Query凭据参数与声明参数重名被拒()
+    {
+        var d = Def() with { AuthQueryParam = "device_no", AuthEnvVar = "ERP_API_TOKEN" };
+        var ex = Assert.Throws<ArgumentException>(() => AgentToolValidator.Validate(d));
+        Assert.Contains("不能由模型提供", ex.Message);
+    }
+
+    [Fact]
+    public void Query凭据配置了但URL里手写了参数被拒()
+    {
+        // sig 不在凭据名单里（能走到这一步），但配置为凭据参数后 URL 里不能手写它
+        var d = Def("https://erp.internal/api/device/{device_no}?sig=") with
+            { AuthQueryParam = "sig", AuthEnvVar = "ERP_API_TOKEN" };
+        var ex = Assert.Throws<ArgumentException>(() => AgentToolValidator.Validate(d));
+        Assert.Contains("自动从环境变量取值追加", ex.Message);
+    }
+
+    [Fact]
+    public void Query凭据缺环境变量名被拒()
+    {
+        var d = Def() with { AuthQueryParam = "token" };
+        var ex = Assert.Throws<ArgumentException>(() => AgentToolValidator.Validate(d));
+        Assert.Contains("环境变量", ex.Message);
+    }
+
+    [Theory]
     [InlineData("query-device")]      // 含连字符
     [InlineData("1_tool")]            // 数字开头
     [InlineData("a")]                 // 太短
@@ -57,8 +117,8 @@ public class AgentToolValidatorTests
     public void 未声明的占位符被拒()
     {
         var ex = Assert.Throws<ArgumentException>(() =>
-            AgentToolValidator.Validate(Def("https://erp.internal/api/{device_no}?token={secret}")));
-        Assert.Contains("secret", ex.Message);
+            AgentToolValidator.Validate(Def("https://erp.internal/api/{device_no}?region={region_code}")));
+        Assert.Contains("region_code", ex.Message);
     }
 
     [Fact]

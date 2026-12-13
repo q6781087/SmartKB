@@ -164,7 +164,7 @@ public class ChatHub(
                         SessionId = sessionId.Value,
                         UserId = Context.User!.GetUserId(),
                         Model = tracker.Model,
-                        Question = question.Length > 200 ? question[..200] : question,
+                        Question = InvocationTracker.Truncate(question, 200),
                         InputTokens = tracker.InputTokens,
                         OutputTokens = tracker.OutputTokens,
                         TotalTokens = tracker.TotalTokens ?? tracker.InputTokens + tracker.OutputTokens,
@@ -173,7 +173,7 @@ public class ChatHub(
                         ToolCalls = tracker.ToolCalls,
                         RetrievedChunks = tracker.RetrievedChunks,
                         Success = tracker.Success,
-                        ErrorMessage = tracker.ErrorMessage,
+                        ErrorMessage = InvocationTracker.Truncate(tracker.ErrorMessage, 500),
                     });
                 }
                 catch (Exception logEx)

@@ -32,7 +32,8 @@ public class AiUsageServiceTests
     public async Task 按天聚合_同一天多条合并且各项统计正确()
     {
         await using var db = TestDb.Create();
-        // 相对日期：GetDailyAsync 的窗口是滚动 UtcNow-30 天，写死日期会随时间失效
+        // 用相对日期（前天），固定日期会随时间推移滑出 30 天窗口——测试在 12-09 就这么失败过；
+        // GetDailyAsync 的窗口是滚动 UtcNow-30 天，因此相对日期必须保留。
         var day = DateTime.UtcNow.Date.AddDays(-2);
         db.AiInvocationLogs.AddRange(
             Log(day.AddHours(1), success: true, totalTokens: 100, totalMs: 1000),

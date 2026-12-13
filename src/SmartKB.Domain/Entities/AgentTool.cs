@@ -40,8 +40,14 @@ public class AgentTool
     /// <summary>密钥所在的环境变量名（只存名字，值运行时读取）</summary>
     public string? AuthEnvVar { get; set; }
 
-    /// <summary>鉴权值前缀，如 "Bearer "</summary>
+    /// <summary>鉴权值前缀，如 "Bearer "（仅对鉴权头生效）</summary>
     public string? AuthValuePrefix { get; set; }
+
+    /// <summary>
+    /// Query 凭据参数名（如 token）：执行时把环境变量里的密钥追加到 URL 查询串。
+    /// 与 AuthHeaderName 二选一，密钥同样只存环境变量名，不入库。
+    /// </summary>
+    public string? AuthQueryParam { get; set; }
 
     public int TimeoutSeconds { get; set; } = 8;
 

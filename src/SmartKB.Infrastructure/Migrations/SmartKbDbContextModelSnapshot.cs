@@ -43,6 +43,10 @@ namespace SmartKB.Infrastructure.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<string>("AuthQueryParam")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<string>("AuthValuePrefix")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
