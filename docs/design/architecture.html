@@ -1,467 +1,676 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>SmartKB 架构图 | Archify</title>
-  <style>
-    :root {
-      color-scheme: light;
-      --page: #f5f7fb;
-      --panel: #ffffff;
-      --text: #0f172a;
-      --muted: #64748b;
-      --accent: #2563eb;
-      --border: #d8e2f0;
-    }
-    body[data-theme="dark"] {
-      color-scheme: dark;
-      --page: #0b1220;
-      --panel: #121e33;
-      --text: #e8eef8;
-      --muted: #94a3b8;
-      --accent: #38bdf8;
-      --border: #334155;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      background: var(--page);
-      color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-      transition: background .25s ease, color .25s ease;
-    }
-    .app { max-width: 1920px; margin: 0 auto; padding: 22px 26px 30px; }
-    header { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
-    h1 { font-size: 22px; margin: 0; letter-spacing: .3px; }
-    header p { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
-    .badge {
-      border: 1px solid var(--border); border-radius: 999px; padding: 5px 12px;
-      font-size: 12px; color: var(--accent); background: var(--panel);
-    }
-    .toolbar {
-      display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
-      margin: 18px 0 14px; padding: 12px; border: 1px solid var(--border);
-      border-radius: 12px; background: var(--panel);
-    }
-    .toolbar input, .toolbar select {
-      padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px;
-      background: var(--panel); color: var(--text); font-size: 13px; outline: none;
-    }
-    .toolbar input { width: 230px; }
-    .toolbar button {
-      padding: 8px 13px; border: 1px solid var(--border); border-radius: 8px;
-      background: var(--accent); color: #fff; font-size: 13px; font-weight: 600;
-      cursor: pointer; transition: opacity .2s ease, transform .1s ease;
-    }
-    .toolbar button.secondary { background: transparent; color: var(--text); }
-    .toolbar button:hover { opacity: .86; }
-    .toolbar button:active { transform: translateY(1px); }
-    .toolbar .spacer { flex: 1; }
-    .layout { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 16px; align-items: start; }
-    .canvas-wrap {
-      border: 1px solid var(--border); border-radius: 14px; background: var(--panel);
-      padding: 10px; overflow: auto;
-    }
-    svg { width: 100%; height: auto; display: block; border-radius: 8px; }
-    aside {
-      border: 1px solid var(--border); border-radius: 14px; background: var(--panel);
-      padding: 18px; position: sticky; top: 18px;
-    }
-    aside h2 { font-size: 16px; margin: 0 0 4px; }
-    aside .kind { font-size: 12px; color: var(--accent); margin-bottom: 14px; }
-    aside p { font-size: 13px; line-height: 1.75; color: var(--text); margin: 0 0 16px; }
-    aside h3 { font-size: 13px; margin: 0 0 8px; color: var(--muted); }
-    aside ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
-    aside li {
-      font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11px;
-      line-height: 1.5; color: var(--text); background: var(--page);
-      border: 1px solid var(--border); border-radius: 6px; padding: 7px 9px; word-break: break-all;
-    }
-    footer { margin-top: 14px; font-size: 12px; color: var(--muted); line-height: 1.7; }
-    @media (max-width: 1100px) { .layout { grid-template-columns: 1fr; } aside { position: static; } }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Archify · SmartKB 交互式架构图</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; padding: 18px 20px 12px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", Roboto, sans-serif;
+    background: #0b1220; color: #e2e8f0;
+    display: flex; flex-direction: column; gap: 12px;
+    transition: background .25s, color .25s;
+  }
+  body[data-theme="light"] { background: #eef2f7; color: #0f172a; }
+  header { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+  header h1 { margin: 0; font-size: 19px; font-weight: 650; letter-spacing: .2px; }
+  header .sub { font-size: 12px; color: #94a3b8; }
+  body[data-theme="light"] header .sub { color: #64748b; }
+  header .badge {
+    font-size: 11px; padding: 2px 8px; border-radius: 999px;
+    border: 1px solid #38bdf855; color: #38bdf8; background: #38bdf812;
+  }
+  body[data-theme="light"] header .badge { color: #0284c7; border-color: #0284c755; }
+  .toolbar {
+    display: flex; gap: 9px; align-items: center; flex-wrap: wrap;
+    padding: 10px 12px; border-radius: 12px;
+    background: #111c2e; border: 1px solid #233148;
+  }
+  body[data-theme="light"] .toolbar { background: #fff; border-color: #cbd5e1; }
+  .toolbar label { font-size: 12px; color: #94a3b8; }
+  body[data-theme="light"] .toolbar label { color: #64748b; }
+  select, input, button {
+    font: inherit; font-size: 12px; padding: 7px 11px; border-radius: 8px;
+    background: #17233a; color: #e2e8f0; border: 1px solid #2b3a54; outline: none;
+  }
+  body[data-theme="light"] select, body[data-theme="light"] input { background: #fff; color: #0f172a; border-color: #cbd5e1; }
+  select:focus, input:focus { border-color: #38bdf8; }
+  input { min-width: 190px; }
+  button { cursor: pointer; background: #1b2b45; border-color: #2b3a54; transition: .15s; }
+  button:hover { border-color: #38bdf8; color: #38bdf8; }
+  body[data-theme="light"] button { background: #f8fafc; border-color: #cbd5e1; }
+  body[data-theme="light"] button:hover { color: #0284c7; border-color: #0284c7; }
+  button.primary { background: #0284c7; border-color: #0284c7; color: #fff; }
+  button.primary:hover { background: #0369a1; color: #fff; }
+  .spacer { flex: 1; }
+  .main { display: flex; gap: 12px; flex: 1; min-height: 0; }
+  .canvas-wrap {
+    flex: 1; min-width: 0; position: relative; border-radius: 14px; overflow: hidden;
+    border: 1px solid #233148; background: #0f172a;
+  }
+  body[data-theme="light"] .canvas-wrap { border-color: #cbd5e1; background: #fff; }
+  #diagram { width: 100%; height: 100%; display: block; touch-action: none; }
+  .zoom-hint {
+    position: absolute; right: 12px; bottom: 10px; font-size: 11px;
+    color: #94a3b8; background: #0b1220cc; padding: 4px 9px; border-radius: 999px; pointer-events: none;
+  }
+  body[data-theme="light"] .zoom-hint { background: #eef2f7cc; color: #64748b; }
+  aside {
+    width: 300px; flex: none; border-radius: 14px; padding: 16px;
+    background: #111c2e; border: 1px solid #233148; overflow-y: auto;
+  }
+  body[data-theme="light"] aside { background: #fff; border-color: #cbd5e1; }
+  aside h2 { margin: 0 0 4px; font-size: 15px; font-weight: 600; }
+  aside .kind { font-size: 11px; color: #38bdf8; margin-bottom: 12px; }
+  body[data-theme="light"] aside .kind { color: #0284c7; }
+  aside .empty { color: #94a3b8; font-size: 12px; line-height: 1.7; }
+  body[data-theme="light"] aside .empty { color: #64748b; }
+  aside p { font-size: 12.5px; line-height: 1.75; margin: 0 0 14px; color: #cbd5e1; }
+  body[data-theme="light"] aside p { color: #334155; }
+  aside .src {
+    display: block; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11px;
+    padding: 9px 10px; border-radius: 8px; word-break: break-all;
+    background: #0b1220; border: 1px solid #233148; color: #7dd3fc;
+  }
+  body[data-theme="light"] aside .src { background: #f1f5f9; border-color: #cbd5e1; color: #0369a1; }
+  aside .tags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
+  aside .tag { font-size: 10.5px; padding: 3px 7px; border-radius: 6px; background: #1e293b; color: #94a3b8; }
+  body[data-theme="light"] aside .tag { background: #f1f5f9; color: #475569; }
+  footer { font-size: 11px; color: #64748b; display: flex; gap: 18px; flex-wrap: wrap; padding: 0 4px; }
+  .key { display: inline-flex; align-items: center; gap: 6px; }
+  .swatch { width: 18px; height: 0; border-top: 2px solid #64748b; }
+  .swatch.dash { border-top-style: dashed; }
+  .swatch.hi { border-top-color: #f59e0b; border-top-width: 3px; }
+</style>
 </head>
-<body data-theme="light">
-<div class="app">
-  <header>
-    <div>
-      <h1>SmartKB 企业知识库智能问答系统 · 架构总览</h1>
-      <p>基于实际代码生成：.NET 10 分层后端 + Vue 3 前端 + PostgreSQL/pgvector + Microsoft Agent Framework</p>
-    </div>
-    <span class="badge">Archify · 单文件交互架构图</span>
-  </header>
+<body data-theme="dark">
 
-  <div class="toolbar">
-    <input id="searchInput" type="text" placeholder="搜索节点，如 Orchestrator / 台账 / 网关" aria-label="搜索架构节点">
-    <select id="routeSelect" aria-label="选择链路">
-      <option value="">全部链路</option>
-      <option value="qa">问答主链路</option>
-      <option value="ingest">文档入库</option>
-      <option value="ledger">台账查询</option>
-      <option value="tools">工具调用与审批</option>
-      <option value="gateway">OpenAI 兼容网关</option>
-      <option value="config">运行时配置热更新</option>
-    </select>
-    <button id="traceBtn">追踪链路</button>
-    <button id="clearBtn" class="secondary">清除高亮</button>
-    <button id="themeBtn" class="secondary">切换主题</button>
-    <span class="spacer"></span>
-    <button id="pngBtn" class="secondary">导出 PNG</button>
-    <button id="svgBtn" class="secondary">导出 SVG</button>
-  </div>
+<header>
+  <h1>SmartKB · 企业知识库智能问答系统</h1>
+  <span class="sub">基于实际代码依赖与调用链绘制 · .NET 10 + MAF + PostgreSQL/pgvector + Vue 3</span>
+  <span class="badge">Archify 1.0.0</span>
+</header>
 
-  <div class="layout">
-    <div class="canvas-wrap">
-      <svg id="diagram" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1160" role="img" aria-label="SmartKB 系统架构图"></svg>
-    </div>
-    <aside>
-      <h2 id="detailTitle">点击任意节点</h2>
-      <div class="kind" id="detailKind">节点详情</div>
-      <p id="detailDesc">图中包含客户端、API 宿主、Application、AI、基础设施与外部依赖五层；点击节点可查看职责与源码位置。使用上方工具栏搜索节点、追踪主链路、切换主题或导出图片。</p>
-      <h3>源码位置</h3>
-      <ul id="detailSources"><li>—</li></ul>
-    </aside>
-  </div>
-
-  <footer>
-    交互说明：搜索会高亮匹配节点及其直接链路；「追踪链路」按预设路径高亮节点与边；选中节点后右侧显示职责和源码文件。PNG/SVG 均为纯前端本地导出，不依赖外部 CDN。
-  </footer>
+<div class="toolbar">
+  <label for="viewSelect">视图</label>
+  <select id="viewSelect">
+    <option value="architecture">架构总览</option>
+    <option value="workflow">问答链路（Flow）</option>
+    <option value="dataflow">文档入库（Data flow）</option>
+    <option value="deployment">部署拓扑</option>
+  </select>
+  <label for="searchInput">搜索</label>
+  <input id="searchInput" type="text" placeholder="节点名 / 职责 / 源码路径…">
+  <label for="routeSelect">链路追踪</label>
+  <select id="routeSelect"><option value="">— 全部 —</option></select>
+  <button id="traceBtn" class="primary">高亮主链路</button>
+  <button id="themeBtn">切换主题</button>
+  <button id="resetBtn">重置</button>
+  <span class="spacer"></span>
+  <button id="svgBtn">导出 SVG</button>
+  <button id="pngBtn">导出 PNG</button>
 </div>
 
+<div class="main">
+  <div class="canvas-wrap">
+    <svg id="diagram" xmlns="http://www.w3.org/2000/svg" data-theme="dark" role="img" aria-label="SmartKB 交互式架构图">
+      <title>SmartKB 交互式架构图</title>
+      <desc>四个可切换视图：架构总览、问答链路、文档入库与部署拓扑；支持搜索、链路追踪与导出。</desc>
+      <style>
+        #diagram { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", Roboto, sans-serif; }
+        #diagram[data-theme="dark"] {
+          --canvas:#0f172a; --group-bg:#1e293b80; --group-border:#334155;
+          --text:#e2e8f0; --text-sub:#94a3b8; --edge:#64748b; --highlight:#f59e0b;
+          --node-bg:#1e293b; --label-bg:#0f172aee;
+          --blue:#38bdf8; --blue-bg:#38bdf817; --teal:#2dd4bf; --teal-bg:#2dd4bf17;
+          --purple:#a78bfa; --purple-bg:#a78bfa17; --amber:#fbbf24; --amber-bg:#fbbf2417;
+          --green:#34d399; --green-bg:#34d39917; --coral:#fb7185; --coral-bg:#fb718517;
+          --gray:#94a3b8; --gray-bg:#94a3b817;
+        }
+        #diagram[data-theme="light"] {
+          --canvas:#ffffff; --group-bg:#f1f5f9b0; --group-border:#cbd5e1;
+          --text:#0f172a; --text-sub:#64748b; --edge:#94a3b8; --highlight:#d97706;
+          --node-bg:#ffffff; --label-bg:#ffffffee;
+          --blue:#0284c7; --blue-bg:#e0f2fe; --teal:#0d9488; --teal-bg:#ccfbf1;
+          --purple:#7c3aed; --purple-bg:#ede9fe; --amber:#b45309; --amber-bg:#fef3c7;
+          --green:#059669; --green-bg:#d1fae5; --coral:#e11d48; --coral-bg:#ffe4e6;
+          --gray:#64748b; --gray-bg:#f1f5f9;
+        }
+        .group rect { fill:var(--group-bg); stroke:var(--group-border); stroke-width:1; stroke-dasharray:6 5; }
+        .group-title { fill:var(--text-sub); font-size:12.5px; font-weight:600; letter-spacing:.4px; }
+        .node { cursor:pointer; }
+        .node rect { fill:var(--node-bg); stroke-width:1.5; rx:9; }
+        .node.c-blue rect { stroke:var(--blue); fill:var(--blue-bg); }
+        .node.c-teal rect { stroke:var(--teal); fill:var(--teal-bg); }
+        .node.c-purple rect { stroke:var(--purple); fill:var(--purple-bg); }
+        .node.c-amber rect { stroke:var(--amber); fill:var(--amber-bg); }
+        .node.c-green rect { stroke:var(--green); fill:var(--green-bg); }
+        .node.c-coral rect { stroke:var(--coral); fill:var(--coral-bg); }
+        .node.c-gray rect { stroke:var(--gray); fill:var(--gray-bg); }
+        .node-title { fill:var(--text); font-size:13px; font-weight:600; }
+        .node-sub { fill:var(--text-sub); font-size:10.5px; }
+        .node:hover rect { stroke-width:2.6; }
+        .edge { fill:none; stroke:var(--edge); stroke-width:1.35; marker-end:url(#arrow); opacity:.85; }
+        .edge.secondary { stroke-dasharray:5 4; }
+        .edge-label { fill:var(--text-sub); font-size:10px; text-anchor:middle; }
+        .edge-label-bg { fill:var(--label-bg); }
+        .dimmed { opacity:.13 !important; }
+        .matched rect { stroke:var(--highlight) !important; stroke-width:3 !important; }
+        .route-active rect { stroke:var(--highlight) !important; stroke-width:3 !important; }
+        .edge.route-active { stroke:var(--highlight) !important; stroke-width:2.8 !important; opacity:1 !important; marker-end:url(#arrowActive); }
+      </style>
+      <defs>
+        <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M2 1L8 5L2 9" fill="none" stroke="var(--edge)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </marker>
+        <marker id="arrowActive" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+          <path d="M2 1L8 5L2 9" fill="none" stroke="var(--highlight)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </marker>
+      </defs>
+      <rect id="bgRect" x="0" y="0" fill="var(--canvas)"></rect>
+      <g id="viewport"></g>
+    </svg>
+    <div class="zoom-hint">滚轮缩放 · 拖拽平移 · 点击节点看详情</div>
+  </div>
+  <aside id="detail">
+    <h2>节点详情</h2>
+    <div class="kind" id="detailKind">尚未选择节点</div>
+    <div class="empty" id="detailEmpty">点击图中任意节点，可查看它的职责说明、所属分层以及对应的源码位置。所有描述均依据当前仓库实际代码整理。</div>
+    <p id="detailDesc" style="display:none"></p>
+    <span class="src" id="detailSrc" style="display:none"></span>
+    <div class="tags" id="detailTags"></div>
+  </aside>
+</div>
+
+<footer>
+  <span class="key"><span class="swatch"></span>主调用 / 数据流</span>
+  <span class="key"><span class="swatch dash"></span>可选或降级路径</span>
+  <span class="key"><span class="swatch hi"></span>当前追踪链路</span>
+  <span>节点颜色区分分层；源码路径为可溯源依据</span>
+</footer>
+
 <script>
-const NODES = [
-  { id: 'client', x: 80, y: 140, w: 230, h: 80, label: 'Vue 3 前端', sub: 'Chat / Admin / Login', kind: '客户端', desc: 'Pinia 管理登录态与角色；Axios 聚合 /api 请求；SignalR 接收 token / citations / done / error 及工具审批请求。', sources: ['web/src/views/Chat.vue', 'web/src/views/Admin.vue', 'web/src/stores/auth.js', 'web/src/api/index.js'] },
-  { id: 'nginx', x: 360, y: 140, w: 200, h: 80, label: 'Nginx :80', sub: '反代 /api /hubs', kind: '接入边界', desc: '生产由 Nginx 托管前端静态资源并反向代理 /api 与 /hubs；/v1 网关与 /health 需额外补充反代配置。', sources: ['web/nginx.conf', 'deploy/docker-compose.yaml'] },
-  { id: 'jwt', x: 610, y: 140, w: 230, h: 80, label: 'JWT 认证', sub: 'Bearer / ?access_token', kind: '接入边界', desc: 'HTTP 使用 Bearer Token；SignalR 因 WebSocket 无自定义 Header，从 query string 读取 access_token。', sources: ['src/SmartKB.Api/Program.cs', 'src/SmartKB.Api/ClaimsExtensions.cs'] },
-  { id: 'gatewayEdge', x: 890, y: 140, w: 230, h: 80, label: 'OpenAI 网关入口', sub: '/v1 默认关闭', kind: '接入边界', desc: 'OpenAI 兼容端点，供既有 SDK / 业务系统零改造接入；需显式开启 Gateway__Enabled 并配置密钥与服务账号。', sources: ['src/SmartKB.Api/Controllers/GatewayController.cs', 'deploy/.env.example'] },
-  { id: 'health', x: 1170, y: 140, w: 280, h: 80, label: '分项健康检查', sub: '/health · DB/vector/存储/LLM', kind: '宿主能力', desc: '四级分项探活；unhealthy 返回 503，degraded 返回 200 避免 LLM 抖动误杀容器；10 秒结果缓存。', sources: ['src/SmartKB.Api/Health/HealthProbe.cs', 'src/SmartKB.Api/Health/ApiReadinessCheck.cs'] },
-
-  { id: 'controllers', x: 80, y: 330, w: 250, h: 80, label: 'Controllers ×11', sub: '角色粗筛 [Authorize]', kind: 'API 宿主', desc: '只做参数绑定、角色粗筛与结果封装；对象级权限下沉到 Application 服务的 KbAccessGuard。', sources: ['src/SmartKB.Api/Controllers/'] },
-  { id: 'hub', x: 380, y: 330, w: 250, h: 80, label: 'ChatHub SignalR', sub: 'Ask / Approve 流式推送', kind: 'API 宿主', desc: '解析权限范围、加载历史、创建会话，推送 session/token/citations/done/error，并在 finally 中落观测与未完成占位消息。', sources: ['src/SmartKB.Api/Hubs/ChatHub.cs'] },
-  { id: 'gateway', x: 680, y: 330, w: 260, h: 80, label: 'GatewayController', sub: 'chat/completions · SSE', kind: 'API 宿主', desc: '与 SignalR 共用同一套服务层；支持非流式与 SSE；Key 用 SHA256 + 定长比较，引用走 smartkb_citations 扩展字段。', sources: ['src/SmartKB.Api/Controllers/GatewayController.cs', 'src/SmartKB.Api/Gateway/GatewayAuthenticator.cs'] },
-  { id: 'auditfilter', x: 990, y: 330, w: 230, h: 80, label: 'AuditLogFilter', sub: '写操作元数据审计', kind: '宿主能力', desc: '全局 ActionFilter 自动记录 /api 写操作，只记元数据不读请求体；独立 DI scope 落库，审计失败不影响业务。', sources: ['src/SmartKB.Api/Filters/AuditLogFilter.cs'] },
-  { id: 'servicedefaults', x: 1270, y: 330, w: 230, h: 80, label: 'ServiceDefaults', sub: 'Serilog / OTel', kind: '宿主能力', desc: 'Aspire 宿主共享的日志、指标、链路、服务发现与健康检查配置，API 启动时通过 AddServiceDefaults 接入。', sources: ['hosting/SmartKB.ServiceDefaults/Extensions.cs', 'src/SmartKB.Api/Program.cs'] },
-
-  { id: 'apps', x: 80, y: 520, w: 300, h: 90, label: '业务服务 (Scoped)', sub: 'Auth/User/Role/KB/Doc/Chat', kind: 'Application', desc: '认证、知识库、文档、会话、审计、观测、工具管理等业务服务；原生 DI，跟随请求生命周期。', sources: ['src/SmartKB.Application/DependencyInjection.cs', 'src/SmartKB.Application/Services/'] },
-  { id: 'guard', x: 420, y: 520, w: 260, h: 90, label: 'KbAccessGuard', sub: '库级 + 文档级 ACL', kind: 'Application', desc: '三层授权的核心：管理员短路，其余按用户直授权 ∪ 角色授权判断 Manage/Read；documentId 与 kbId 强制绑定查询。', sources: ['src/SmartKB.Application/Services/KbAccessGuard.cs', 'src/SmartKB.Application/Services/DocumentService.cs'] },
-  { id: 'settings', x: 730, y: 520, w: 280, h: 90, label: '配置中心', sub: 'sys_settings + TTL 缓存', kind: 'Application', desc: 'appsettings 作为默认基线，后台写入 sys_settings 覆盖；同时实现 IRagSettingsProvider / ILlmSettingsProvider，密钥永不入配置中心。', sources: ['src/SmartKB.Application/Services/SettingsService.cs', 'src/SmartKB.Application/Services/SettingsCache.cs'] },
-  { id: 'currentuser', x: 1050, y: 520, w: 230, h: 90, label: 'ICurrentUser', sub: 'Application 定义 / Api 实现', kind: 'Application', desc: '接口定义在 Application 层，由 Api 层从 JWT Claims 实现，让业务服务能自己设防而非只依赖 Controller Attribute。', sources: ['src/SmartKB.Application/Common/ICurrentUser.cs', 'src/SmartKB.Api/CurrentUser.cs'] },
-  { id: 'auditobs', x: 1330, y: 520, w: 180, h: 90, label: '审计 / 观测', sub: 'Audit / AiUsage', kind: 'Application', desc: '操作审计与 AI 调用观测落库；审批决定在后台 scope 中写入，审计失败吞掉不影响业务。', sources: ['src/SmartKB.Application/Services/AuditService.cs', 'src/SmartKB.Application/Services/AiUsageService.cs'] },
-
-  { id: 'orchestrator', x: 80, y: 720, w: 280, h: 110, label: 'ChatOrchestrator', sub: 'MAF Agent 流式编排', kind: 'AI 层', desc: '追问改写 → 预检索注入 → 注入内置与配置化工具 → ChatClientAgent 流式生成；权限范围由调用方传入，AI 层不感知用户体系。', sources: ['src/SmartKB.AI/Agent/ChatOrchestrator.cs', 'src/SmartKB.AI/Agent/QueryRewriter.cs'] },
-  { id: 'retrieval', x: 400, y: 720, w: 260, h: 110, label: '混合检索 / RRF', sub: 'pgvector + tsvector', kind: 'AI 层', desc: '向量 HNSW 与全文/ILIKE 双路召回后 RRF 融合，可选重排并失败降级；元数据白名单与文档级授权都下推到 SQL。', sources: ['src/SmartKB.AI/Retrieval/KnowledgeRetrievalService.cs', 'src/SmartKB.AI/Retrieval/MetadataFiltering.cs'] },
-  { id: 'ledger', x: 700, y: 720, w: 220, h: 110, label: 'LedgerQueryService', sub: '白名单 + 参数化 SQL', kind: 'AI 层', desc: '台账查询不做 Text2SQL：字段白名单、固定操作符、值参数化；count/sum/avg/min/max 由数据库一次聚合算出。', sources: ['src/SmartKB.AI/Retrieval/LedgerQueryService.cs'] },
-  { id: 'ingestion', x: 960, y: 720, w: 270, h: 110, label: '文档入库流水线', sub: '解析/切分/向量/队列', kind: 'AI 层', desc: 'docx/pdf/xlsx/txt/md 解析，可选 OCR；600 字切分、1024 维向量批 32 入库；Memory/Database 双队列支持多实例。', sources: ['src/SmartKB.AI/Ingestion/DocumentIngestionService.cs', 'src/SmartKB.AI/Ingestion/DocumentProcessingHost.cs'] },
-  { id: 'tools', x: 1270, y: 720, w: 230, h: 110, label: '工具注册 / 执行', sub: 'host 固定 · 人工审批', kind: 'AI 层', desc: '后台登记 HTTP 工具即成为模型函数；参数只填 path/query 并断言 host 未变；密钥只走环境变量；需确认工具无审批门时拒绝执行。', sources: ['src/SmartKB.AI/Tools/AgentToolRegistry.cs', 'src/SmartKB.AI/Tools/HttpToolExecutor.cs', 'src/SmartKB.AI/Tools/ToolApproval.cs'] },
-
-  { id: 'dbcontext', x: 80, y: 940, w: 280, h: 100, label: 'SmartKbDbContext', sub: 'Npgsql + pgvector + 迁移', kind: '基础设施', desc: '业务表映射、HNSW 余弦索引、全文 GIN 索引与迁移；pgvector 列在非关系型 provider 下忽略以便单测。', sources: ['src/SmartKB.Infrastructure/SmartKbDbContext.cs', 'src/SmartKB.Infrastructure/Migrations/'] },
-  { id: 'pg', x: 400, y: 940, w: 240, h: 100, label: 'PostgreSQL 17', sub: '业务表 + vector(1024)', kind: '外部依赖', desc: 'pgvector:pg17 容器；启动自动迁移与种子；EmbeddingModelLock 用 advisory lock 协调跨实例读取与模型重建。', sources: ['hosting/SmartKB.AppHost/AppHost.cs', 'src/SmartKB.Infrastructure/EmbeddingModelLock.cs'] },
-  { id: 'llm', x: 680, y: 940, w: 280, h: 100, label: 'LLM Chat / Embedding', sub: 'Local / Online 双模式', kind: '外部依赖', desc: 'Chat 与 Embedding 各自独立配置模式、端点与模型名；SwitchableChatClient 按配置键缓存并热切换；维度固定 1024。', sources: ['src/SmartKB.AI/Chat/SwitchableChatClient.cs', 'src/SmartKB.AI/Configuration/LlmSettings.cs'] },
-  { id: 'external', x: 1000, y: 940, w: 260, h: 100, label: 'OCR / Rerank / LDAP', sub: '可选，失败降级', kind: '外部依赖', desc: '扫描件 PDF OCR sidecar、外部 rerank API、LDAP/AD 登录均为可选增强；失败不影响主流程。', sources: ['src/SmartKB.AI/Parsing/OcrSidecar.cs', 'src/SmartKB.AI/Retrieval/RerankProviders.cs', 'src/SmartKB.Api/Ldap/LdapDirectoryService.cs'] },
-  { id: 'httptools', x: 1300, y: 940, w: 210, h: 100, label: '内部 HTTP 工具', sub: 'host pinning', kind: '外部依赖', desc: '管理员登记的内部只读接口；禁止重定向、响应限长、失败降级为可读文本，工具范围与调用白名单在注入模型前过滤。', sources: ['src/SmartKB.AI/Tools/HttpToolExecutor.cs', 'src/SmartKB.AI/Tools/AgentToolDefinition.cs'] }
-];
-
-const EDGES = [
-  { id: 'e1', from: 'client', to: 'nginx', label: 'HTTP / WS' },
-  { id: 'e2', from: 'nginx', to: 'jwt', label: 'Bearer' },
-  { id: 'e3', from: 'jwt', to: 'controllers', label: '角色粗筛' },
-  { id: 'e4', from: 'jwt', to: 'hub', label: '?access_token' },
-  { id: 'e5', from: 'nginx', to: 'gatewayEdge', label: '/v1' },
-  { id: 'e6', from: 'gatewayEdge', to: 'gateway', label: 'API Key / JWT' },
-  { id: 'e7', from: 'controllers', to: 'apps', label: '调用服务' },
-  { id: 'e8', from: 'hub', to: 'apps', label: '会话/权限' },
-  { id: 'e9', from: 'apps', to: 'guard', label: '对象级授权' },
-  { id: 'e10', from: 'guard', to: 'dbcontext', label: 'ACL 查询' },
-  { id: 'e11', from: 'apps', to: 'dbcontext', label: '业务读写' },
-  { id: 'e12', from: 'settings', to: 'dbcontext', label: '读覆盖项' },
-  { id: 'e13', from: 'hub', to: 'orchestrator', label: 'AskStream' },
-  { id: 'e14', from: 'gateway', to: 'orchestrator', label: 'AskStream' },
-  { id: 'e15', from: 'orchestrator', to: 'retrieval', label: 'search_knowledge' },
-  { id: 'e16', from: 'orchestrator', to: 'ledger', label: 'query_ledger' },
-  { id: 'e17', from: 'orchestrator', to: 'tools', label: '注入工具' },
-  { id: 'e18', from: 'retrieval', to: 'dbcontext', label: '双路召回' },
-  { id: 'e19', from: 'ledger', to: 'dbcontext', label: '参数化 SQL' },
-  { id: 'e20', from: 'dbcontext', to: 'pg', label: 'Npgsql' },
-  { id: 'e21', from: 'orchestrator', to: 'llm', label: '流式生成' },
-  { id: 'e22', from: 'retrieval', to: 'llm', label: 'Embedding' },
-  { id: 'e23', from: 'apps', to: 'ingestion', label: 'IDocumentQueue' },
-  { id: 'e24', from: 'ingestion', to: 'dbcontext', label: '分块/台账入库' },
-  { id: 'e25', from: 'ingestion', to: 'llm', label: '批 32 向量化' },
-  { id: 'e26', from: 'tools', to: 'httptools', label: '固定 host' },
-  { id: 'e27', from: 'apps', to: 'external', label: 'LDAP 可选' },
-  { id: 'e28', from: 'auditfilter', to: 'dbcontext', label: '独立 scope' },
-  { id: 'e29', from: 'settings', to: 'orchestrator', label: '配置 Provider', dashed: true },
-  { id: 'e30', from: 'health', to: 'pg', label: '探活' },
-  { id: 'e31', from: 'health', to: 'llm', label: '连通性' },
-  { id: 'e32', from: 'apps', to: 'auditobs', label: '落库' },
-  { id: 'e33', from: 'retrieval', to: 'external', label: 'Rerank' },
-  { id: 'e34', from: 'ingestion', to: 'external', label: 'OCR' }
-];
-
-const GROUPS = [
-  { label: '客户端 / 接入边界', x: 50, y: 100, w: 1500, h: 150 },
-  { label: 'API 宿主与横切能力', x: 50, y: 290, w: 1500, h: 150 },
-  { label: 'Application 业务层', x: 50, y: 480, w: 1500, h: 170 },
-  { label: 'AI 能力层', x: 50, y: 680, w: 1500, h: 190 },
-  { label: '基础设施 / 外部系统', x: 50, y: 900, w: 1500, h: 180 }
-];
-
-const ROUTES = {
-  qa: {
-    label: '问答主链路',
-    edges: ['e1', 'e2', 'e4', 'e8', 'e13', 'e15', 'e18', 'e20', 'e21'],
-    nodes: ['client', 'nginx', 'jwt', 'hub', 'apps', 'orchestrator', 'retrieval', 'dbcontext', 'pg', 'llm']
-  },
-  ingest: {
-    label: '文档入库',
-    edges: ['e1', 'e2', 'e3', 'e7', 'e23', 'e25', 'e24', 'e20'],
-    nodes: ['client', 'nginx', 'jwt', 'controllers', 'apps', 'ingestion', 'llm', 'dbcontext', 'pg']
-  },
-  ledger: {
-    label: '台账查询',
-    edges: ['e13', 'e16', 'e19', 'e20'],
-    nodes: ['hub', 'orchestrator', 'ledger', 'dbcontext', 'pg']
-  },
-  tools: {
-    label: '工具调用与审批',
-    edges: ['e13', 'e17', 'e26', 'e4', 'e8'],
-    nodes: ['hub', 'jwt', 'orchestrator', 'tools', 'httptools', 'apps']
-  },
-  gateway: {
-    label: 'OpenAI 兼容网关',
-    edges: ['e1', 'e5', 'e6', 'e14', 'e15', 'e18', 'e20', 'e21'],
-    nodes: ['client', 'nginx', 'gatewayEdge', 'gateway', 'orchestrator', 'retrieval', 'dbcontext', 'pg', 'llm']
-  },
-  config: {
-    label: '运行时配置热更新',
-    edges: ['e12', 'e29', 'e15', 'e21'],
-    nodes: ['settings', 'orchestrator', 'retrieval', 'dbcontext', 'llm']
-  }
-};
-
-const PALETTES = {
-  light: {
-    bg: '#f5f7fb', card: '#ffffff', group: '#eaf1fb', text: '#0f172a', muted: '#64748b',
-    accent: '#2563eb', border: '#d8e2f0', edge: '#9aa8bd', hot: '#f59e0b', hotText: '#7c4a03'
-  },
-  dark: {
-    bg: '#0b1220', card: '#1e293b', group: '#16233b', text: '#e8eef8', muted: '#a5b4cc',
-    accent: '#38bdf8', border: '#334155', edge: '#64748b', hot: '#fbbf24', hotText: '#fde68a'
-  }
-};
-
+const NS = 'http://www.w3.org/2000/svg';
 const svg = document.getElementById('diagram');
-const state = { theme: 'light', route: '', search: '', selected: 'orchestrator' };
+const viewport = document.getElementById('viewport');
+const bgRect = document.getElementById('bgRect');
 
-function esc(value) {
-  return String(value).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
-}
+const VIEWS = {
+  architecture: {
+    w: 1480, h: 1046,
+    groups: [
+      {label:'客户端 · web（Vue 3.5 + Vite 6 + Pinia）', x:60,y:36,w:1360,h:118},
+      {label:'接入层 · SmartKB.Api（ASP.NET Core 10 · 唯一组合根）', x:60,y:176,w:1360,h:124},
+      {label:'业务层 · SmartKB.Application（业务服务 + 对象级授权守卫）', x:60,y:322,w:1360,h:132},
+      {label:'AI 层 · SmartKB.AI（MAF 编排 / RAG / 解析入库 / 工具）', x:60,y:476,w:1360,h:150},
+      {label:'契约与领域 · SmartKB.Abstractions / Domain（内层零第三方依赖）', x:60,y:648,w:1360,h:112},
+      {label:'基础设施 · SmartKB.Infrastructure（EF Core + Npgsql + pgvector）', x:60,y:782,w:1360,h:106},
+      {label:'数据与外部依赖（可选能力默认关闭，失败不中断主流程）', x:60,y:910,w:1360,h:104}
+    ],
+    nodes: [
+      {id:'browser',label:'浏览器',sub:'用户访问',x:80,y:66,w:140,h:64,c:'gray',desc:'用户通过浏览器访问系统。生产环境由 Nginx 同源反代，开发环境由 Vite 代理 /api 与 /hubs。',file:'web/src/main.js',tags:['入口']},
+      {id:'vue',label:'Vue 3 SPA',sub:'Chat / Admin / Login',x:250,y:66,w:250,h:64,c:'blue',desc:'单页应用：问答页、七个管理面板、登录页。路由守卫按登录态与 canManage 放行，管理后台后端同样强制角色。',file:'web/src/router/index.js:19',tags:['前端','Vue']},
+      {id:'axios',label:'Axios 客户端',sub:'REST /api · Bearer JWT',x:530,y:66,w:200,h:64,c:'blue',desc:'请求拦截器附加 Bearer JWT；响应拦截统一处理 401 跳登录，并把 ProblemDetails 的 message/errors 转成可读提示。',file:'web/src/api/index.js:5',tags:['HTTP']},
+      {id:'signalr',label:'SignalR Client',sub:'WS /hubs/chat',x:760,y:66,w:230,h:64,c:'blue',desc:'通过 ?access_token= 建立 WebSocket 连接，接收 token / citations / done / error 与工具审批请求，并回传 Approve。',file:'web/src/views/Chat.vue:100',tags:['WebSocket','流式']},
+      {id:'pinia',label:'Pinia 状态',sub:'登录态 / canManage',x:1020,y:66,w:200,h:64,c:'blue',desc:'保存 JWT 与派生权限标记，决定「管理后台」入口是否可见；仅前端提示，真正鉴权在服务端。',file:'web/src/stores/auth.js',tags:['前端']},
+      {id:'nginx',label:'Nginx :80',sub:'静态 + 反代 /api /hubs',x:1250,y:66,w:150,h:64,c:'gray',desc:'生产环境托管前端静态资源并反向代理。当前仅反代 /api/ 与 /hubs/；/v1/ 网关与 /health 需另配才能对外使用。',file:'web/nginx.conf',tags:['部署','边界']},
 
-function nodeById(id) { return NODES.find((n) => n.id === id); }
+      {id:'jwt',label:'JWT Bearer',sub:'query access_token',x:80,y:206,w:170,h:66,c:'teal',desc:'校验 Issuer/Audience/Lifetime/SigningKey；SignalR 从 query string 取 token，因为 WebSocket 无法设置自定义 header。',file:'src/SmartKB.Api/Program.cs:65',tags:['认证']},
+      {id:'endpoints',label:'Minimal API 端点',sub:'11 组 /api · ProblemDetails',x:280,y:206,w:290,h:66,c:'teal',desc:'49 个业务端点已全部迁至 Minimal API；统一异常中间件把 400/403/500 包成 RFC 9110 ProblemDetails，参数绑定失败开启 ThrowOnBadRequest。',file:'src/SmartKB.Api/Program.cs:151',tags:['接入层']},
+      {id:'hub',label:'ChatHub',sub:'Ask / Approve',x:600,y:206,w:200,h:66,c:'teal',desc:'Ask 做会话归属校验、历史加载、权限解析、流式回推；Approve 处理工具人工确认。任何路径都落观测，未完回答补占位消息。',file:'src/SmartKB.Api/Hubs/ChatHub.cs:33',tags:['SignalR','编排入口']},
+      {id:'auditfilter',label:'审计过滤器',sub:'仅写操作元数据',x:830,y:206,w:200,h:66,c:'teal',desc:'按端点组挂载，自动记录 /api 写操作的动作、路径、用户、IP 与结果；只记元数据，不记请求/响应体。',file:'src/SmartKB.Api/Audit/AuditLogEndpointFilter.cs',tags:['审计']},
+      {id:'gateway',label:'网关 · 健康 · OpenAPI',sub:'/v1/*（可选）· /health',x:1060,y:206,w:340,h:66,c:'teal',desc:'OpenAI 兼容网关默认关闭，Key 绑定服务账号且权限不因协议放宽；/health 四分项 healthy/degraded/unhealthy，unhealthy 返回 503。',file:'src/SmartKB.Api/Endpoints/GatewayEndpoints.cs',tags:['集成','运维']},
 
-function edgeGeometry(a, b) {
-  const ac = { x: a.x + a.w / 2, y: a.y + a.h / 2 };
-  const bc = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
-  if (Math.abs(ac.y - bc.y) < 100) {
-    const right = bc.x > ac.x;
-    const sx = right ? a.x + a.w : a.x;
-    const tx = right ? b.x : b.x + b.w;
-    const mid = (sx + tx) / 2;
-    return {
-      d: `M ${sx} ${ac.y} C ${mid} ${ac.y}, ${mid} ${bc.y}, ${tx} ${bc.y}`,
-      lx: mid, ly: (ac.y + bc.y) / 2 - 10, type: 'h'
-    };
+      {id:'authsvc',label:'认证 / 用户 / 角色',sub:'AuthService · TokenService',x:80,y:352,w:180,h:68,c:'purple',desc:'登录、密码、用户与角色管理。admin 角色是管理员唯一真相源，IsAdmin 只是派生冗余列并在启动时自愈。',file:'src/SmartKB.Application/Services/AuthService.cs',tags:['业务服务']},
+      {id:'kbsvc',label:'知识库 / 文档',sub:'KbService · DocService',x:290,y:352,w:210,h:68,c:'purple',desc:'知识库 CRUD、字段 schema、库级与文档级授权、上传与重试；针对具体库的写操作一律先过对象级守卫。',file:'src/SmartKB.Application/Services/DocumentService.cs',tags:['业务服务']},
+      {id:'chatsvc',label:'会话 / 消息',sub:'ChatService',x:530,y:352,w:170,h:68,c:'purple',desc:'会话创建与归属校验、历史消息读取、助手消息落库（citations 存 jsonb），未完成的轮次写占位消息。',file:'src/SmartKB.Application/Services/ChatService.cs',tags:['业务服务']},
+      {id:'guard',label:'IKbAccessGuard',sub:'对象级授权 403',x:730,y:352,w:200,h:68,c:'coral',desc:'AssertManage/AssertRead：用户直接授权 ∪ 角色授权，管理员短路；越权直接抛 ForbiddenException，不依赖前端隐藏。',file:'src/SmartKB.Application/Services/KbAccessGuard.cs:24',tags:['权限','守卫']},
+      {id:'settings',label:'配置中心',sub:'SettingsCache · 热更新',x:960,y:352,w:200,h:68,c:'purple',desc:'sys_settings 覆盖 rag.*/llm.*；缓存 Singleton、服务 Scoped，保存后对新请求生效，模型切换由独立后台服务应用。',file:'src/SmartKB.Application/Services/SettingsService.cs',tags:['配置']},
+      {id:'auxsvc',label:'审计 / 观测 / 工具',sub:'Audit · AiUsage · Tools',x:1190,y:352,w:210,h:68,c:'purple',desc:'审计查询、AI 观测聚合、工具注册表与调用白名单；AgentToolService 只依赖最小缓存失效端口。',file:'src/SmartKB.Application/Services/AgentToolService.cs',tags:['业务服务']},
+
+      {id:'parse',label:'解析 / 切分',sub:'docx·pdf·xlsx·txt·md',x:80,y:506,w:205,h:82,c:'amber',desc:'全托管解析器按 DocType 分发，扫描件 PDF 可选调 OCR sidecar；切分为 600 字 + 100 overlap 的片段。',file:'src/SmartKB.AI/Parsing/IDocumentParser.cs',tags:['入库','解析']},
+      {id:'queue',label:'入库队列 + Host',sub:'Memory / SKIP LOCKED',x:297,y:506,w:205,h:82,c:'amber',desc:'Memory 用进程内 Channel 并在启动时恢复 Uploaded/Parsing；Database 用 FOR UPDATE SKIP LOCKED 逐条认领，多实例不重复消费。',file:'src/SmartKB.AI/Ingestion/DocumentProcessingHost.cs:15',tags:['后台服务','队列']},
+      {id:'orch',label:'ChatOrchestrator',sub:'MAF · 流式 · 工具注入',x:514,y:506,w:205,h:82,c:'amber',desc:'预检索注入、追问改写、内置与配置化工具注入、MAF ChatClientAgent 流式生成；权限范围由调用方传入，AI 层不感知用户体系。',file:'src/SmartKB.AI/Agent/ChatOrchestrator.cs:107',tags:['AI 编排','核心']},
+      {id:'retrieval',label:'混合检索 + 重排',sub:'HNSW 向量 + GIN 关键词 · RRF',x:731,y:506,w:205,h:82,c:'amber',desc:'元数据白名单与文档级 ACL 在 SQL 层同源下推；向量路与关键词路 RRF 融合，可选重排失败自动降级，引用带出处与得分。',file:'src/SmartKB.AI/Retrieval/KnowledgeRetrievalService.cs:49',tags:['RAG','检索']},
+      {id:'tools',label:'工具注册 / 执行',sub:'HTTP 白名单 · 审批门',x:948,y:506,w:205,h:82,c:'amber',desc:'后台登记的 HTTP 接口动态成为 AIFunction：host 固定防 SSRF、密钥只走环境变量、响应限长、失败降级为文本；可开启人工确认。',file:'src/SmartKB.AI/Tools/HttpToolExecutor.cs',tags:['工具','安全边界']},
+      {id:'embed',label:'Embedding / 模型切换',sub:'Local / Online · 1024 维',x:1165,y:506,w:235,h:82,c:'amber',desc:'Embedding 与 Chat 独立配置，Local/Online 任意组合；SwitchableChatClient 按运行时配置复用客户端，模型切换受锁保护且需重建向量。',file:'src/SmartKB.AI/Chat/SwitchableChatClient.cs',tags:['模型','AI']},
+
+      {id:'abs',label:'Abstractions 端口',sub:'IStore · ITool · IEmbedding',x:80,y:678,w:300,h:62,c:'green',desc:'端口与读模型集中于此：IStore 基约、各聚合 Store、工具/队列/Embedding 接口。内外依赖反转的枢纽，只依赖 Domain。',file:'src/SmartKB.Abstractions/Persistence/IStore.cs',tags:['契约层']},
+      {id:'domain',label:'Domain 实体 / 枚举',sub:'零第三方依赖',x:410,y:678,w:280,h:62,c:'green',desc:'用户、知识库、文档、分块、会话、审计、工具等实体与枚举；向量以 float[] 表达，pgvector 映射归基础设施层。',file:'src/SmartKB.Domain/Entities/',tags:['领域层']},
+      {id:'configport',label:'配置端口',sub:'IRagSettingsProvider / ILlmSettingsProvider',x:720,y:678,w:330,h:62,c:'green',desc:'接口定义在 AI 侧契约，实现在 Application（SettingsService）。AI 层因此不反向依赖业务层，同时仍可独立单测。',file:'src/SmartKB.Application/DependencyInjection.cs:34',tags:['依赖倒置']},
+      {id:'storeports',label:'Store 端口族',sub:'Scoped 共享同一工作单元',x:1080,y:678,w:320,h:62,c:'green',desc:'同一作用域内所有 Store 复用同一 DbContext，任一 Store 的 SaveChangesAsync 提交全部挂起变更，与改造前语义一致。',file:'src/SmartKB.Infrastructure/DependencyInjection.cs:26',tags:['端口','工作单元']},
+
+      {id:'dbctx',label:'DbContext + Stores',sub:'迁移 · 种子 · IsAdmin 自愈',x:80,y:812,w:330,h:56,c:'gray',desc:'启动时 MigrateAsync + ReloadTypesAsync（空库建 vector 扩展的承重代码）+ 默认角色与管理员种子 + IsAdmin 一致性自愈。',file:'src/SmartKB.Infrastructure/DependencyInjection.cs:52',tags:['基础设施']},
+      {id:'ef',label:'EF Core / Npgsql / pgvector',sub:'vector(1024) · HNSW 余弦索引',x:440,y:812,w:300,h:56,c:'gray',desc:'float[] 到 vector 的 ValueConverter、HNSW 余弦索引、全文表达式 GIN 索引；InMemory 供单测使用且忽略向量列。',file:'src/SmartKB.Infrastructure/SmartKbDbContext.cs:98',tags:['ORM']},
+      {id:'sqlstore',label:'原生 SQL 检索',sub:'<=> · tsvector · jsonb · SKIP LOCKED',x:770,y:812,w:280,h:56,c:'gray',desc:'向量距离、关键词召回、元数据过滤与队列认领的 SQL 全部收敛在 Store 内；纯算法留在 AI 层，避免安全边界漂移。',file:'src/SmartKB.Infrastructure/Persistence/RetrievalStore.cs',tags:['SQL']},
+      {id:'observe',label:'ServiceDefaults',sub:'Serilog · OTel · 服务发现',x:1080,y:812,w:320,h:56,c:'gray',desc:'统一日志、指标、链路与服务发现，暴露 /health/ready 与 /alive；OTLP 端点可选，Npgsql 埋点在 Api 层单独补充。',file:'hosting/SmartKB.ServiceDefaults/Extensions.cs:21',tags:['可观测性']},
+
+      {id:'pg',label:'PostgreSQL 17 + pgvector',sub:'业务表 + 向量 + GIN',x:80,y:940,w:250,h:56,c:'teal',desc:'kb_documents / kb_chunks / kb_ledger_rows / kb_permissions / kb_document_grants / chat_* / sys_settings / ai_invocation_logs / sys_audit_logs / sys_agent_tools。',file:'deploy/docker-compose.yaml:4',tags:['数据层']},
+      {id:'filestore',label:'文件存储',sub:'/app/storage',x:360,y:940,w:180,h:56,c:'teal',desc:'上传文档落盘的持久卷，队列记录文档 ID 而非文件内容；Api 不直接对外暴露文件系统。',file:'deploy/docker-compose.yaml:76',tags:['存储']},
+      {id:'llm',label:'Chat LLM',sub:'Online / Local · 运行时切换',x:570,y:940,w:240,h:56,c:'teal',desc:'Chat 支持在线 OpenAI 兼容接口（智谱/Agnes）与本地服务（Ollama），在后台「RAG 配置 → 模型」保存即生效。',file:'README.md:58',tags:['外部','AI']},
+      {id:'embext',label:'Embedding 服务',sub:'Local / Online · 批 32',x:840,y:940,w:200,h:56,c:'teal',desc:'Embedding 与 Chat 完全解耦，默认组合为在线聊天 + 本地 bge-m3；已有向量时配置先存为待应用值，重建成功后原子切换。',file:'src/SmartKB.AI/DependencyInjection.cs:53',tags:['外部','AI']},
+      {id:'extall',label:'Rerank · OCR · HTTP 工具 · OTLP',sub:'可选 · 失败自动降级',x:1070,y:940,w:330,h:56,c:'teal',desc:'外部重排 API、客户自备 OCR、配置化业务接口与 OTLP 观测后端均为可选；Rerank、OCR、工具失败都不中断主流程。',file:'deploy/docker-compose.yaml:44',tags:['外部依赖']}
+    ],
+    edges: [
+      {from:'browser',to:'vue',label:'HTTPS'},
+      {from:'vue',to:'axios',label:'REST'},
+      {from:'vue',to:'signalr',label:'WS'},
+      {from:'vue',to:'pinia'},
+      {from:'axios',to:'nginx',label:'/api'},
+      {from:'signalr',to:'nginx',label:'/hubs'},
+      {from:'nginx',to:'jwt'},
+      {from:'jwt',to:'endpoints',label:'Bearer'},
+      {from:'jwt',to:'hub',label:'query token'},
+      {from:'endpoints',to:'authsvc',label:'DI'},
+      {from:'endpoints',to:'kbsvc',label:'DI'},
+      {from:'endpoints',to:'guard',label:'写操作'},
+      {from:'endpoints',to:'auditfilter'},
+      {from:'hub',to:'chatsvc',label:'会话/历史'},
+      {from:'hub',to:'orch',label:'AskStream'},
+      {from:'chatsvc',to:'retrieval',label:'权限范围'},
+      {from:'orch',to:'retrieval',label:'预检索'},
+      {from:'orch',to:'tools',label:'工具注入'},
+      {from:'orch',to:'llm',label:'MAF 流式'},
+      {from:'retrieval',to:'pg',label:'向量+关键词'},
+      {from:'kbsvc',to:'queue',label:'上传入队'},
+      {from:'queue',to:'parse',label:'消费'},
+      {from:'parse',to:'embed',label:'切分'},
+      {from:'embed',to:'pg',label:'写入 chunks',kind:'secondary'},
+      {from:'tools',to:'extall',label:'受控 HTTP',kind:'secondary'},
+      {from:'retrieval',to:'extall',label:'重排',kind:'secondary'},
+      {from:'guard',to:'abs',label:'端口'},
+      {from:'settings',to:'configport',label:'实现'},
+      {from:'abs',to:'storeports'},
+      {from:'storeports',to:'dbctx',label:'实现'},
+      {from:'dbctx',to:'pg',label:'Npgsql'},
+      {from:'observe',to:'extall',label:'OTLP',kind:'secondary'},
+      {from:'embext',to:'embed',label:'Provider',kind:'secondary'},
+      {from:'domain',to:'abs',label:'实体',kind:'secondary'}
+    ],
+    routes: [
+      {id:'chat',label:'问答主链路：SignalR → 权限 → RAG → LLM → 流式回推',nodes:['browser','vue','signalr','nginx','jwt','hub','chatsvc','orch','retrieval','pg','llm'],edges:[2,5,8,13,14,15,16,17,19,29]},
+      {id:'ingest',label:'入库链路：上传 → 队列 → 解析 → 嵌入 → 双轨入库',nodes:['vue','axios','nginx','jwt','endpoints','kbsvc','queue','parse','embed','filestore','pg'],edges:[1,4,7,10,20,21,22,23,29]},
+      {id:'auth',label:'权限闭包：角色粗筛 → 对象级守卫 → SQL 过滤',nodes:['vue','axios','nginx','jwt','endpoints','guard','abs','storeports','dbctx','pg'],edges:[1,4,7,11,26,27,28,29]},
+      {id:'degrade',label:'降级路径：改写 / 重排 / 工具 / OCR 失败不中断',nodes:['orch','retrieval','parse','tools','extall','llm'],edges:[17,24,25,32]}
+    ]
+  },
+
+  workflow: {
+    w: 1480, h: 826,
+    groups: [
+      {label:'① 接入与上下文（ChatHub）',x:50,y:36,w:1380,h:140},
+      {label:'② 编排与工具闭包（ChatOrchestrator）',x:50,y:196,w:1380,h:140},
+      {label:'③ 检索与生成',x:50,y:356,w:1380,h:140},
+      {label:'④ 流式输出与落库',x:50,y:516,w:1380,h:140},
+      {label:'⑤ 降级与兜底（任何一步失败都不中断问答）',x:50,y:676,w:1380,h:128}
+    ],
+    nodes: [
+      {id:'a1',label:'SignalR Ask',sub:'sessionId / kbIds / question',x:80,y:66,w:200,h:82,c:'blue',desc:'客户端调用 Ask。sessionId 为 null 自动建会话，kbIds 为空数组表示检索全部有权限的库。',file:'src/SmartKB.Api/Hubs/ChatHub.cs:33',tags:['入口']},
+      {id:'a2',label:'会话归属校验',sub:'GetOwnedSessionAsync',x:310,y:66,w:200,h:82,c:'blue',desc:'复用 sessionId 时先校验归属，防止跨用户读取历史；JWT 中的 userId 是唯一依据。',file:'src/SmartKB.Api/Hubs/ChatHub.cs:49',tags:['安全']},
+      {id:'a3',label:'历史加载',sub:'HistoryMessages 条',x:540,y:66,w:200,h:82,c:'blue',desc:'在写入本轮用户消息之前读取历史，避免重复；条数来自配置中心，可在后台调整。',file:'src/SmartKB.Api/Hubs/ChatHub.cs:60',tags:['多轮']},
+      {id:'a4',label:'权限解析',sub:'GetAccessibleKbIdsAsync',x:770,y:66,w:210,h:82,c:'coral',desc:'解析可访问知识库集合。null 表示管理员不过滤；该范围随后传给编排器与所有工具，LLM 无法越权。',file:'src/SmartKB.Application/Services/PermissionService.cs',tags:['权限']},
+      {id:'a5',label:'用户消息落库',sub:'push session 事件',x:1010,y:66,w:200,h:82,c:'blue',desc:'用户消息先落库，再推送 session（会话 ID）给客户端，之后才开始生成，便于前端关联流式片段。',file:'src/SmartKB.Api/Hubs/ChatHub.cs:67',tags:['会话']},
+      {id:'a6',label:'追问改写 + 预检索',sub:'失败回退原问题',x:1240,y:66,w:170,h:82,c:'amber',desc:'有历史时先把追问改写为独立检索问题，改写失败回退原句；预检索结果注入消息上下文，省掉一次工具往返。',file:'src/SmartKB.AI/Agent/ChatOrchestrator.cs:306',tags:['RAG','降级']},
+
+      {id:'b1',label:'权限 ∩ 库范围',sub:'admin 不过滤',x:120,y:226,w:230,h:82,c:'coral',desc:'请求指定的 kbIds 与可访问集合求交；交集为空直接推 error：「没有可访问的知识库」。',file:'src/SmartKB.AI/Agent/ChatOrchestrator.cs:157',tags:['权限']},
+      {id:'b2',label:'工具闭包过滤',sub:'内置 + HTTP 工具白名单',x:400,y:226,w:250,h:82,c:'coral',desc:'配置化工具先过调用白名单与知识库范围，再与本次请求范围求交，无交集不注入 ChatOptions.Tools。',file:'src/SmartKB.AI/Agent/ChatOrchestrator.cs:321',tags:['工具','安全']},
+      {id:'b3',label:'AIFunction 注入',sub:'search_knowledge / query_ledger',x:700,y:226,w:260,h:82,c:'amber',desc:'内置检索与台账工具以 AIFunction 注入；台账仅接受字段+操作符+值，由数据库计算聚合，杜绝 Text2SQL。',file:'src/SmartKB.AI/Agent/ChatOrchestrator.cs:198',tags:['工具']},
+      {id:'b4',label:'MAF Agent',sub:'UseFunctionInvocation',x:1000,y:226,w:200,h:82,c:'amber',desc:'ChatClientAgent 按运行时配置的系统提示词、温度与 max tokens 构建，自动执行模型发起的工具调用。',file:'src/SmartKB.AI/Agent/ChatOrchestrator.cs:290',tags:['AI 编排','核心']},
+      {id:'b5',label:'人工审批门',sub:'ApprovalGate / Broker',x:1240,y:226,w:170,h:82,c:'coral',desc:'开启确认的工具调用只推给发起问答的连接，回传只认同一用户；问答结束作废遗留请求。',file:'src/SmartKB.AI/Tools/ApprovalBroker.cs',tags:['审批']},
+
+      {id:'c1',label:'混合检索',sub:'向量 + 关键词 + RRF',x:120,y:386,w:230,h:82,c:'amber',desc:'pgvector HNSW 余弦路与 PostgreSQL 全文/ILIKE 路并行召回，RRF 融合；候选池大小受配置约束。',file:'src/SmartKB.AI/Retrieval/KnowledgeRetrievalService.cs:92',tags:['RAG']},
+      {id:'c2',label:'同源权限过滤',sub:'元数据 + 文档白名单',x:400,y:386,w:250,h:82,c:'coral',desc:'元数据白名单先算出允许文档 ID，文档级授权解析用户与角色 ACL；两条召回路共用同一 Scope 构造。',file:'src/SmartKB.AI/Retrieval/KnowledgeRetrievalService.cs:78',tags:['权限','SQL']},
+      {id:'c3',label:'可选重排',sub:'API 失败 → 启发式',x:700,y:386,w:260,h:82,c:'amber',desc:'外部 /rerank 可用时精排候选，失败自动降级为零依赖启发式；结果不足时用融合顺序补齐，不丢内容。',file:'src/SmartKB.AI/Retrieval/RerankProviders.cs',tags:['重排','降级']},
+      {id:'c4',label:'台账查询',sub:'过滤 + 数据库聚合',x:1000,y:386,w:200,h:82,c:'amber',desc:'最多 8 个结构化条件，字段与操作符白名单校验后拼参数化查询；sum/avg/min/max 由数据库一条语句算出。',file:'src/SmartKB.AI/Retrieval/LedgerQueryService.cs',tags:['台账']},
+      {id:'c5',label:'引用累积',sub:'chunkId / 文件 / 得分',x:1240,y:386,w:170,h:82,c:'amber',desc:'预检索与工具命中累积为 Citation，流式过程中随 citations 事件推送，最终完整版随回答落库。',file:'src/SmartKB.AI/Agent/ChatOrchestrator.cs:183',tags:['溯源']},
+
+      {id:'d1',label:'token 推送',sub:'打字机增量',x:120,y:546,w:230,h:82,c:'blue',desc:'每收到一段文本即推 token 事件；首个 token 的时间记为 TTFT，随观测一起落库。',file:'src/SmartKB.Api/Hubs/ChatHub.cs:88',tags:['流式']},
+      {id:'d2',label:'citations 推送',sub:'出处数组',x:400,y:546,w:250,h:82,c:'blue',desc:'推送文档名、片段序号、标题、摘录与匹配得分，前端据此渲染可点击的引用来源。',file:'src/SmartKB.Api/Hubs/ChatHub.cs:96',tags:['溯源']},
+      {id:'d3',label:'done / error',sub:'完整回答',x:700,y:546,w:260,h:82,c:'blue',desc:'done 带 sessionId 与完整回答并落助手消息；error 终止流并记录失败原因。',file:'src/SmartKB.Api/Hubs/ChatHub.cs:103',tags:['流式']},
+      {id:'d4',label:'助手消息落库',sub:'未完补占位消息',x:1000,y:546,w:200,h:82,c:'purple',desc:'正常完成写完整回答与引用；报错、异常或断连时写「本次回答未完成，请重新提问」占位，避免历史里出现孤立问题。',file:'src/SmartKB.Api/Hubs/ChatHub.cs:143',tags:['会话']},
+      {id:'d5',label:'AI 观测',sub:'token / TTFT / 耗时 / 工具',x:1240,y:546,w:170,h:82,c:'purple',desc:'InvocationTracker 与流生命周期解耦，finally 中任何路径都落一条 ai_invocation_logs，包括断连与异常。',file:'src/SmartKB.Api/Hubs/ChatHub.cs:157',tags:['可观测']},
+
+      {id:'f1',label:'改写失败',sub:'回退原问题',x:120,y:706,w:230,h:70,c:'green',desc:'追问改写失败时直接用原问题检索，保证可用性优先于改写质量。',file:'src/SmartKB.AI/Agent/QueryRewriter.cs',tags:['降级']},
+      {id:'f2',label:'重排失败',sub:'启发式降级',x:400,y:706,w:250,h:70,c:'green',desc:'外部重排 API 不可用时自动退回零依赖启发式排序，问答不中断。',file:'src/SmartKB.AI/Retrieval/RerankProviders.cs',tags:['降级']},
+      {id:'f3',label:'工具失败',sub:'转为可读文本',x:700,y:706,w:260,h:70,c:'green',desc:'HTTP 工具加载或执行失败被吞掉并转成可读文本，台账失败兜底为「请稍后重试，或改用知识库检索」。',file:'src/SmartKB.AI/Tools/HttpToolExecutor.cs',tags:['降级']},
+      {id:'f4',label:'OCR 失败',sub:'维持原解析结果',x:1000,y:706,w:200,h:70,c:'green',desc:'OCR sidecar 未启用或调用失败都维持原解析文本，不改变入库主流程的失败语义。',file:'src/SmartKB.AI/Parsing/OcrSidecar.cs',tags:['降级']},
+      {id:'f5',label:'客户端断连',sub:'占位消息 + 观测',x:1240,y:706,w:170,h:70,c:'green',desc:'捕获 OperationCanceledException，不向已断开的连接推错误，但仍写占位消息与观测记录。',file:'src/SmartKB.Api/Hubs/ChatHub.cs:122',tags:['降级']}
+    ],
+    edges: [
+      {from:'a1',to:'a2'},{from:'a2',to:'a3'},{from:'a3',to:'a4'},{from:'a4',to:'a5'},{from:'a5',to:'a6'},
+      {from:'a6',to:'b1'},{from:'a6',to:'f1',kind:'secondary'},
+      {from:'b1',to:'b2'},{from:'b2',to:'b3'},{from:'b2',to:'b5',kind:'secondary'},
+      {from:'b3',to:'b4'},{from:'b5',to:'b4',kind:'secondary'},
+      {from:'b4',to:'c1',label:'工具调用'},{from:'b3',to:'c4'},{from:'b3',to:'c1'},
+      {from:'c1',to:'c2'},{from:'c2',to:'c3'},{from:'c3',to:'c5'},{from:'c4',to:'c5'},
+      {from:'c3',to:'f2',kind:'secondary'},{from:'b3',to:'f3',kind:'secondary'},
+      {from:'b4',to:'d1',label:'流式'},{from:'c5',to:'d2'},{from:'b4',to:'d3'},
+      {from:'d3',to:'d4'},{from:'d3',to:'d5'},{from:'d1',to:'f5',kind:'secondary'}
+    ],
+    routes: [
+      {id:'main',label:'主链路：Ask → 权限 → 编排 → 检索 → LLM → 落库',nodes:['a1','a2','a3','a4','a5','a6','b1','b2','b3','b4','c1','c2','c3','c5','d1','d2','d3','d4','d5'],edges:[0,1,2,3,4,5,7,8,10,12,15,16,17,22,23,24,25,26]},
+      {id:'ledger',label:'台账分支：query_ledger → 参数化查询 → 聚合',nodes:['a4','b1','b2','b3','c4','c5','d3','d4'],edges:[3,5,7,8,13,18,24,25]},
+      {id:'fallback',label:'降级闭环：五类失败均不中断问答',nodes:['a6','b2','b3','c3','f1','f2','f3','f4','f5','d4','d5'],edges:[6,9,10,19,20,26]}
+    ]
+  },
+
+  dataflow: {
+    w: 1480, h: 776,
+    groups: [
+      {label:'① 上传与授权',x:50,y:36,w:1380,h:120},
+      {label:'② 队列（两种模式，按 SmartKB:QueueMode 切换）',x:50,y:176,w:1380,h:120},
+      {label:'③ 解析与可选增强',x:50,y:316,w:1380,h:120},
+      {label:'④ 切分与向量化',x:50,y:456,w:1380,h:120},
+      {label:'⑤ 双轨入库与状态流转',x:50,y:596,w:1380,h:150}
+    ],
+    nodes: [
+      {id:'e1',label:'POST /kbs/{id}/documents',sub:'multipart · 50MB 限制',x:80,y:66,w:250,h:66,c:'blue',desc:'上传前做 Manage 权限校验；Minimal API 下需手动设置 IHttpMaxRequestBodySizeFeature，否则会受 Kestrel 默认 30MB 限制。',file:'src/SmartKB.Api/Endpoints/DocumentEndpoints.cs',tags:['入口']},
+      {id:'e2',label:'落盘 + 状态 Uploaded',sub:'/app/storage',x:370,y:66,w:230,h:66,c:'blue',desc:'文件写入持久卷，数据库记录文档元数据、字段 schema 与状态 Uploaded；队列只传 documentId。',file:'src/SmartKB.Application/Services/DocumentService.cs',tags:['存储']},
+      {id:'e3',label:'IKbAccessGuard',sub:'AssertManageAsync',x:640,y:66,w:210,h:66,c:'coral',desc:'上传、重试、删除、授权全部先过对象级守卫；documentId 与 kbId 强制绑定查询，杜绝跨库删改。',file:'src/SmartKB.Application/Services/KbAccessGuard.cs:33',tags:['权限']},
+      {id:'e4',label:'字段 schema',sub:'jsonb · filterable 标记',x:890,y:66,w:240,h:66,c:'green',desc:'知识库的自定义元数据字段定义，filterable 字段进入检索白名单并在工具描述中暴露给模型。',file:'src/SmartKB.Domain/Entities/KnowledgeBase.cs',tags:['配置']},
+      {id:'e5',label:'返回列表',sub:'前端轮询状态',x:1170,y:66,w:230,h:66,c:'blue',desc:'管理面板展示 Uploaded/Parsing/Indexed/Failed 状态，失败可点重试；列表本身也按权限过滤。',file:'web/src/components/KbPanel.vue',tags:['前端']},
+
+      {id:'q1',label:'Memory 模式',sub:'进程内 Channel',x:120,y:206,w:270,h:66,c:'amber',desc:'单实例默认。启动时扫描 Uploaded/Parsing 历史文档重新入队；进程重启后可恢复未完成任务。',file:'src/SmartKB.AI/Ingestion/DocumentQueue.cs',tags:['队列']},
+      {id:'q2',label:'Database 模式',sub:'FOR UPDATE SKIP LOCKED',x:430,y:206,w:300,h:66,c:'amber',desc:'多实例部署时使用。认领与状态推进在一条 UPDATE 内完成，不会重复消费；遗留 Parsing 任务可崩溃恢复。',file:'src/SmartKB.AI/Ingestion/DocumentProcessingHost.cs:60',tags:['队列','多实例']},
+      {id:'q3',label:'DocumentProcessingHost',sub:'BackgroundService 逐个消费',x:780,y:206,w:280,h:66,c:'amber',desc:'常驻后台服务，按配置选择消费循环；每条文档开独立 scope，单条失败只记日志并继续消费。',file:'src/SmartKB.AI/Ingestion/DocumentProcessingHost.cs:112',tags:['后台服务']},
+      {id:'q4',label:'EmbeddingModelLock',sub:'模型切换读写屏障',x:1100,y:206,w:250,h:66,c:'coral',desc:'入库与检索取共享锁，配置保存与向量重建取独占锁，保证查询向量与库内向量始终同代。',file:'src/SmartKB.Infrastructure/EmbeddingModelLock.cs',tags:['并发']},
+
+      {id:'p1',label:'状态 → Parsing',sub:'清空旧分块（重试幂等）',x:120,y:346,w:270,h:66,c:'amber',desc:'开始处理前先清掉该文档旧分块与台账行，使重试天然幂等；失败时统一标记 Failed 并记录错误摘要。',file:'src/SmartKB.AI/Ingestion/DocumentIngestionService.cs:54',tags:['状态机']},
+      {id:'p2',label:'文档解析',sub:'docx / pdf / xlsx / txt / md',x:430,y:346,w:300,h:66,c:'amber',desc:'按 DocType 分发到对应解析器，全托管实现无外部依赖；xlsx 同时产出结构化台账行。',file:'src/SmartKB.AI/Parsing/IDocumentParser.cs',tags:['解析']},
+      {id:'p3',label:'OCR 兜底',sub:'PDF 文本 < 120 字符触发',x:780,y:346,w:280,h:66,c:'green',desc:'疑似扫描件时调用客户自备 OCR 服务补文本；未启用或失败均维持原解析结果，不改变主流程语义。',file:'src/SmartKB.AI/Parsing/OcrGate.cs',tags:['可选','降级']},
+      {id:'p4',label:'Embedding Provider',sub:'Local / Online · 1024 维',x:1100,y:346,w:250,h:66,c:'amber',desc:'入库开始即对 provider 拍快照，整篇文档用同一代模型；避免中途切换导致向量维度或语义不一致。',file:'src/SmartKB.AI/Embedding/ConfiguredEmbeddingProvider.cs',tags:['模型']},
+
+      {id:'s1',label:'TextChunker',sub:'600 字 + 100 overlap',x:120,y:486,w:270,h:66,c:'amber',desc:'按标题路径与页码切分，保留来源信息用于引用展示；无有效文本时抛 NotSupportedException。',file:'src/SmartKB.AI/Chunking/TextChunker.cs',tags:['切分']},
+      {id:'s2',label:'批量向量化',sub:'批 32',x:430,y:486,w:300,h:66,c:'amber',desc:'每批 32 个片段调用 /embeddings，逐批写库以控制内存；取消令牌在每批前检查。',file:'src/SmartKB.AI/Ingestion/DocumentIngestionService.cs:64',tags:['向量化']},
+      {id:'s3',label:'kb_chunks',sub:'vector(1024) + metadata jsonb',x:780,y:486,w:280,h:66,c:'teal',desc:'分块内容、序号、token 数、标题/页码元数据与向量落库；metadata 供过滤与引用展示。',file:'src/SmartKB.Infrastructure/SmartKbDbContext.cs:98',tags:['数据']},
+      {id:'s4',label:'kb_ledger_rows',sub:'每行一个 JSON 对象',x:1100,y:486,w:250,h:66,c:'teal',desc:'启用台账双轨的 Excel 库逐行入库；查询时转 jsonb 取键，支持字段白名单下的参数化筛选与聚合。',file:'src/SmartKB.Infrastructure/Persistence/LedgerStore.cs',tags:['数据']},
+
+      {id:'z1',label:'状态 → Indexed',sub:'IndexedAt · 清空错误',x:120,y:626,w:270,h:66,c:'green',desc:'全部批次成功后写 Indexed 与索引时间；失败则写 Failed 与截断到 500 字符的错误信息，可手动重试。',file:'src/SmartKB.AI/Ingestion/DocumentIngestionService.cs:108',tags:['状态机']},
+      {id:'z2',label:'状态 → Failed',sub:'可重试',x:430,y:626,w:300,h:66,c:'coral',desc:'解析失败、无有效文本或向量化异常都会标记 Failed；前端「重试」按钮重新入队，清旧分块保证幂等。',file:'src/SmartKB.AI/Ingestion/DocumentIngestionService.cs:115',tags:['异常']},
+      {id:'z3',label:'HNSW 余弦索引',sub:'vector_cosine_ops',x:780,y:626,w:280,h:66,c:'teal',desc:'分块向量列建 HNSW 索引；元数据字段上另有表达式 GIN 索引支撑全文关键词路。',file:'src/SmartKB.Infrastructure/SmartKbDbContext.cs:109',tags:['索引']},
+      {id:'z4',label:'检索可见',sub:'向量 + 关键词双路',x:1100,y:626,w:250,h:66,c:'teal',desc:'Indexed 文档进入检索范围；两路召回共用权限 Scope，回答带文档与片段级引用出处。',file:'src/SmartKB.AI/Retrieval/KnowledgeRetrievalService.cs:65',tags:['结果']}
+    ],
+    edges: [
+      {from:'e1',to:'e3',label:'校验'},{from:'e3',to:'e2'},{from:'e4',to:'e2',label:'schema'},
+      {from:'e2',to:'q1'},{from:'e2',to:'q2'},{from:'q1',to:'q3'},{from:'q2',to:'q3'},
+      {from:'q4',to:'q3',label:'共享锁',kind:'secondary'},
+      {from:'q3',to:'p1'},{from:'p1',to:'p2'},
+      {from:'p2',to:'p3',kind:'secondary'},{from:'p2',to:'p4'},
+      {from:'p4',to:'s1'},{from:'s1',to:'s2'},
+      {from:'s2',to:'s3'},{from:'p2',to:'s4',label:'xlsx',kind:'secondary'},
+      {from:'s3',to:'z3'},{from:'s3',to:'z1'},
+      {from:'z2',to:'q1',label:'重试',kind:'secondary'},{from:'z2',to:'q2',label:'重试',kind:'secondary'},
+      {from:'z3',to:'z4'},{from:'s4',to:'z4',kind:'secondary'},{from:'z1',to:'e5'}
+    ],
+    routes: [
+      {id:'normal',label:'主链路：上传 → 队列 → 解析 → 切分 → 嵌入 → Indexed',nodes:['e1','e3','e2','q1','q3','p1','p2','p4','s1','s2','s3','z3','z1','e5'],edges:[0,1,3,5,8,9,12,13,14,18,19]},
+      {id:'multi',label:'多实例：Database 队列 + SKIP LOCKED + 崩溃恢复',nodes:['e2','q2','q3','q4','p1','s3','z3'],edges:[4,6,7,8,9,14,18,20]},
+      {id:'retry',label:'失败闭环：Failed → 清旧分块 → 重试',nodes:['p1','p2','p3','z2','q1','q2','s3'],edges:[9,10,16,17,8,6]}
+    ]
+  },
+
+  deployment: {
+    w: 1480, h: 730,
+    groups: [
+      {label:'开发编排 · Aspire 17.0.1（aspire run）',x:60,y:36,w:1360,h:112},
+      {label:'生产部署 · Docker Compose（deploy/docker-compose.yaml，三容器）',x:60,y:168,w:1360,h:390},
+      {label:'外部依赖（可选，密钥只走环境变量）',x:60,y:578,w:1360,h:126}
+    ],
+    nodes: [
+      {id:'d0',label:'AppHost',sub:'Dashboard 统一启动',x:90,y:66,w:300,h:62,c:'blue',desc:'Aspire 编排 pgvector 数据库、API 与 Vite 前端；支持 User Secrets、参数注入与 Compose 发布。',file:'hosting/SmartKB.AppHost/AppHost.cs:6',tags:['开发']},
+      {id:'d1',label:'pgvector 容器',sub:'pg17 + 卷 / Ephemeral',x:430,y:66,w:250,h:62,c:'teal',desc:'WithImage pgvector/pg17，健康检查 pg_isready；非 ephemeral 时挂载 smartkb-aspire-pgdata。',file:'hosting/SmartKB.AppHost/AppHost.cs:33',tags:['开发']},
+      {id:'d2',label:'Vite App',sub:'pnpm --frozen-lockfile',x:720,y:66,w:250,h:62,c:'blue',desc:'前端资源由 Vite 启动并引用 API 端点，Dashboard 暴露 web 入口。',file:'hosting/SmartKB.AppHost/AppHost.cs:79',tags:['开发']},
+      {id:'d3',label:'dotnet api',sub:'http profile · /health/ready',x:1010,y:66,w:300,h:62,c:'blue',desc:'注入连接串、JWT、管理员初始密码与 LLM 密钥；等待数据库就绪后启动，并配置 /health/ready 健康检查。',file:'hosting/SmartKB.AppHost/AppHost.cs:52',tags:['开发']},
+
+      {id:'p-browser',label:'浏览器',sub:'http://host:${WEB_PORT:-80}',x:90,y:208,w:170,h:70,c:'blue',desc:'外部唯一入口。生产默认 80 端口，可用 WEB_PORT 覆盖。',file:'deploy/docker-compose.yaml:89',tags:['入口']},
+      {id:'p-web',label:'web · Nginx :80',sub:'静态资源 + 反代',x:310,y:208,w:230,h:70,c:'blue',desc:'多阶段构建由 pnpm 12.26.0 冻结安装并打包静态资源，Nginx 托管；仅反代 /api/ 与 /hubs/。',file:'web/Dockerfile',tags:['生产']},
+      {id:'p-api',label:'api · .NET 10 :8080',sub:'JWT · 迁移 + 种子',x:590,y:208,w:280,h:70,c:'purple',desc:'容器启动时自动应用 EF Core 迁移并初始化角色与管理员；数据库与 API 端口默认不映射宿主机。',file:'src/SmartKB.Api/Program.cs:125',tags:['生产','核心']},
+      {id:'p-db',label:'db · pgvector:pg17',sub:'内部 :5432',x:920,y:208,w:260,h:70,c:'teal',desc:'pgdata 卷持久化；api 通过 Host=db 连接串访问，健康检查 pg_isready，depends_on 等其 healthy。',file:'deploy/docker-compose.yaml:4',tags:['生产','数据']},
+      {id:'p-env',label:'.env 环境变量',sub:'密钥唯一来源',x:90,y:330,w:460,h:70,c:'coral',desc:'POSTGRES_PASSWORD、JWT_SECRET_KEY、ADMIN_INITIAL_PASSWORD 必填；LLM/网关/LDAP/OCR/Rerank 密钥只从环境变量注入。',file:'deploy/.env.example',tags:['配置','安全']},
+      {id:'p-storage',label:'kbstorage 卷',sub:'/app/storage',x:590,y:330,w:280,h:70,c:'teal',desc:'上传文档的文件持久化卷，挂载到 api 容器；单实例默认，多实例需调整共享存储与容器名。',file:'deploy/docker-compose.yaml:76',tags:['存储']},
+      {id:'p-health',label:'分项健康 / 就绪',sub:'/health · /health/ready',x:920,y:330,w:260,h:70,c:'green',desc:'/health 检查 database、pgvector、storage、llm 四分项；unhealthy 返回 503，degraded 返回 200 避免误重启。',file:'src/SmartKB.Api/Health/HealthProbe.cs',tags:['运维']},
+      {id:'p-ops',label:'重新发布',sub:'dotnet run --file deploy/publish.cs',x:1240,y:208,w:160,h:192,c:'gray',desc:'Release 构建 → 打包 → 上传 → 备份远端 .env 与数据库 → 替换源码 → 重建指定服务；支持 api / web / 全量与 dry-run。',file:'deploy/publish.cs',tags:['运维']},
+      {id:'p-net',label:'网络边界',sub:'仅 web 暴露端口',x:1240,y:420,w:160,h:88,c:'gray',desc:'api 仅 expose 8080，db 不映射宿主机；对外只有 Nginx 的 80 端口。',file:'deploy/docker-compose.yaml:78',tags:['安全']},
+
+      {id:'x-llm',label:'Chat / Embedding',sub:'智谱 · Agnes · Ollama',x:90,y:608,w:250,h:64,c:'teal',desc:'Chat 默认在线 glm-4.7，Embedding 默认本地 bge-m3；模式、地址与模型名在后台管理，密钥走环境变量。',file:'README.md:58',tags:['外部']},
+      {id:'x-rerank',label:'Rerank / OCR',sub:'失败自动降级',x:380,y:608,w:230,h:64,c:'green',desc:'外部重排与 OCR 均默认关闭；未配置或失败时分别退回启发式排序与原解析文本。',file:'README.md:22',tags:['外部','降级']},
+      {id:'x-tools',label:'配置化 HTTP 工具',sub:'host 白名单',x:650,y:608,w:250,h:64,c:'coral',desc:'Tools__AllowedHosts 可锁死目标主机；密钥只存环境变量名，值运行时读取且不进日志与前端。',file:'README.md:197',tags:['外部','安全']},
+      {id:'x-otlp',label:'OTLP',sub:'指标 / 链路',x:940,y:608,w:220,h:64,c:'green',desc:'OTEL_EXPORTER_OTLP_ENDPOINT 或 OpenTelemetry:OtlpEndpoint 可选导出，ServiceDefaults 统一装配。',file:'hosting/SmartKB.ServiceDefaults/Extensions.cs:24',tags:['可观测']},
+      {id:'x-ldap',label:'LDAP / AD',sub:'可选登录',x:1200,y:608,w:180,h:64,c:'green',desc:'默认关闭；本地密码优先，失败后 search-then-bind 验证域控并自动开通本地账号。',file:'src/SmartKB.Api/Ldap/LdapDirectoryService.cs',tags:['外部']}
+    ],
+    edges: [
+      {from:'d0',to:'d1'},{from:'d0',to:'d3'},{from:'d0',to:'d2'},
+      {from:'p-browser',to:'p-web',label:'HTTP'},
+      {from:'p-web',to:'p-api',label:'/api /hubs'},
+      {from:'p-api',to:'p-db',label:'Npgsql'},
+      {from:'p-api',to:'p-storage'},
+      {from:'p-api',to:'p-health'},
+      {from:'p-env',to:'p-api',label:'注入',kind:'secondary'},
+      {from:'p-api',to:'x-llm',label:'OpenAI 兼容'},
+      {from:'p-api',to:'x-rerank',kind:'secondary'},
+      {from:'p-api',to:'x-tools',kind:'secondary'},
+      {from:'p-api',to:'x-otlp',kind:'secondary'},
+      {from:'p-api',to:'x-ldap',kind:'secondary'},
+      {from:'p-ops',to:'p-api',label:'重建',kind:'secondary'},
+      {from:'p-ops',to:'p-web',label:'重建',kind:'secondary'},
+      {from:'d3',to:'p-api',label:'同一镜像',kind:'secondary'}
+    ],
+    routes: [
+      {id:'request',label:'请求链路：浏览器 → Nginx → API → 数据库',nodes:['p-browser','p-web','p-api','p-db','p-storage'],edges:[3,4,5,6]},
+      {id:'dev',label:'开发启动：AppHost → pgvector + api + Vite',nodes:['d0','d1','d2','d3'],edges:[0,1,2]},
+      {id:'external',label:'外部集成：LLM / 重排 / 工具 / LDAP / OTLP',nodes:['p-api','x-llm','x-rerank','x-tools','x-otlp','x-ldap','p-env'],edges:[8,9,10,11,12,13]}
+    ]
   }
-  const down = bc.y > ac.y;
-  const sy = down ? a.y + a.h : a.y;
-  const ty = down ? b.y : b.y + b.h;
-  const mid = (sy + ty) / 2;
-  return {
-    d: `M ${ac.x} ${sy} C ${ac.x} ${mid}, ${bc.x} ${mid}, ${bc.x} ${ty}`,
-    lx: (ac.x + bc.x) / 2 + 10, ly: mid, type: 'v'
-  };
+};
+
+let currentKey = 'architecture';
+let nodeEls = {}, edgeEls = {}, scale = 1, tx = 0, ty = 0;
+
+function el(tag, attrs, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
 }
 
-function matchesSearch(node) {
-  if (!state.search) return false;
-  return (node.label + ' ' + node.sub + ' ' + node.kind + ' ' + node.desc).toLowerCase().includes(state.search);
-}
-
-function render() {
-  const p = PALETTES[state.theme];
-  const route = state.route ? ROUTES[state.route] : null;
-  const routeNodes = route ? new Set(route.nodes) : null;
-  const routeEdges = route ? new Set(route.edges) : null;
-  const found = state.search ? new Set(NODES.filter(matchesSearch).map((n) => n.id)) : null;
-
-  const nodeState = (n) => {
-    if (found && !found.has(n.id)) return 'dim';
-    if (routeNodes && !routeNodes.has(n.id)) return 'dim';
-    if ((found && found.has(n.id)) || (routeNodes && routeNodes.has(n.id))) return 'hot';
-    if (state.selected === n.id) return 'selected';
-    return 'normal';
-  };
-
-  const edgeState = (e) => {
-    if (routeEdges && !routeEdges.has(e.id)) return 'dim';
-    if (found && !found.has(e.from) && !found.has(e.to)) return 'dim';
-    if (routeEdges && routeEdges.has(e.id)) return 'hot';
-    if (found && (found.has(e.from) || found.has(e.to))) return 'hot';
-    return 'normal';
-  };
-
-  let html = `<defs>
-    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M 0 0 L 10 5 L 0 10 z" fill="${p.edge}"/>
-    </marker>
-    <marker id="arrow-hot" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M 0 0 L 10 5 L 0 10 z" fill="${p.hot}"/>
-    </marker>
-  </defs>`;
-
-  html += `<rect x="0" y="0" width="1600" height="1160" fill="${p.bg}" rx="12"/>`;
-  html += `<text x="70" y="55" font-size="25" font-weight="700" fill="${p.text}">SmartKB 系统架构总览</text>`;
-  html += `<text x="70" y="82" font-size="13" fill="${p.muted}">Vue 3 + ASP.NET Core 10 + Application / AI 分层 + PostgreSQL 17 / pgvector + 外部 LLM</text>`;
-  html += `<rect x="1360" y="32" width="190" height="30" rx="15" fill="${p.group}" stroke="${p.border}"/>`;
-  html += `<text x="1455" y="52" font-size="12" text-anchor="middle" fill="${p.accent}" font-weight="600">ARCHIFY GENERATED</text>`;
-
-  GROUPS.forEach((g) => {
-    html += `<rect x="${g.x}" y="${g.y}" width="${g.w}" height="${g.h}" rx="14" fill="${p.group}" stroke="${p.border}" stroke-width="1"/>`;
-    html += `<text x="${g.x + 18}" y="${g.y + 24}" font-size="13" font-weight="600" fill="${p.muted}">${esc(g.label)}</text>`;
-  });
-
-  EDGES.forEach((e) => {
-    const a = nodeById(e.from);
-    const b = nodeById(e.to);
-    const geo = edgeGeometry(a, b);
-    const st = edgeState(e);
-    const opacity = st === 'dim' ? 0.1 : st === 'hot' ? 1 : 0.55;
-    const stroke = st === 'hot' ? p.hot : p.edge;
-    const width = st === 'hot' ? 2.6 : 1.4;
-    const dash = e.dashed ? ' stroke-dasharray="6 5"' : '';
-    html += `<path d="${geo.d}" fill="none" stroke="${stroke}" stroke-width="${width}" opacity="${opacity}" marker-end="url(#${st === 'hot' ? 'arrow-hot' : 'arrow'})"${dash}/>`;
-    html += `<text x="${geo.lx}" y="${geo.ly}" font-size="10.5" text-anchor="middle" fill="${st === 'hot' ? p.hotText : p.muted}" opacity="${st === 'dim' ? 0.12 : 0.95}" stroke="${p.bg}" stroke-width="3" paint-order="stroke">${esc(e.label)}</text>`;
-  });
-
-  NODES.forEach((n) => {
-    const st = nodeState(n);
-    const opacity = st === 'dim' ? 0.16 : 1;
-    const stroke = st === 'hot' ? p.hot : st === 'selected' ? p.accent : p.border;
-    const width = st === 'hot' || st === 'selected' ? 3 : 1.5;
-    html += `<g data-node="${n.id}" opacity="${opacity}" style="cursor:pointer">
-      <rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="10" fill="${p.card}" stroke="${stroke}" stroke-width="${width}"/>
-      <text x="${n.x + 14}" y="${n.y + 34}" font-size="14" font-weight="700" fill="${p.text}">${esc(n.label)}</text>
-      <text x="${n.x + 14}" y="${n.y + 56}" font-size="11" fill="${p.muted}">${esc(n.sub)}</text>
-    </g>`;
-  });
-
-  const ly = 1112;
-  html += `<rect x="70" y="${ly - 18}" width="1460" height="44" rx="9" fill="${p.card}" stroke="${p.border}"/>`;
-  html += `<line x1="92" y1="${ly + 4}" x2="132" y2="${ly + 4}" stroke="${p.edge}" stroke-width="2"/>`;
-  html += `<text x="140" y="${ly + 8}" font-size="12" fill="${p.muted}">默认链路</text>`;
-  html += `<line x1="250" y1="${ly + 4}" x2="290" y2="${ly + 4}" stroke="${p.hot}" stroke-width="3"/>`;
-  html += `<text x="298" y="${ly + 8}" font-size="12" fill="${p.text}">高亮 / 追踪链路</text>`;
-  html += `<line x1="460" y1="${ly + 4}" x2="500" y2="${ly + 4}" stroke="${p.edge}" stroke-width="2" stroke-dasharray="6 5"/>`;
-  html += `<text x="508" y="${ly + 8}" font-size="12" fill="${p.muted}">依赖倒置 / 配置 Provider</text>`;
-  html += `<text x="1280" y="${ly + 8}" font-size="12" fill="${p.muted}" text-anchor="end">点击节点查看源码位置</text>`;
-
-  svg.innerHTML = html;
-}
-
-function updateInspector() {
-  const n = nodeById(state.selected);
-  if (!n) return;
-  document.getElementById('detailTitle').textContent = n.label;
-  document.getElementById('detailKind').textContent = n.kind + ' · ' + n.sub;
-  document.getElementById('detailDesc').textContent = n.desc;
-  document.getElementById('detailSources').innerHTML = n.sources.map((s) => `<li>${esc(s)}</li>`).join('');
-}
-
-function serializeSvg() {
-  const clone = svg.cloneNode(true);
-  clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-  clone.setAttribute('width', '1600');
-  clone.setAttribute('height', '1160');
-  return new XMLSerializer().serializeToString(clone);
-}
-
-function downloadBlob(filename, blob) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-document.getElementById('searchInput').addEventListener('input', (e) => {
-  state.search = e.target.value.trim().toLowerCase();
-  render();
-});
-
-document.getElementById('routeSelect').addEventListener('change', (e) => {
-  state.route = e.target.value;
-  render();
-});
-
-document.getElementById('traceBtn').addEventListener('click', () => {
-  if (!state.route) {
-    state.route = 'qa';
-    document.getElementById('routeSelect').value = 'qa';
+function anchors(a, b) {
+  const ac = {x:a.x+a.w/2, y:a.y+a.h/2}, bc = {x:b.x+b.w/2, y:b.y+b.h/2};
+  const dx = bc.x-ac.x, dy = bc.y-ac.y;
+  if (Math.abs(dy) >= Math.abs(dx) * 0.75) {
+    const out = dy > 0 ? {x:ac.x,y:a.y+a.h} : {x:ac.x,y:a.y};
+    const inn = dy > 0 ? {x:bc.x,y:b.y} : {x:bc.x,y:b.y+b.h};
+    return {d:`M${out.x} ${out.y} V${(out.y+inn.y)/2} H${inn.x} V${inn.y}`, mid:{x:ac.x,y:(out.y+inn.y)/2}};
   }
-  render();
-});
+  const out = dx > 0 ? {x:a.x+a.w,y:ac.y} : {x:a.x,y:ac.y};
+  const inn = dx > 0 ? {x:b.x,y:bc.y} : {x:b.x+b.w,y:bc.y};
+  return {d:`M${out.x} ${out.y} H${(out.x+inn.x)/2} V${inn.y} H${inn.x}`, mid:{x:(out.x+inn.x)/2,y:ac.y}};
+}
 
-document.getElementById('clearBtn').addEventListener('click', () => {
-  state.search = '';
-  state.route = '';
+function clearStates() {
+  document.querySelectorAll('#diagram .matched, #diagram .dimmed, #diagram .route-active')
+    .forEach(e => e.classList.remove('matched','dimmed','route-active'));
+}
+
+function render(key) {
+  currentKey = key;
+  const v = VIEWS[key];
+  svg.setAttribute('viewBox', `0 0 ${v.w} ${v.h}`);
+  bgRect.setAttribute('width', v.w);
+  bgRect.setAttribute('height', v.h);
+  viewport.textContent = '';
+  nodeEls = {}; edgeEls = {};
+
+  const gl = el('g', {}, viewport);
+  v.groups.forEach(g => {
+    const grp = el('g', {class:'group'}, gl);
+    el('rect', {x:g.x,y:g.y,width:g.w,height:g.h,rx:14}, grp);
+    const t = el('text', {x:g.x+16,y:g.y+22,class:'group-title'}, grp);
+    t.textContent = g.label;
+  });
+
+  const byId = Object.fromEntries(v.nodes.map(n => [n.id, n]));
+  const edgeLayer = el('g', {}, viewport);
+  v.edges.forEach((e, i) => {
+    const a = byId[e.from], b = byId[e.to];
+    if (!a || !b) return;
+    const info = anchors(a, b);
+    const p = el('path', {d:info.d, class:'edge' + (e.kind === 'secondary' ? ' secondary' : '')}, edgeLayer);
+    edgeEls[i] = p;
+    if (e.label) {
+      const w = e.label.length * 6 + 10;
+      el('rect', {x:info.mid.x-w/2, y:info.mid.y-7, width:w, height:14, rx:4, class:'edge-label-bg'}, edgeLayer);
+      const t = el('text', {x:info.mid.x, y:info.mid.y+3.5, class:'edge-label'}, edgeLayer);
+      t.textContent = e.label;
+    }
+  });
+
+  const nodeLayer = el('g', {}, viewport);
+  v.nodes.forEach(n => {
+    const g = el('g', {class:`node c-${n.c||'blue'}`, transform:`translate(${n.x},${n.y})`}, nodeLayer);
+    el('rect', {width:n.w, height:n.h, rx:9}, g);
+    const t1 = el('text', {x:12, y:n.h <= 64 ? 23 : 31, class:'node-title'}, g);
+    t1.textContent = n.label;
+    if (n.sub) {
+      const t2 = el('text', {x:12, y:n.h <= 64 ? 42 : 51, class:'node-sub'}, g);
+      t2.textContent = n.sub;
+    }
+    g.addEventListener('click', () => showDetail(n));
+    nodeEls[n.id] = g;
+  });
+
+  const routeSel = document.getElementById('routeSelect');
+  routeSel.innerHTML = '<option value="">— 全部 —</option>' + v.routes.map(r => `<option value="${r.id}">${r.label}</option>`).join('');
   document.getElementById('searchInput').value = '';
-  document.getElementById('routeSelect').value = '';
-  render();
-});
+  resetTransform();
+  showDetail(null);
+}
 
-document.getElementById('themeBtn').addEventListener('click', () => {
-  state.theme = state.theme === 'light' ? 'dark' : 'light';
-  document.body.setAttribute('data-theme', state.theme);
-  render();
-});
+function showDetail(n) {
+  const kind = document.getElementById('detailKind');
+  const empty = document.getElementById('detailEmpty');
+  const desc = document.getElementById('detailDesc');
+  const src = document.getElementById('detailSrc');
+  const tags = document.getElementById('detailTags');
+  tags.innerHTML = '';
+  if (!n) {
+    kind.textContent = '尚未选择节点';
+    empty.style.display = ''; desc.style.display = 'none'; src.style.display = 'none';
+    return;
+  }
+  const g = VIEWS[currentKey].groups.find(g => n.x >= g.x && n.x < g.x+g.w && n.y >= g.y && n.y < g.y+g.h);
+  kind.textContent = (g ? g.label.split('（')[0] : '节点') + ' · ' + n.label;
+  empty.style.display = 'none';
+  desc.style.display = ''; desc.textContent = n.desc;
+  src.style.display = ''; src.textContent = n.file;
+  (n.tags || []).forEach(t => { const s = document.createElement('span'); s.className = 'tag'; s.textContent = t; tags.appendChild(s); });
+}
 
-document.getElementById('svgBtn').addEventListener('click', () => {
-  downloadBlob('smartkb-architecture.svg', new Blob([serializeSvg()], { type: 'image/svg+xml;charset=utf-8' }));
-});
+function searchNodes(q) {
+  clearStates();
+  if (!q) return;
+  const v = VIEWS[currentKey], ql = q.toLowerCase();
+  v.nodes.forEach(n => {
+    const hay = (n.label + ' ' + (n.sub||'') + ' ' + (n.tags||[]).join(' ') + ' ' + n.desc + ' ' + n.file).toLowerCase();
+    if (hay.includes(ql)) nodeEls[n.id].classList.add('matched');
+    else nodeEls[n.id].classList.add('dimmed');
+  });
+  Object.values(edgeEls).forEach(e => e.classList.add('dimmed'));
+}
 
-document.getElementById('pngBtn').addEventListener('click', () => {
-  const blob = new Blob([serializeSvg()], { type: 'image/svg+xml;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
+function traceRoute(id, toggle) {
+  clearStates();
+  const v = VIEWS[currentKey];
+  const r = v.routes.find(x => x.id === id);
+  if (!r) return r;
+  const active = toggle && r && document.getElementById('routeSelect').dataset.active === id;
+  if (active) { document.getElementById('routeSelect').dataset.active = ''; return r; }
+  document.getElementById('routeSelect').dataset.active = id;
+  r.nodes.forEach(n => nodeEls[n] && nodeEls[n].classList.add('route-active'));
+  r.edges.forEach(i => edgeEls[i] && edgeEls[i].classList.add('route-active'));
+  Object.entries(nodeEls).forEach(([nid, e]) => { if (!r.nodes.includes(nid)) e.classList.add('dimmed'); });
+  Object.entries(edgeEls).forEach(([i, e]) => { if (!r.edges.includes(Number(i))) e.classList.add('dimmed'); });
+  return r;
+}
+
+function resetTransform() { scale = 1; tx = 0; ty = 0; viewport.setAttribute('transform', 'translate(0 0) scale(1)'); }
+function applyTransform() { viewport.setAttribute('transform', `translate(${tx} ${ty}) scale(${scale})`); }
+function toSvg(e) {
+  const r = svg.getBoundingClientRect(), v = VIEWS[currentKey];
+  return {x:(e.clientX-r.left)/r.width*v.w, y:(e.clientY-r.top)/r.height*v.h};
+}
+
+svg.addEventListener('wheel', e => {
+  e.preventDefault();
+  const p = toSvg(e), factor = e.deltaY < 0 ? 1.12 : 1/1.12;
+  const ns = Math.min(3, Math.max(.5, scale*factor));
+  tx = p.x - (p.x-tx)*(ns/scale); ty = p.y - (p.y-ty)*(ns/scale);
+  scale = ns; applyTransform();
+}, {passive:false});
+
+let dragging = false, last = null;
+svg.addEventListener('mousedown', e => { dragging = true; last = {x:e.clientX,y:e.clientY}; });
+window.addEventListener('mousemove', e => {
+  if (!dragging || !last) return;
+  const r = svg.getBoundingClientRect(), v = VIEWS[currentKey];
+  tx += (e.clientX-last.x)/r.width*v.w; ty += (e.clientY-last.y)/r.height*v.h;
+  last = {x:e.clientX,y:e.clientY}; applyTransform();
+});
+window.addEventListener('mouseup', () => { dragging = false; last = null; });
+
+function serialize() {
+  const clone = svg.cloneNode(true);
+  clone.setAttribute('xmlns', NS);
+  clone.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink');
+  clone.querySelectorAll('.matched,.dimmed,.route-active').forEach(e => e.classList.remove('matched','dimmed','route-active'));
+  return '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(clone);
+}
+function download(blob, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+document.getElementById('svgBtn').onclick = () => download(new Blob([serialize()], {type:'image/svg+xml;charset=utf-8'}), `smartkb-${currentKey}.svg`);
+document.getElementById('pngBtn').onclick = () => {
+  const url = URL.createObjectURL(new Blob([serialize()], {type:'image/svg+xml;charset=utf-8'}));
   const img = new Image();
   img.onload = () => {
-    const canvas = document.createElement('canvas');
-    canvas.width = 3200;
-    canvas.height = 2320;
-    const ctx = canvas.getContext('2d');
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    URL.revokeObjectURL(url);
-    canvas.toBlob((png) => {
-      if (png) downloadBlob('smartkb-architecture.png', png);
-    }, 'image/png');
+    const v = VIEWS[currentKey], c = document.createElement('canvas');
+    c.width = v.w*2; c.height = v.h*2;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = document.body.dataset.theme === 'light' ? '#ffffff' : '#0f172a';
+    ctx.fillRect(0,0,c.width,c.height);
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+    c.toBlob(b => { if (b) download(b, `smartkb-${currentKey}.png`); URL.revokeObjectURL(url); });
   };
-  img.onerror = () => URL.revokeObjectURL(url);
+  img.onerror = () => { URL.revokeObjectURL(url); alert('PNG 导出失败，请使用 SVG 导出。'); };
   img.src = url;
-});
+};
 
-svg.addEventListener('click', (e) => {
-  const group = e.target.closest('[data-node]');
-  if (!group) return;
-  state.selected = group.getAttribute('data-node');
-  updateInspector();
-  render();
-});
+document.getElementById('viewSelect').onchange = e => render(e.target.value);
+document.getElementById('searchInput').oninput = e => searchNodes(e.target.value.trim());
+document.getElementById('routeSelect').onchange = e => { document.getElementById('routeSelect').dataset.active = ''; traceRoute(e.target.value, false); };
+document.getElementById('traceBtn').onclick = () => {
+  const sel = document.getElementById('routeSelect');
+  const id = sel.value || VIEWS[currentKey].routes[0].id;
+  sel.value = id;
+  const r = traceRoute(id, true);
+  if (r) showDetail(null);
+};
+document.getElementById('themeBtn').onclick = () => {
+  const t = document.body.dataset.theme === 'dark' ? 'light' : 'dark';
+  document.body.dataset.theme = t; svg.setAttribute('data-theme', t);
+};
+document.getElementById('resetBtn').onclick = () => {
+  document.getElementById('searchInput').value = '';
+  document.getElementById('routeSelect').value = '';
+  document.getElementById('routeSelect').dataset.active = '';
+  clearStates(); resetTransform(); showDetail(null);
+};
 
-render();
-updateInspector();
+render('architecture');
 </script>
 </body>
 </html>
