@@ -9,7 +9,7 @@
 ## 功能特性
 
 **智能问答（RAG）**
-- MAF `ChatClientAgent` 编排 + SignalR 打字机流式输出，回答带引用出处（文档 / 片段 / 得分）
+- MAF `ChatClientAgent` 编排 + SignalR 打字机流式输出，回答带引用出处（文档 / 片段 / 得分），检索片段带全局序号 `[n]`，提示模型在句尾标注同一序号，答案与出处可对应
 - 多轮对话：按配置加载历史消息，支持将依赖上文的追问改写为独立检索问题；改写失败时回退原问题，历史条数与改写开关可在后台调整
 - 混合检索（可开关）：pgvector 向量路（HNSW 余弦）+ PostgreSQL 全文关键词路（表达式 GIN 索引），RRF 融合
 - 可选重排：零依赖启发式 / OpenAI 兼容 `/rerank` API，外部失败自动降级，绝不中断问答
@@ -30,7 +30,7 @@
 
 **可扩展工具（不改代码接入内部接口）**
 - 后台登记内部 HTTP 接口即成为模型可调用的工具，与内置检索 / 台账工具并列
-- 四条运行时硬约束：host 固定防 SSRF、密钥只走环境变量、响应限长 + 不跟随重定向、任何失败降级为可读文本
+- 四条运行时硬约束：host 固定防 SSRF、密钥只走环境变量（请求头或 Query 参数二选一）、响应限长 + 不跟随重定向、任何失败降级为可读文本
 - 调用白名单（用户 / 角色）+ 知识库范围，过滤发生在注入模型之前
 
 **集成与协议**
@@ -74,7 +74,7 @@
                               pgvector + 业务表            (可选 Rerank / OCR)
 ```
 
-分层原则：Clean Architecture 简化版（Api → Application → Domain / Infrastructure / AI）。写操作权限在 Application 服务层强制（控制器只做角色粗筛）；配置读取走依赖倒置（`IRagSettingsProvider` / `ILlmSettingsProvider` 定义在 AI 层、实现在 Application 层，AI 层不反向引用业务层）；审计与探活属于宿主能力，放在 Api 层，业务服务零侵入。
+分层原则：Clean Architecture 简化版（Api → Application → Domain / Infrastructure / AI）。写操作权限在 Application 服务层强制（端点只做角色粗筛）；配置读取走依赖倒置（`IRagSettingsProvider` / `ILlmSettingsProvider` 定义在 AI 层、实现在 Application 层，AI 层不反向引用业务层）；审计与探活属于宿主能力，放在 Api 层，业务服务零侵入。
 
 **问答数据流**：
 
@@ -146,9 +146,9 @@ docker run -d --name smartkb-pg -p 5432:5432 -e POSTGRES_DB=smartkb -e POSTGRES_
 ```
 
 ```powershell
-# 2. 终端一：配置 Agnes 模式密钥并运行 API（请替换占位值）
-$env:Llm__Agnes__ApiKey = '<Agnes 对话密钥>'
-$env:Llm__Cloud__ApiKey = '<智谱向量化密钥>'
+# 2. 终端一：按 Chat / Embedding 各自的 Mode 注入密钥并运行 API（请替换占位值）
+$env:Llm__Chat__ApiKey = '<对话模型密钥>'
+$env:Llm__Embedding__ApiKey = '<嵌入模型密钥>'
 dotnet run --project src/SmartKB.Api --launch-profile http
 # 验证：http://localhost:5219/openapi/v1.json
 ```
@@ -185,7 +185,7 @@ dotnet run --file deploy/publish.cs -- --package-only # 仅生成源码包，不
 
 ### 权限模型
 
-- **角色粗筛**：控制器 `[Authorize(Roles=...)]`，内置 admin / kb_manager / user。
+- **角色粗筛**：Minimal API 端点上的授权策略（`Program.cs` 与各 `*Endpoints.cs` 的 `RequireAuthorization`），内置 admin / kb_manager / user。
 - **知识库对象级**：所有针对具体库的写操作先过 `IKbAccessGuard.AssertManageAsync`（用户本人或所属角色有 `Manage` 授权，管理员短路）；`documentId` 与 `kbId` 强制绑定查询，杜绝跨库删改；授权入口防"给自己授权到无权库"。
 - **文档级白名单**：`kb_document_grants`，无记录 = 跟随库权限；有记录 = 仅白名单用户/角色 + 库管理员可检索到（Manage 不受限）。过滤在向量路、关键词路、台账查询、文档列表四处同源下推。
 - **管理员单一真相源**：`admin` 角色 ≡ 系统管理员，`sys_users.IsAdmin` 只是角色派生的冗余列；创建/更新用户、JWT 签发、检索权限、网关身份、后台菜单全部走同一判定，启动时自愈存量错配。
@@ -239,8 +239,10 @@ Key 绑定真实服务账号（权限完全按该账号计算，**切勿绑 admi
 | `chat_sessions` / `chat_messages` | 会话与消息，messages 含 citations (jsonb) |
 | `sys_settings` | `rag.*` / `llm.*` 运行时配置覆盖 |
 | `ai_invocation_logs` | 每次问答一条：token / TTFT / 耗时 / 工具调用 / 成败 |
-| `sys_audit_logs` | 每次写操作一条（只记元数据） |
-| `sys_agent_tools` / `sys_agent_tool_grants` | 配置化 HTTP 工具（只存密钥变量名）与调用白名单 |
+| `sys_audit_logs` | 每次 HTTP 写操作一条（只记元数据；SignalR 审批走审批表） |
+| `sys_tool_approval_logs` | 工具调用审批的结算记录（批准 / 拒绝 / 超时 / 断开 / 撤销），摘要不含密钥与接口地址 |
+| `sys_agent_tools` / `sys_agent_tool_grants` | 配置化 HTTP 工具（只存密钥变量名与鉴权方式）与调用白名单 |
+| `sys_embedding_rebuild_jobs` / `sys_embedding_rebuild_vectors` | 嵌入模型重建任务与重建期临时向量，成功后原子切换、失败保留旧向量 |
 
 ## 配置（生产环境密钥只走环境变量）
 
@@ -276,12 +278,13 @@ Key 绑定真实服务账号（权限完全按该账号计算，**切勿绑 admi
 - `GET/POST /api/chats` · `DELETE /api/chats/{id}` · `GET /api/chats/{id}/messages` 会话与历史
 - `GET /api/ai-usage/summary|daily|recent`（admin）AI 观测
 - `GET/PUT /api/settings` · `POST /api/settings/reset`（admin）RAG 与模型运行时配置
-- `GET /api/audit-logs`（admin）审计日志查询
+- `POST /api/settings/models/rebuild|cancel|test`（admin）嵌入模型重建、取消重建、连通性测试
+- `GET /api/audit-logs` · `GET /api/audit-logs/approvals`（admin）审计日志与工具审批记录
 - `GET/POST /api/agent-tools` · `GET/PUT/DELETE /api/agent-tools/{id}` · `PATCH /api/agent-tools/{id}/enabled` · `POST /api/agent-tools/test` · `GET/PUT /api/agent-tools/{id}/grants`（admin）工具管理
 - `GET /v1/models` · `POST /v1/chat/completions` OpenAI 兼容网关（默认关闭）
 - `GET /health`（匿名）分项健康检查；`unhealthy` 503 / `degraded` 200
 
-**SignalR 协议**（`/hubs/chat?access_token=<JWT>`）：客户端调用 `Ask(sessionId, kbIds, question)`（sessionId 传 null 自动建会话，kbIds 传空数组检索全部有权限的库）；服务端事件 `session`（会话 ID，开始生成前推送）、`token`（增量文本）、`citations`（引用数组）、`done`（`{sessionId, answer}`）、`error`。复用 sessionId 会加载该会话历史；未正常完成的回答会写入占位消息。
+**SignalR 协议**（`/hubs/chat?access_token=<JWT>`）：客户端调用 `Ask(sessionId, kbIds, question)`（sessionId 传 null 自动建会话，kbIds 传空数组检索全部有权限的库）；服务端事件 `session`（会话 ID，开始生成前推送）、`token`（增量文本）、`citations`（引用数组，按序号顺序）、`done`（`{sessionId, answer}`）、`error`。工具开启「人工确认」时，调用前服务端先推 `approval_request`（`{id, toolName, summary}`），客户端用 `Approve(requestId, approved)` 放行或拒绝；未响应、拒绝、断开一律不执行。复用 sessionId 会加载该会话历史；未正常完成的回答会写入占位消息。
 
 ## 项目结构
 
@@ -295,7 +298,7 @@ SmartKB/
 ├─ hosting/SmartKB.AppHost     Aspire 17 编排：pgvector / API / Vite 与 Compose 发布
 ├─ hosting/SmartKB.ServiceDefaults  API 共享的日志、指标、链路、服务发现与健康检查配置
 ├─ src/SmartKB.Domain          用户/角色/知识库/文档/会话/观测/审计/工具/授权等实体与枚举
-├─ src/SmartKB.Infrastructure  EF Core + Npgsql + pgvector、8 个迁移、种子（含启动自愈）
+├─ src/SmartKB.Infrastructure  EF Core + Npgsql + pgvector、12 个迁移、种子（含启动自愈）
 ├─ src/SmartKB.Application     业务服务（认证/用户/角色/知识库/文档/会话/观测/配置中心/审计/工具管理）
 │                              + IKbAccessGuard 对象级授权守卫 + ILdapDirectory 抽象
 ├─ src/SmartKB.AI              AI 层：解析(docx/pdf/xlsx/txt/md + OCR) / 切分 / Embedding / RAG 检索（元数据过滤、
@@ -305,7 +308,7 @@ SmartKB/
 │                              Health/ 分项探活、Gateway/ OpenAI 网关、Ldap/ 目录服务
 ├─ tests/SmartKB.Tests         xUnit v3 单元测试与回归测试
 ├─ tests/SmartKB.Hosting.Tests Aspire 真实服务启动、前端代理及健康检查测试
-├─ web/                        Vue 3.5.47 前端：Chat（问答）/ Admin（管理后台 7 个面板）/ Login
+├─ web/                        Vue 3.5.47 前端：Chat（问答）/ Admin（管理后台 8 个面板）/ Login
 │  ├─ package.json             pnpm 12.29.0 版本声明与安装检查
 │  ├─ pnpm-lock.yaml           前端依赖锁文件
 │  └─ pnpm-workspace.yaml      允许 esbuild / vue-demi 执行构建脚本
@@ -315,7 +318,7 @@ SmartKB/
    └─ assets/                  项目横幅 banner.svg
 ```
 
-前端管理后台（`web/src/components/`）：`UsersPanel` 用户 · `RolesPanel` 角色 · `KbPanel` 知识库（文档上传/状态/字段 schema/库授权/文档授权）· `ToolsPanel` 工具注册表（参数/模板/试运行/调用授权/知识库范围）· `SettingsPanel` RAG 与模型配置 · `UsagePanel` AI 观测 · `AuditPanel` 审计日志。后四个入口仅管理员可见（服务端同样强制）。
+前端管理后台（`web/src/components/`）：`UsersPanel` 用户 · `RolesPanel` 角色 · `KbPanel` 知识库（文档上传/状态/字段 schema/库授权/文档授权）· `ToolsPanel` 工具注册表（参数/模板/试运行/调用授权/知识库范围）· `SettingsPanel` RAG 与模型配置 · `UsagePanel` AI 观测 · `AuditPanel` 审计日志 · `ApprovalPanel` 工具审批记录（批准/拒绝/超时/断开/撤销的结算结果）。后五个入口仅管理员可见（服务端同样强制）。
 
 ## 测试
 
@@ -329,7 +332,7 @@ dotnet test SmartKB.slnx --collect:"XPlat Code Coverage"
 
 完整测试需要 Docker、Node.js、pnpm 与 Aspire CLI；宿主测试使用独立测试数据库与临时存储，不调用外部收费模型。详见 [Aspire 测试说明](hosting/README.md#测试)。
 
-覆盖：权限守卫与文档/工具授权闭环、切分边界、文档归属、检索增强（元数据白名单/操作符/RRF 融合/重排降级）、多轮历史与追问改写、台账筛选与数据库聚合、配置中心与模型运行时切换、审计与容错、健康分级、工具安全边界（host 固定/密钥不回显/响应截断/失败降级）、网关协议（SSE/usage/错误格式/权限闭包）、LDAP 开通与转义、OCR 门槛、队列双模式语义、admin 角色统一、AI 观测聚合（含 PostgreSQL 方言翻译回归）。
+覆盖：权限守卫与文档/工具授权闭环、切分边界、文档归属、检索增强（元数据白名单/操作符/RRF 融合/重排降级）、多轮历史与追问改写、台账筛选与数据库聚合、配置中心与模型运行时切换、审计与容错、健康分级、工具安全边界（host 固定/密钥不回显/响应截断/失败降级/Query 凭据注入与 URL 写死凭据拦截）、引用溯源（编号稳定/重复命中回填/并发一致/摘要按码点截断）、网关协议（SSE/usage/错误格式/权限闭包）、LDAP 开通与转义、OCR 门槛、队列双模式语义、admin 角色统一、AI 观测聚合（含 PostgreSQL 方言翻译回归）。
 
 ## 文档与边界
 
