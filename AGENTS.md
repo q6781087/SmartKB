@@ -186,9 +186,29 @@ Llm:Embedding { Mode, BaseUrl, EmbeddingModel, EmbeddingDims, ApiKey }
 
 后台登记的 HTTP 工具有四条硬约束：主机固定防 SSRF；密钥只存环境变量名；响应限长且不跟随重定向；任何失败降级为可读文本。调用白名单与知识库范围在注入模型前过滤。需要写操作时打开“人工确认”，由 SignalR 审批流程放行。
 
+密钥注入支持请求头（`AuthHeaderName`）或查询参数（`AuthQueryParam`），两者**二选一**，值一律从 `AuthEnvVar` 指定的环境变量读取，不入库、不回显、不进日志。URL 模板里写死的 `token=` / `apikey=` / `secret=` 等会被 `AgentToolValidator` 的 `CredentialParamRegex` 直接拒绝——这是“密钥不入库”在配置入口的把关。
+
 ### 4.6 可选集成
 
 默认关闭：OpenAI 兼容 `/v1` 网关、LDAP/AD、OCR sidecar、外部 Rerank API。网关 Key 绑定真实服务账号，**不要绑 admin**。队列模式 `Memory` / `Database`，多实例必须 `Database`。
+
+### 4.7 引用溯源（答案与片段对应）
+
+```text
+检索命中 → CitationAccumulator.Add(chunks) 编全局序号 [n]（1 起）
+  → 片段以 "[n] 正文" 注入提示词，并要求模型在句尾标注 [n]
+  → citations 累积，随 Done 落库 → 前端按数组顺序渲染 "[n] 文件名 · 第x段"
+```
+
+编号统一由 `CitationAccumulator`（`src/SmartKB.AI/Agent/ChatOrchestrator.cs`）维护，三条不变量在改动时必须保持：
+
+1. **序号稳定**：重复命中的片段回填既有序号，不重新编号。
+2. **返回等长**：`Add` 的返回值与入参逐个对应，即使整批都是重复命中也要逐个给号——调用方 `FormatResults` 是按 `chunks` 下标取号的，缺号会错位、越界直接抛 `ArgumentOutOfRangeException`。
+3. **并发安全**：并行工具调用会同时进 `Add`，编号分配与 `chunkId` 字典必须在 `_gate` 内成对更新；`Citations` 返回锁内快照，不要改回直接暴露内部 list。
+
+- 引用与答案的对应是**尽力而为**：模型不标注 `[n]` 时引用列表照常展示，不回退、不报错。
+- 前端序号取 `v-for` 的 index（`web/src/views/Chat.vue`），所以后端 `citations` 的顺序就是展示序号，**落库前不要重排或去重**。
+- 回归用例：`tests/SmartKB.Tests/CitationNumberingTests.cs`（跨调用重复命中、整批重复、混合错位、并发一致、摘要按码点截断）。
 
 ---
 
@@ -258,6 +278,7 @@ git status --short --branch
 | 配置/部署改动 | `docker compose ... config --quiet`；Aspire 改动跑宿主测试 |
 | 数据库/迁移改动 | 确认迁移可应用、种子可执行、pgvector 索引与 1024 维列不受破坏 |
 | 权限改动 | 覆盖 admin / kb_manager / user、直接授权 ∪ 角色授权、文档白名单、工具范围 |
+| 引用/观测改动 | `CitationNumberingTests` + `InvocationTrackerTests`；确认编号连续、重复命中回填、前端序号与 `citations` 顺序一致 |
 | 文档改动 | 只改已有文档；不新增平行文档；检查版本号是否与源码一致 |
 
 提交前至少做到：工作区只含预期文件；构建/测试通过；无密钥或密钥值进入 diff；中文提交说明。
@@ -276,6 +297,8 @@ git status --short --branch
 8. **向量维度**：不要单独把 `EmbeddingDims` 改成非 1024；数据库列是 `vector(1024)`，必须走重建流程。
 9. **admin 短路**：撤销普通角色授权后，admin 仍能访问所有知识库，这是设计行为，不是权限失效。
 10. **架构图**：`docs/design` 只保留 `architecture.html`；不要再生成 YARP 迁移方案，项目继续使用 Nginx。
+11. **引用编号**：不要绕开 `CitationAccumulator` 自己维护 `List<Citation>` 与序号。`FormatResults` 按 `chunks` 下标取号，编号一旦缺失（重复命中未回填）就会错位，尾部越界抛 `ArgumentOutOfRangeException`；并行工具调用下还必须保持 `_gate` 内成对更新，否则同一片段被编多个号。预检索命中后模型再检索一次即可触发，属于必现路径而非边角场景。
+12. **观测列宽**：`ai_invocation_logs` 的 `Question`（200）与 `ErrorMessage`（500）必须走 `InvocationTracker.Truncate`。它按完整码点截断，与 PG `varchar` 的字符口径一致；直接用 `[..200]` 会切坏 emoji 代理对，漏截断则整条观测落库失败并被 `catch` 吞掉——观测恰好在你最需要它的时候消失。
 
 ---
 
