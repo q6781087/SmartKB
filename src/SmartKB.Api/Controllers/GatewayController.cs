@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
+using SmartKB.Abstractions.Auth;
 using SmartKB.Abstractions.Chat;
 using SmartKB.Abstractions.Persistence;
 using SmartKB.AI.Agent;
@@ -27,7 +28,7 @@ namespace SmartKB.Api.Controllers;
 [AllowAnonymous]
 [Route("v1")]
 public class GatewayController(
-    IOptions<GatewayOptions> options,
+    IOptions<GatewayProtocolOptions> options,
     IGatewayAuthenticator authenticator,
     IChatOrchestrator orchestrator,
     IChatService chat,
@@ -41,7 +42,7 @@ public class GatewayController(
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
 
-    private GatewayOptions Options => options.Value;
+    private GatewayProtocolOptions Options => options.Value;
 
     [HttpGet("models")]
     public async Task<IActionResult> Models(CancellationToken ct)
@@ -338,7 +339,7 @@ public class GatewayController(
         {
             identity = await authenticator.AuthenticateAsync(HttpContext, ct);
         }
-        catch (GatewayConfigurationException ex)
+        catch (GatewayAuthException ex)
         {
             return (Error(StatusCodes.Status503ServiceUnavailable, ex.Message, "server_error"), null);
         }

@@ -4,6 +4,7 @@ using Microsoft.IdentityModel.Tokens;
 using Npgsql;
 using OpenTelemetry.Trace;
 using Serilog;
+using SmartKB.Abstractions.Auth;
 using SmartKB.AI;
 using SmartKB.Api;
 using SmartKB.Api.Filters;
@@ -39,11 +40,14 @@ builder.Services.AddSingleton<HealthCheckCache>();
 builder.Services.AddScoped<IHealthProbe, HealthProbe>();
 builder.Services.AddHealthChecks().AddCheck<ApiReadinessCheck>("dependencies", tags: ["ready"]);
 
-// OpenAI 兼容网关（/v1/*）：默认关闭；ApiKey 只从环境变量 Gateway__ApiKey 注入
-builder.Services.Configure<GatewayOptions>(builder.Configuration.GetSection("Gateway"));
+// OpenAI 兼容网关（/v1/*）：默认关闭；ApiKey 只从环境变量 Gateway__ApiKey 注入。
+// 同一配置节按职责绑两次：鉴权凭据（契约层，应用服务消费）+ 协议策略（接入层）。
+builder.Services.Configure<GatewayAuthOptions>(builder.Configuration.GetSection("Gateway"));
+builder.Services.Configure<GatewayProtocolOptions>(builder.Configuration.GetSection("Gateway"));
 // LDAP/AD 可选登录：默认关闭；绑定密码走环境变量（如 LDAP_BIND_PASSWORD）
 builder.Services.Configure<LdapOptions>(builder.Configuration.GetSection("Ldap"));
 builder.Services.AddSingleton<ILdapDirectory, LdapDirectoryService>();
+builder.Services.AddSingleton<IBearerTokenReader, AuthorizationHeaderBearerReader>();
 builder.Services.AddScoped<IGatewayAuthenticator, GatewayAuthenticator>();
 
 // ---------- JWT 认证 ----------

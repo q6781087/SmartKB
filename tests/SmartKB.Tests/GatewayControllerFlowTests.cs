@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using SmartKB.Abstractions.Auth;
 using SmartKB.AI.Agent;
 using SmartKB.AI.Tools;
 using SmartKB.Api.Controllers;
@@ -119,11 +120,7 @@ public class GatewayControllerFlowTests
         FakeChat Chat, FakeUsage Usage) New(string body, IReadOnlyList<StreamDelta> deltas,
         bool allowSystemPrompt = false)
     {
-        var options = new GatewayOptions
-        {
-            Enabled = true, ApiKey = "k", ServiceUsername = "svc",
-            AllowSystemPrompt = allowSystemPrompt
-        };
+        var options = new GatewayProtocolOptions { AllowSystemPrompt = allowSystemPrompt };
         var http = new DefaultHttpContext();
         http.Request.Method = "POST";
         http.Request.Path = "/v1/chat/completions";
