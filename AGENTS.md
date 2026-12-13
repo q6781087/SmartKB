@@ -299,6 +299,8 @@ git status --short --branch
 10. **架构图**：`docs/design` 只保留 `architecture.html`；不要再生成 YARP 迁移方案，项目继续使用 Nginx。
 11. **引用编号**：不要绕开 `CitationAccumulator` 自己维护 `List<Citation>` 与序号。`FormatResults` 按 `chunks` 下标取号，编号一旦缺失（重复命中未回填）就会错位，尾部越界抛 `ArgumentOutOfRangeException`；并行工具调用下还必须保持 `_gate` 内成对更新，否则同一片段被编多个号。预检索命中后模型再检索一次即可触发，属于必现路径而非边角场景。
 12. **观测列宽**：`ai_invocation_logs` 的 `Question`（200）与 `ErrorMessage`（500）必须走 `InvocationTracker.Truncate`。它按完整码点截断，与 PG `varchar` 的字符口径一致；直接用 `[..200]` 会切坏 emoji 代理对，漏截断则整条观测落库失败并被 `catch` 吞掉——观测恰好在你最需要它的时候消失。
+13. **双架构 Node**：本机可能同时存在 x64 与 arm64 的 Node（WorkBuddy 内置 x64、nvm 托管 arm64）。原生依赖（rolldown / esbuild / sharp）按 CPU 架构分包，安装与运行若用了不同架构，会报 `Cannot find native binding` 或 `Cannot find module '@rolldown/binding-*'`，`vite dev` 直接起不来。`web/pnpm-workspace.yaml` 已声明 `supportedArchitectures.cpu = [x64, arm64]`，**不要删除**；新增原生依赖遇到同类报错时，先对比两侧 `node -p process.arch`，而不是改代码。
+14. **镜像内 pnpm 版本**：`web/Dockerfile` 的 `ghcr.io/pnpm/pnpm:<version>-alpine` 必须与 `web/package.json` 的 `packageManager` **完全一致**，否则 `preinstall` 的严格相等校验会让容器内 `pnpm install` 直接 `exit 1`，生产镜像构建中断。升级 pnpm 时 Dockerfile 是必改项，改完用 `docker build` 实跑一次验证。
 
 ---
 
