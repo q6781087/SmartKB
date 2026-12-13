@@ -73,7 +73,7 @@ SmartKB/
 ├─ web/
 │  ├─ package.json                   前端依赖与 pnpm 版本固定
 │  ├─ pnpm-lock.yaml                 唯一锁文件（含 packageManagerDependencies）
-│  ├─ pnpm-workspace.yaml            仅 allowBuilds: esbuild / vue-demi
+│  ├─ pnpm-workspace.yaml            allowBuilds（esbuild / vue-demi）+ supportedArchitectures.cpu=[x64, arm64]
 │  ├─ vite.config.js                 Vite 8 + /api /hubs /v1 /health 开发代理
 │  └─ src/                           Vue 3 应用：api / router / stores / views / components
 ├─ deploy/
@@ -161,7 +161,7 @@ SignalR Ask(sessionId, kbIds, question)
 
 ### 4.3 权限模型
 
-- 角色粗筛在接入层；**对象级写权限必须在 Application 服务层通过 `IKbAccessGuard.AssertManageAsync` 强制**，控制器/端点只做粗筛。
+- 角色粗筛在接入层；**对象级写权限必须在 Application 服务层通过 `IKbAccessGuard.AssertManageAsync` 强制**，端点只做粗筛。
 - `Read = 1`、`Manage = 2`，`Manage` 隐含 `Read`；用户直接授权 ∪ 角色授权。
 - `admin` 是管理员唯一真相源：`GetAccessibleKbIdsAsync` 对 admin 返回 `null` 表示不过滤；`IsAdmin` 是角色派生的冗余列，启动时自愈。
 - 文档级白名单 `kb_document_grants`：无记录 = 跟随库权限；有记录 = 仅白名单用户/角色 + 库管理员可检索。过滤在向量路、关键词路、台账、文档列表同源下推。

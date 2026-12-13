@@ -37,7 +37,7 @@
 - OpenAI 兼容网关（`/v1/chat/completions`，非流式 + SSE）：已有 OpenAI SDK 的系统直接接入
 - LDAP/AD 可选登录：search-then-bind 验证，通过自动开通本地账号
 - AI 观测：每次问答落 token 用量、首字延迟（TTFT）、总耗时、工具调用、命中数
-- 操作审计：全局过滤器自动记录所有 `/api` 写操作（只记元数据，不记请求/响应体）
+- 操作审计：组级端点过滤器自动记录所有 `/api` 写操作（只记元数据，不记请求/响应体）
 - 分项健康检查：`GET /health` 四分项（database / pgvector / storage / llm），healthy / degraded / unhealthy 分级
 
 ## 技术栈
@@ -74,7 +74,11 @@
                               pgvector + 业务表            (可选 Rerank / OCR)
 ```
 
-分层原则：Clean Architecture 简化版（Api → Application → Domain / Infrastructure / AI）。写操作权限在 Application 服务层强制（端点只做角色粗筛）；配置读取走依赖倒置（`IRagSettingsProvider` / `ILlmSettingsProvider` 定义在 AI 层、实现在 Application 层，AI 层不反向引用业务层）；审计与探活属于宿主能力，放在 Api 层，业务服务零侵入。
+分层原则：Clean Architecture 简化版。真实项目引用只有一个方向（取自各 `*.csproj` 的 `ProjectReference`）：`Domain`（零依赖）← `Abstractions` ← `Application` / `Infrastructure` / `AI`（三者互不引用）；`Api` 是唯一组合根，引用全部内层并负责装配。
+
+- 端口与配置契约集中在 `Abstractions`：`IRagSettingsProvider` / `ILlmSettingsProvider`、各聚合 Store 接口、`IEmbeddingProvider`、`Citation`。AI 与 Application 都只依赖它，彼此不反向引用。
+- EF Core 与 Pgvector 只在 `Infrastructure`：原生 SQL（向量检索、队列认领、台账查询）与 `Pgvector.Vector` 的构造都在 Store 实现内，向量以 `float[]` 过界；`Api` 只保留 `Microsoft.EntityFrameworkCore.Design` 供 `dotnet ef` 生成迁移，代码不触碰 `SmartKbDbContext`。
+- 写操作权限在 Application 服务层强制，端点只做角色粗筛；审计与探活属于宿主能力，放在 Api 层，业务服务零侵入。
 
 **问答数据流**：
 
@@ -298,20 +302,21 @@ SmartKB/
 ├─ hosting/SmartKB.AppHost     Aspire 17 编排：pgvector / API / Vite 与 Compose 发布
 ├─ hosting/SmartKB.ServiceDefaults  API 共享的日志、指标、链路、服务发现与健康检查配置
 ├─ src/SmartKB.Domain          用户/角色/知识库/文档/会话/观测/审计/工具/授权等实体与枚举
+├─ src/SmartKB.Abstractions    端口与配置契约（Store / Embedding / 设置提供者 / Citation），零第三方包依赖
 ├─ src/SmartKB.Infrastructure  EF Core + Npgsql + pgvector、12 个迁移、种子（含启动自愈）
 ├─ src/SmartKB.Application     业务服务（认证/用户/角色/知识库/文档/会话/观测/配置中心/审计/工具管理）
 │                              + IKbAccessGuard 对象级授权守卫 + ILdapDirectory 抽象
 ├─ src/SmartKB.AI              AI 层：解析(docx/pdf/xlsx/txt/md + OCR) / 切分 / Embedding / RAG 检索（元数据过滤、
 │                              RRF 融合、重排）/ 追问改写 / MAF 编排器 / 配置化工具（定义校验、HTTP 执行器、
 │                              动态 AIFunction、注册表）/ 运行时模型切换（SwitchableChatClient）
-├─ src/SmartKB.Api             宿主：JWT、11 组 Minimal API 端点、SignalR Hub、全局审计过滤器、
+├─ src/SmartKB.Api             宿主：JWT、11 组 Minimal API 端点、SignalR Hub、审计端点过滤器（组级挂载）、
 │                              Health/ 分项探活、Gateway/ OpenAI 网关、Ldap/ 目录服务
 ├─ tests/SmartKB.Tests         xUnit v3 单元测试与回归测试
 ├─ tests/SmartKB.Hosting.Tests Aspire 真实服务启动、前端代理及健康检查测试
 ├─ web/                        Vue 3.5.47 前端：Chat（问答）/ Admin（管理后台 8 个面板）/ Login
 │  ├─ package.json             pnpm 12.29.0 版本声明与安装检查
 │  ├─ pnpm-lock.yaml           前端依赖锁文件
-│  └─ pnpm-workspace.yaml      允许 esbuild / vue-demi 执行构建脚本
+│  └─ pnpm-workspace.yaml      esbuild / vue-demi 构建脚本白名单 + 双架构原生依赖声明
 ├─ deploy/                     docker-compose.yaml / .env.example / publish.cs / 部署文档 / 重新发布手册
 └─ docs/                       文档
    ├─ design/                  架构图 architecture.html
