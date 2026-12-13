@@ -7,7 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using SmartKB.Abstractions.Auth;
-using SmartKB.Api.Controllers;
+using SmartKB.Api.Endpoints;
 using SmartKB.Api.Gateway;
 using SmartKB.Application.Services;
 using SmartKB.Domain.Entities;
@@ -388,7 +388,7 @@ public class GatewayAuthenticatorTests
     }
 }
 
-public class GatewayControllerTests
+public class GatewayEndpointsTests
 {
     private sealed class FakeAuth(bool ready) : IGatewayAuthenticator
     {
@@ -401,15 +401,13 @@ public class GatewayControllerTests
     [Fact]
     public async Task 网关默认关闭时返回OpenAI格式错误()
     {
-        var controller = new GatewayController(
+        var http = new DefaultHttpContext();
+        var endpoints = new GatewayEndpoints(
             Options.Create(new GatewayProtocolOptions()), new FakeAuth(false),
-            null!, null!, null!, null!, null!, NullLogger<GatewayController>.Instance)
-        {
-            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
-        };
+            null!, null!, null!, null!, null!, NullLogger<GatewayEndpoints>.Instance);
 
-        var result = await controller.Models(TestContext.Current.CancellationToken);
-        var content = Assert.IsType<ContentResult>(result);
+        var result = await endpoints.Models(http, TestContext.Current.CancellationToken);
+        var content = Assert.IsType<GatewayJsonResult>(result);
         Assert.Equal(503, content.StatusCode);
         Assert.Contains("\"error\"", content.Content!);
         Assert.Contains("server_error", content.Content!);

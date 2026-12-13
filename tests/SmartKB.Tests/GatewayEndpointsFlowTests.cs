@@ -1,13 +1,13 @@
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using SmartKB.Abstractions.Auth;
 using SmartKB.AI.Agent;
 using SmartKB.AI.Tools;
-using SmartKB.Api.Controllers;
+using SmartKB.Api.Endpoints;
 using SmartKB.Api.Gateway;
 using SmartKB.Application.Dtos;
 using SmartKB.Application.Services;
@@ -19,9 +19,9 @@ namespace SmartKB.Tests;
 
 /// <summary>
 /// 网关完整流程（fake 掉外部依赖）：非流式响应格式、SSE 协议、权限闭包、观测落库。
-/// 不启动 Web 服务器，直接调用 Controller 并用 DefaultHttpContext 承接请求/响应流。
+/// 不启动 Web 服务器，直接调用端点实体并用 DefaultHttpContext 承接请求/响应流。
 /// </summary>
-public class GatewayControllerFlowTests
+public class GatewayEndpointsFlowTests
 {
     private sealed class FakeAuth(GatewayIdentity identity) : IGatewayAuthenticator
     {
@@ -116,7 +116,7 @@ public class GatewayControllerFlowTests
     private static readonly IReadOnlyList<Citation> Citations =
         [new Citation(5, 6, "合同.pdf", 2, null, "保修期 12 个月", 0.9f)];
 
-    private static (GatewayController Controller, DefaultHttpContext Http, FakeOrchestrator Orchestrator,
+    private static (GatewayEndpoints Endpoints, DefaultHttpContext Http, FakeOrchestrator Orchestrator,
         FakeChat Chat, FakeUsage Usage) New(string body, IReadOnlyList<StreamDelta> deltas,
         bool allowSystemPrompt = false)
     {
@@ -131,18 +131,15 @@ public class GatewayControllerFlowTests
         var orchestrator = new FakeOrchestrator(deltas);
         var chat = new FakeChat();
         var usage = new FakeUsage();
-        // InMemory 上下文无需显式释放；Controller 只是持有引用，这些用例不会查库
+        // InMemory 上下文无需显式释放；端点实体只持有引用，这些用例不会查库
         var db = TestDb.Create();
 
-        var controller = new GatewayController(
+        var endpoints = new GatewayEndpoints(
             Options.Create(options),
             new FakeAuth(new GatewayIdentity(42, "svc", false)),
             orchestrator, chat, new FakePermissions([1L, 2L]), usage,
-            new KnowledgeBaseStore(db), NullLogger<GatewayController>.Instance)
-        {
-            ControllerContext = new ControllerContext { HttpContext = http }
-        };
-        return (controller, http, orchestrator, chat, usage);
+            new KnowledgeBaseStore(db), NullLogger<GatewayEndpoints>.Instance);
+        return (endpoints, http, orchestrator, chat, usage);
     }
 
     private const string CompletionBody = """
@@ -160,7 +157,7 @@ public class GatewayControllerFlowTests
     [Fact]
     public async Task 非流式返回标准OpenAI结构与引用扩展_权限闭包正确()
     {
-        var (controller, _, orchestrator, chat, usage) = New(
+        var (endpoints, http, orchestrator, chat, usage) = New(
             CompletionBody,
             [
                 new StreamDelta(DeltaKind.Token, "保修期"),
@@ -169,8 +166,8 @@ public class GatewayControllerFlowTests
                 new StreamDelta(DeltaKind.Done, "保修期12 个月")
             ]);
 
-        var result = await controller.ChatCompletions(CancellationToken.None);
-        var content = Assert.IsType<ContentResult>(result);
+        var result = await endpoints.ChatCompletions(http, CancellationToken.None);
+        var content = Assert.IsType<GatewayJsonResult>(result);
         Assert.Equal(200, content.StatusCode);
 
         using var doc = JsonDocument.Parse(content.Content!);
@@ -212,7 +209,7 @@ public class GatewayControllerFlowTests
           "stream_options": {"include_usage": true}
         }
         """;
-        var (controller, http, _, chat, _) = New(body,
+        var (endpoints, http, _, chat, _) = New(body,
         [
             new StreamDelta(DeltaKind.Token, "你"),
             new StreamDelta(DeltaKind.Token, "好"),
@@ -220,8 +217,8 @@ public class GatewayControllerFlowTests
             new StreamDelta(DeltaKind.Done, "你好")
         ]);
 
-        var result = await controller.ChatCompletions(CancellationToken.None);
-        Assert.IsType<EmptyResult>(result);
+        var result = await endpoints.ChatCompletions(http, CancellationToken.None);
+        Assert.IsType<EmptyHttpResult>(result);
 
         var sse = Encoding.UTF8.GetString(((MemoryStream)http.Response.Body).ToArray());
         Assert.StartsWith("data: {", sse);
@@ -239,13 +236,13 @@ public class GatewayControllerFlowTests
     [Fact]
     public async Task 编排器错误以OpenAI错误格式返回()
     {
-        var (controller, _, _, _, usage) = New(CompletionBody,
+        var (endpoints, http, _, _, usage) = New(CompletionBody,
         [
             new StreamDelta(DeltaKind.Error, "上游模型服务不可用")
         ]);
 
-        var result = await controller.ChatCompletions(CancellationToken.None);
-        var content = Assert.IsType<ContentResult>(result);
+        var result = await endpoints.ChatCompletions(http, CancellationToken.None);
+        var content = Assert.IsType<GatewayJsonResult>(result);
         Assert.Equal(502, content.StatusCode);
         using var doc = JsonDocument.Parse(content.Content!);
         Assert.Equal("上游模型服务不可用",
@@ -256,12 +253,12 @@ public class GatewayControllerFlowTests
     [Fact]
     public async Task 允许开关开启时system消息才覆盖系统提示词()
     {
-        var (controller, _, orchestrator, _, _) = New(
+        var (endpoints, http, orchestrator, _, _) = New(
             CompletionBody,
             [new StreamDelta(DeltaKind.Done, "ok")],
             allowSystemPrompt: true);
 
-        await controller.ChatCompletions(CancellationToken.None);
+        await endpoints.ChatCompletions(http, CancellationToken.None);
         Assert.Equal("外部系统提示词", orchestrator.Last!.Options!.SystemPrompt);
     }
 }

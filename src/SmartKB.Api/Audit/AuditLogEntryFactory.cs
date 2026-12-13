@@ -1,26 +1,17 @@
-using System.Diagnostics;
-using System.Security.Claims;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
-using SmartKB.Api;
 using SmartKB.Application;
-using SmartKB.Application.Dtos;
-using SmartKB.Application.Services;
-using SmartKB.Domain.Entities;
 
-namespace SmartKB.Api.Filters;
+namespace SmartKB.Api.Audit;
 
 /// <summary>
-/// 全局审计过滤器：自动记录所有 /api 下的写操作（POST/PUT/PATCH/DELETE）与登录。
+/// 审计记录的字段推导规则：全部是纯函数，便于单测覆盖"状态码推断"这类易错点。
 ///
-/// 设计取舍：
-/// - 只记元数据（谁、何时、什么动作、状态码、耗时、IP/UA），**不读请求体**——
-///   密码、ApiKey、文档正文绝不进审计表；GET 不记，避免文档状态轮询刷出海量噪音。
-/// - 用独立 DI scope 落库，与业务请求的 DbContext 状态隔离；审计失败只记日志。
-/// - 业务异常在本层尚未经中间件转换，按异常类型直接推断 403/400/500。
+/// 只记元数据（谁、何时、什么动作、状态码、耗时、IP/UA），**不读请求体**——
+/// 密码、ApiKey、文档正文绝不进审计表；GET 不记，避免文档状态轮询刷出海量噪音。
 /// </summary>
-public class AuditLogFilter(IServiceScopeFactory scopeFactory, ILogger<AuditLogFilter> logger)
-    : IAsyncActionFilter
+public static class AuditLogEntryFactory
 {
     private static readonly HashSet<string> WriteMethods =
         new(StringComparer.OrdinalIgnoreCase) { "POST", "PUT", "PATCH", "DELETE" };
@@ -59,25 +50,27 @@ public class AuditLogFilter(IServiceScopeFactory scopeFactory, ILogger<AuditLogF
             ["PUT /api/agent-tools/{id}/grants"] = "set_tool_grants"
         };
 
-    public async Task OnActionExecutionAsync(
-        ActionExecutingContext context, ActionExecutionDelegate next)
+    /// <summary>只有 /api 下的写操作才进审计</summary>
+    public static bool ShouldRecord(HttpRequest request) =>
+        WriteMethods.Contains(request.Method) && request.Path.StartsWithSegments("/api");
+
+    /// <summary>
+    /// 组装一条审计记录。
+    /// </summary>
+    /// <param name="loginUsernameHint">
+    /// 登录请求在过滤器阶段尚未认证，<c>HttpContext.User</c> 为空，只能从已绑定的请求参数取用户名
+    /// （只取用户名，不碰密码）。
+    /// </param>
+    /// <param name="result">handler 返回值。未执行前 <c>Response.StatusCode</c> 恒为 200，状态码必须从它上面读。</param>
+    /// <param name="exception">
+    /// 未被管道处理的异常。注意：本项目的业务异常由 Program.cs 的中间件统一转换，
+    /// 异常会穿透过滤器（不会被此处捕获），因此实际恒为 null；保留参数是为了适配未来
+    /// 引入 exception filter 的情形，行为与迁移前一致。
+    /// </param>
+    public static AuditLogEntry Create(
+        HttpContext http, string? loginUsernameHint, object? result, Exception? exception, TimeSpan elapsed)
     {
-        var http = context.HttpContext;
         var request = http.Request;
-        if (!WriteMethods.Contains(request.Method) ||
-            !request.Path.StartsWithSegments("/api"))
-        {
-            await next();
-            return;
-        }
-
-        var stopwatch = Stopwatch.StartNew();
-        var executed = await next();
-        stopwatch.Stop();
-
-        var exception = executed.Exception;
-        var status = ResolveStatus(exception, executed.Result, http.Response.StatusCode);
-
         var path = request.Path.Value ?? string.Empty;
         var forwarded = request.Headers["X-Forwarded-For"].FirstOrDefault();
         var ip = forwarded?.Split(',')[0].Trim()
@@ -91,42 +84,28 @@ public class AuditLogFilter(IServiceScopeFactory scopeFactory, ILogger<AuditLogF
             catch (UnauthorizedAccessException) { /* token 无有效用户标识时不阻断 */ }
         }
 
-        var log = new SysAuditLog
-        {
-            UserId = userId,
-            UserName = Truncate(ResolveUserName(context, http), 128),
-            Category = ResolveCategory(path),
-            Action = Truncate(ResolveAction(request.Method, path), 64) ?? string.Empty,
-            Method = request.Method,
-            Path = Truncate(path + request.QueryString, 256) ?? string.Empty,
-            StatusCode = status,
-            DurationMs = (int)stopwatch.ElapsedMilliseconds,
-            IpAddress = Truncate(ip, 64),
-            UserAgent = Truncate(request.Headers.UserAgent.ToString(), 256),
-            ErrorMessage = Truncate(exception?.Message, 500),
-            Success = status is >= 200 and < 400
-        };
-
-        try
-        {
-            using var scope = scopeFactory.CreateScope();
-            var audit = scope.ServiceProvider.GetRequiredService<IAuditService>();
-            // 不用 RequestAborted：请求结束后 token 可能已取消，审计仍要落库
-            await audit.RecordAsync(log, CancellationToken.None);
-        }
-        catch (Exception writeException)
-        {
-            logger.LogError(writeException, "审计日志落库失败（action={Action}）", log.Action);
-        }
+        return new AuditLogEntry(
+            UserId: userId,
+            UserName: Truncate(ResolveUserName(http, loginUsernameHint), 128),
+            Category: ResolveCategory(path),
+            Action: Truncate(ResolveAction(request.Method, path), 64) ?? string.Empty,
+            Method: request.Method,
+            Path: Truncate(path + request.QueryString, 256) ?? string.Empty,
+            StatusCode: ResolveStatus(exception, result, http.Response.StatusCode),
+            DurationMs: (int)elapsed.TotalMilliseconds,
+            IpAddress: Truncate(ip, 64),
+            UserAgent: Truncate(request.Headers.UserAgent.ToString(), 256),
+            ErrorMessage: Truncate(exception?.Message, 500));
     }
 
     /// <summary>
     /// 推断本次请求最终的状态码。
-    /// 关键点：ActionFilter 阶段 Result 还没执行，Response.StatusCode 通常仍是 200，
-    /// 所以 Forbid() / Unauthorized() / ObjectResult(StatusCode) 必须从 Result 上读，
-    /// 否则所有 403 都会被审计误记成"成功"。业务异常尚未经中间件转换，按类型推断。
+    /// 关键点：过滤器执行阶段 Result 还没被执行，Response.StatusCode 通常仍是 200，
+    /// 所以 Forbid() / Unauthorized() / 带状态码的 ObjectResult 必须从 Result 上读，
+    /// 否则所有 403 都会被审计误记成"成功"。
+    /// 同时支持 MVC 的 <see cref="IActionResult"/> 与 Minimal API 的 <see cref="IResult"/>。
     /// </summary>
-    public static int ResolveStatus(Exception? exception, IActionResult? result, int responseStatus)
+    public static int ResolveStatus(Exception? exception, object? result, int responseStatus)
     {
         if (exception is not null)
             return exception switch
@@ -138,23 +117,25 @@ public class AuditLogFilter(IServiceScopeFactory scopeFactory, ILogger<AuditLogF
 
         return result switch
         {
+            // ---------- MVC ----------
             ForbidResult => StatusCodes.Status403Forbidden,
             UnauthorizedResult => StatusCodes.Status401Unauthorized,
             ObjectResult { StatusCode: { } code } => code,
             StatusCodeResult s => s.StatusCode,
+            // ---------- Minimal API ----------
+            IStatusCodeHttpResult { StatusCode: { } httpCode } => httpCode,
             _ => responseStatus
         };
     }
 
-    private static string? ResolveUserName(ActionExecutingContext context, HttpContext http)
+    private static string? ResolveUserName(HttpContext http, string? loginUsernameHint)
     {
         if (http.User.Identity?.IsAuthenticated == true)
             return http.User.Identity?.Name
-                   ?? http.User.FindFirstValue("displayName")
+                   ?? http.User.FindFirst("displayName")?.Value
                    ?? "已认证用户";
 
-        // 登录请求此时尚未认证，只取用户名，不碰密码
-        return context.ActionArguments.Values.OfType<LoginRequest>().FirstOrDefault()?.Username;
+        return loginUsernameHint;
     }
 
     private static string ResolveCategory(string path)

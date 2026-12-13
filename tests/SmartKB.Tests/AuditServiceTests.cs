@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging.Abstractions;
-using SmartKB.Api.Filters;
+using SmartKB.Api.Audit;
 using SmartKB.Application;
 using SmartKB.Application.Dtos;
 using SmartKB.Application.Services;
@@ -102,19 +102,19 @@ public class AuditServiceTests
     public void 状态码_从ActionResult读取_避免Forbid被误记为200()
     {
         // ActionFilter 阶段 Response.StatusCode 仍是 200，必须看 Result
-        Assert.Equal(403, AuditLogFilter.ResolveStatus(null, new ForbidResult(), 200));
-        Assert.Equal(401, AuditLogFilter.ResolveStatus(null, new UnauthorizedResult(), 200));
-        Assert.Equal(400, AuditLogFilter.ResolveStatus(
+        Assert.Equal(403, AuditLogEntryFactory.ResolveStatus(null, new ForbidResult(), 200));
+        Assert.Equal(401, AuditLogEntryFactory.ResolveStatus(null, new UnauthorizedResult(), 200));
+        Assert.Equal(400, AuditLogEntryFactory.ResolveStatus(
             null, new ObjectResult(new { message = "x" }) { StatusCode = 400 }, 200));
-        Assert.Equal(204, AuditLogFilter.ResolveStatus(null, new StatusCodeResult(204), 200));
-        Assert.Equal(200, AuditLogFilter.ResolveStatus(null, new OkResult(), 200));
+        Assert.Equal(204, AuditLogEntryFactory.ResolveStatus(null, new StatusCodeResult(204), 200));
+        Assert.Equal(200, AuditLogEntryFactory.ResolveStatus(null, new OkResult(), 200));
     }
 
     [Fact]
     public void 状态码_业务异常按类型映射为403或400()
     {
-        Assert.Equal(403, AuditLogFilter.ResolveStatus(new ForbiddenException(), null, 200));
-        Assert.Equal(400, AuditLogFilter.ResolveStatus(new BusinessRuleException("x"), null, 200));
-        Assert.Equal(500, AuditLogFilter.ResolveStatus(new InvalidOperationException(), null, 200));
+        Assert.Equal(403, AuditLogEntryFactory.ResolveStatus(new ForbiddenException(), null, 200));
+        Assert.Equal(400, AuditLogEntryFactory.ResolveStatus(new BusinessRuleException("x"), null, 200));
+        Assert.Equal(500, AuditLogEntryFactory.ResolveStatus(new InvalidOperationException(), null, 200));
     }
 }

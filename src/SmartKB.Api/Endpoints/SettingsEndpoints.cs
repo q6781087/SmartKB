@@ -1,81 +1,93 @@
-using System.Text.Json;
 using System.ClientModel;
 using System.Diagnostics;
-using Microsoft.AspNetCore.Authorization;
+using System.Security.Claims;
+using System.Text.Json;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using SmartKB.Application.Services;
-using SmartKB.Application;
-using SmartKB.Application.Dtos;
+using Microsoft.Extensions.AI;
 using SmartKB.Abstractions.Configuration;
 using SmartKB.AI.Chat;
 using SmartKB.AI.Embedding;
-using Microsoft.Extensions.AI;
+using SmartKB.Api.Audit;
+using SmartKB.Application;
+using SmartKB.Application.Dtos;
+using SmartKB.Application.Services;
 
-namespace SmartKB.Api.Controllers;
+namespace SmartKB.Api.Endpoints;
 
 /// <summary>
 /// 运行时配置中心（仅管理员）：系统提示词、检索/重排/生成参数。
 /// 保存后立即对新问答生效，无需重启、无需改代码重新发版。
 /// 连接串与 ApiKey 不在此处——只允许环境变量注入。
+///
+/// 对应迁移前的 <c>SettingsController</c>：
+///   GET  /api/settings                 配置项列表
+///   PUT  /api/settings                 批量保存
+///   POST /api/settings/reset           恢复默认
+///   POST /api/settings/models/rebuild  排队重建嵌入
+///   POST /api/settings/models/cancel   放弃待应用配置
+///   POST /api/settings/models/test     模型连通性测试
+///
+/// 采用实例类（而非静态类）是因为 <c>Test</c> 独占 200 行并以 4 个依赖做本地闭包；
+/// 依赖只在构造注入一次，比在 handler 签名里堆参数更好读。
 /// </summary>
-[ApiController]
-[Authorize]
-[Route("api/settings")]
-public class SettingsController(ISettingsService settings, EmbeddingRebuildService rebuild,
-    IHttpClientFactory clients, LlmOptions baseline) : ControllerBase
+public sealed class SettingsEndpoints(
+    ISettingsService settings,
+    EmbeddingRebuildService rebuild,
+    IHttpClientFactory clients,
+    LlmOptions baseline)
 {
-    private bool IsNotAdmin => !User.IsAdmin();
-
     /// <summary>配置项列表（含默认值、当前生效值、来源）</summary>
-    [HttpGet]
-    public async Task<IActionResult> GetAll(CancellationToken ct)
-        => IsNotAdmin ? Forbid() : Ok(await settings.GetAllAsync(ct));
+    public async Task<IResult> GetAll(ClaimsPrincipal user, CancellationToken ct)
+        => !user.IsAdmin()
+            ? Results.Forbid()
+            : Results.Ok(await settings.GetAllAsync(ct));
 
     /// <summary>批量保存；key 白名单 + 类型/范围校验在 SettingsService 内强制</summary>
-    [HttpPut]
-    public async Task<IActionResult> Update(
-        [FromBody] Dictionary<string, JsonElement> updates, CancellationToken ct)
+    public async Task<IResult> Update(
+        [FromBody] Dictionary<string, JsonElement> updates, ClaimsPrincipal user, CancellationToken ct)
     {
-        if (IsNotAdmin) return Forbid();
+        if (!user.IsAdmin()) return Results.Forbid();
         var effective = await settings.UpdateAsync(updates, ct);
-        return Ok(new { effective, message = "配置已保存；嵌入模型如需重建，请在模型页执行重建并应用" });
+        return Results.Ok(new { effective, message = "配置已保存；嵌入模型如需重建，请在模型页执行重建并应用" });
     }
 
     /// <summary>恢复默认（删除所有 rag.* 覆盖记录）</summary>
-    [HttpPost("reset")]
-    public async Task<IActionResult> Reset(CancellationToken ct)
-        => IsNotAdmin ? Forbid() : Ok(await settings.ResetAsync(ct));
+    public async Task<IResult> Reset(ClaimsPrincipal user, CancellationToken ct)
+        => !user.IsAdmin()
+            ? Results.Forbid()
+            : Results.Ok(await settings.ResetAsync(ct));
 
-    [HttpPost("models/rebuild")]
-    public async Task<IActionResult> Rebuild(CancellationToken ct)
+    public async Task<IResult> Rebuild(ClaimsPrincipal user, CancellationToken ct)
     {
-        if (IsNotAdmin) return Forbid();
+        if (!user.IsAdmin()) return Results.Forbid();
         await rebuild.QueueAsync(ct);
-        return Accepted(new { message = "重建已排队；完成前继续使用原嵌入模型" });
+        return Results.Json(
+            new { message = "重建已排队；完成前继续使用原嵌入模型" },
+            statusCode: StatusCodes.Status202Accepted);
     }
 
-    [HttpPost("models/cancel")]
-    public async Task<IActionResult> Cancel(CancellationToken ct)
+    public async Task<IResult> Cancel(ClaimsPrincipal user, CancellationToken ct)
     {
-        if (IsNotAdmin) return Forbid();
+        if (!user.IsAdmin()) return Results.Forbid();
         await rebuild.CancelAsync(ct);
-        return Ok(new { message = "已放弃待应用的嵌入配置" });
+        return Results.Ok(new { message = "已放弃待应用的嵌入配置" });
     }
 
-    [HttpPost("models/test")]
-    public async Task<IActionResult> Test(ModelTestRequest request, CancellationToken ct)
+    public async Task<IResult> Test(
+        [FromBody] ModelTestRequest request, ClaimsPrincipal user, CancellationToken ct)
     {
-        if (IsNotAdmin) return Forbid();
+        if (!user.IsAdmin()) return Results.Forbid();
         if (request.Kind is not ("chat" or "embedding"))
-            return BadRequest(new { message = "模型类型须为 chat 或 embedding" });
+            return Results.BadRequest(new { message = "模型类型须为 chat 或 embedding" });
         var label = request.Kind == "chat" ? "对话" : "嵌入";
         var watch = Stopwatch.StartNew();
-        IActionResult Failure(string code, string detail, bool invalid = false)
+        IResult Failure(string code, string detail, bool invalid = false)
         {
             var result = new ModelTestResultDto(request.Kind, false, code, $"{label}测试失败：{detail}", watch.ElapsedMilliseconds);
-            return invalid ? BadRequest(result) : Ok(result);
+            return invalid ? Results.BadRequest(result) : Results.Ok(result);
         }
-        IActionResult HttpFailure(int status) => status switch
+        IResult HttpFailure(int status) => status switch
         {
             401 or 403 => Failure("authentication_failed", $"{label}服务拒绝了 API Key（HTTP {status}），请检查该服务的密钥与权限。"),
             404 => Failure("not_found", $"未找到{label}接口或模型（HTTP 404），请检查服务地址和模型名称。"),
@@ -118,7 +130,7 @@ public class SettingsController(ISettingsService settings, EmbeddingRebuildServi
                 if (string.IsNullOrWhiteSpace(response.Text))
                     return Failure("invalid_response", "对话服务返回了空回答，请检查模型和接口兼容性。");
             }
-            return Ok(new ModelTestResultDto(request.Kind, true, "ok", request.Kind == "embedding"
+            return Results.Ok(new ModelTestResultDto(request.Kind, true, "ok", request.Kind == "embedding"
                 ? "嵌入测试成功，返回 1024 维有效向量。" : "对话测试成功，已收到模型回答。", watch.ElapsedMilliseconds));
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
@@ -137,5 +149,25 @@ public class SettingsController(ISettingsService settings, EmbeddingRebuildServi
         {
             return Failure("test_failed", $"{label}测试未完成，请检查该模型服务的接口兼容性后重试。");
         }
+    }
+}
+
+/// <summary>设置端点路由注册；实体 <see cref="SettingsEndpoints"/> 从 DI 解析（Scoped）</summary>
+public static class SettingsEndpointExtensions
+{
+    public static IEndpointRouteBuilder MapSettingsEndpoints(this IEndpointRouteBuilder app)
+    {
+        var group = app.MapGroup("/api/settings")
+            .RequireAuthorization()
+            .AddEndpointFilter<AuditLogEndpointFilter>();
+
+        group.MapGet("", (SettingsEndpoints e, ClaimsPrincipal user, CancellationToken ct) => e.GetAll(user, ct));
+        group.MapPut("", (SettingsEndpoints e, [FromBody] Dictionary<string, JsonElement> updates, ClaimsPrincipal user, CancellationToken ct) => e.Update(updates, user, ct));
+        group.MapPost("/reset", (SettingsEndpoints e, ClaimsPrincipal user, CancellationToken ct) => e.Reset(user, ct));
+        group.MapPost("/models/rebuild", (SettingsEndpoints e, ClaimsPrincipal user, CancellationToken ct) => e.Rebuild(user, ct));
+        group.MapPost("/models/cancel", (SettingsEndpoints e, ClaimsPrincipal user, CancellationToken ct) => e.Cancel(user, ct));
+        group.MapPost("/models/test", (SettingsEndpoints e, [FromBody] ModelTestRequest request, ClaimsPrincipal user, CancellationToken ct) => e.Test(request, user, ct));
+
+        return app;
     }
 }

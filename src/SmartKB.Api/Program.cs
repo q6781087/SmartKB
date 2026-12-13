@@ -7,7 +7,8 @@ using Serilog;
 using SmartKB.Abstractions.Auth;
 using SmartKB.AI;
 using SmartKB.Api;
-using SmartKB.Api.Filters;
+using SmartKB.Api.Audit;
+using SmartKB.Api.Endpoints;
 using SmartKB.Api.Gateway;
 using SmartKB.Api.Health;
 using SmartKB.Application;
@@ -49,6 +50,12 @@ builder.Services.Configure<LdapOptions>(builder.Configuration.GetSection("Ldap")
 builder.Services.AddSingleton<ILdapDirectory, LdapDirectoryService>();
 builder.Services.AddSingleton<IBearerTokenReader, AuthorizationHeaderBearerReader>();
 builder.Services.AddScoped<IGatewayAuthenticator, GatewayAuthenticator>();
+builder.Services.AddScoped<GatewayEndpoints>();
+builder.Services.AddScoped<SettingsEndpoints>();
+
+// 审计：字段推导与落库各只有一份，MVC 过滤器与服务未迁移/已迁移的 Minimal API 端点共用
+builder.Services.AddSingleton<IAuditLogWriter, AuditLogWriter>();
+builder.Services.AddSingleton<AuditLogEndpointFilter>();
 
 // ---------- JWT 认证 ----------
 var jwt = builder.Configuration.GetSection("Jwt").Get<JwtSettings>()
@@ -89,8 +96,8 @@ builder.Services
 builder.Services.AddAuthorization();
 
 // ---------- Web ----------
-// 全局审计过滤器：自动记录 /api 下所有写操作，业务服务零侵入
-builder.Services.AddControllers(options => options.Filters.Add<AuditLogFilter>());
+// 全部端点已迁至 Minimal API（见文件末尾 Map*Endpoints），不再注册 MVC 控制器管道。
+// 审计改由 AuditLogEndpointFilter 按端点组统一挂载，字段推导与落库仍是同一份实现。
 builder.Services.AddSignalR();
 builder.Services.AddOpenApi();
 
@@ -151,8 +158,21 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi(); // /openapi/v1.json
 }
 
-app.MapControllers();
 app.MapDefaultEndpoints();
+
+// ---------- Minimal API 端点 ----------
+// 路由、鉴权策略、审计过滤器均在各 Map*Endpoints 内声明；此处只做装配顺序。
+app.MapAuditLogEndpoints();
+app.MapAuthEndpoints();
+app.MapGatewayEndpoints();
+app.MapChatEndpoints();
+app.MapUserEndpoints();
+app.MapRoleEndpoints();
+app.MapAiUsageEndpoints();
+app.MapDocumentEndpoints();
+app.MapKnowledgeBaseEndpoints();
+app.MapAgentToolEndpoints();
+app.MapSettingsEndpoints();
 
 // 问答流式 Hub（SignalR 打字机输出）
 app.MapHub<SmartKB.Api.Hubs.ChatHub>("/hubs/chat");

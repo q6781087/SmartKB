@@ -3,9 +3,9 @@ using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Http.HttpResults;
 using SmartKB.Abstractions.Configuration;
-using SmartKB.Api.Controllers;
+using SmartKB.Api.Endpoints;
 using SmartKB.Application.Dtos;
 
 namespace SmartKB.Tests;
@@ -16,19 +16,19 @@ public class ModelTestEndpointTests
     private static ModelTestRequest Request(string kind = "embedding", string mode = "Local", int dims = 1024) =>
         new(kind, mode, "http://model.test/v1", "test-model", dims);
 
-    private static SettingsController Controller(IHttpClientFactory factory, LlmOptions? options = null) => new(null!, null!, factory, options ?? new())
-    {
-        ControllerContext = new ControllerContext
-        {
-            HttpContext = new DefaultHttpContext
-            {
-                User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Role, "admin")], "test"))
-            }
-        }
-    };
+    private static readonly ClaimsPrincipal Admin =
+        new(new ClaimsIdentity([new Claim(ClaimTypes.Role, "admin")], "test"));
 
-    private static ModelTestResultDto Result(IActionResult action) =>
-        Assert.IsType<ModelTestResultDto>(Assert.IsType<OkObjectResult>(action).Value);
+    private static SettingsEndpoints NewEndpoint(IHttpClientFactory factory, LlmOptions? options = null) =>
+        new(null!, null!, factory, options ?? new());
+
+    /// <summary>从 IResult 取响应体：成功 200 与校验失败 400 共用同一断言</summary>
+    private static ModelTestResultDto Result(IResult action, int expectedStatus = 200)
+    {
+        Assert.Equal(expectedStatus, Assert.IsAssignableFrom<IStatusCodeHttpResult>(action).StatusCode);
+        return Assert.IsType<ModelTestResultDto>(
+            Assert.IsAssignableFrom<IValueHttpResult>(action).Value);
+    }
 
     [Theory]
     [InlineData("chat", "对话")]
@@ -36,7 +36,7 @@ public class ModelTestEndpointTests
     public async Task 缺少各自密钥时独立报错_不发起任何模型调用(string kind, string label)
     {
         var factory = new Factory(_ => throw new InvalidOperationException("不应调用"));
-        var result = Result(await Controller(factory).Test(Request(kind, "Online"), Ct));
+        var result = Result(await NewEndpoint(factory).Test(Request(kind, "Online"), Admin, Ct));
         Assert.False(result.Success);
         Assert.Equal(kind, result.Kind);
         Assert.Equal("missing_api_key", result.Code);
@@ -59,7 +59,7 @@ public class ModelTestEndpointTests
             Chat = new() { Mode = "Online", BaseUrl = "invalid-url", ApiKey = "" },
             Embedding = new() { ApiKey = "embedding-only-secret" }
         };
-        var result = Result(await Controller(factory, baseline).Test(Request(), Ct));
+        var result = Result(await NewEndpoint(factory, baseline).Test(Request(), Admin, Ct));
         Assert.True(result.Success);
         Assert.Equal("embedding-only-secret", key);
         Assert.Equal("embedding", result.Kind);
@@ -80,7 +80,7 @@ public class ModelTestEndpointTests
     {
         var factory = new Factory(_ => throw new HttpRequestException("private-error-secret", null,
             status == 0 ? null : (HttpStatusCode)status));
-        var result = Result(await Controller(factory).Test(Request(), Ct));
+        var result = Result(await NewEndpoint(factory).Test(Request(), Admin, Ct));
         Assert.False(result.Success);
         Assert.Equal(code, result.Code);
         Assert.StartsWith("嵌入测试失败", result.Message);
@@ -94,7 +94,7 @@ public class ModelTestEndpointTests
         {
             Content = new StringContent("upstream-private-secret")
         });
-        var result = Result(await Controller(factory).Test(Request(), Ct));
+        var result = Result(await NewEndpoint(factory).Test(Request(), Admin, Ct));
         Assert.Equal("authentication_failed", result.Code);
         Assert.DoesNotContain("upstream-private-secret", result.Message);
     }
@@ -103,7 +103,7 @@ public class ModelTestEndpointTests
     public async Task 超时有独立原因_不会与维度错误混淆()
     {
         var factory = new Factory(_ => throw new TaskCanceledException("private-timeout"));
-        var result = Result(await Controller(factory).Test(Request(), Ct));
+        var result = Result(await NewEndpoint(factory).Test(Request(), Admin, Ct));
         Assert.Equal("timeout", result.Code);
         Assert.Contains("20 秒", result.Message);
         Assert.DoesNotContain("维度", result.Message);
@@ -112,7 +112,7 @@ public class ModelTestEndpointTests
     [Fact]
     public async Task 向量维度不符给出1024维原因()
     {
-        var result = Result(await Controller(new Factory(_ => GoodEmbedding(768))).Test(Request(), Ct));
+        var result = Result(await NewEndpoint(new Factory(_ => GoodEmbedding(768))).Test(Request(), Admin, Ct));
         Assert.False(result.Success);
         Assert.Equal("dimension_mismatch", result.Code);
         Assert.Contains("1024", result.Message);
@@ -127,7 +127,7 @@ public class ModelTestEndpointTests
     public async Task 非法响应返回分类错误_不返回原始内容(string payload)
     {
         var factory = new Factory(_ => new(HttpStatusCode.OK) { Content = new StringContent(payload) });
-        var result = Result(await Controller(factory).Test(Request(), Ct));
+        var result = Result(await NewEndpoint(factory).Test(Request(), Admin, Ct));
         Assert.False(result.Success);
         Assert.Equal("invalid_response", result.Code);
     }
@@ -136,8 +136,7 @@ public class ModelTestEndpointTests
     public async Task 表单维度校验失败属于嵌入配置错误_没有网络请求()
     {
         var factory = new Factory(_ => throw new InvalidOperationException("不应调用"));
-        var response = Assert.IsType<BadRequestObjectResult>(await Controller(factory).Test(Request(dims: 768), Ct));
-        var result = Assert.IsType<ModelTestResultDto>(response.Value);
+        var result = Result(await NewEndpoint(factory).Test(Request(dims: 768), Admin, Ct), expectedStatus: 400);
         Assert.Equal("invalid_configuration", result.Code);
         Assert.StartsWith("嵌入测试失败", result.Message);
         Assert.Equal(0, factory.Calls);
@@ -149,7 +148,7 @@ public class ModelTestEndpointTests
         var factory = new Factory(_ => GoodEmbedding());
         using var cancelled = CancellationTokenSource.CreateLinkedTokenSource(Ct);
         cancelled.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Controller(factory).Test(Request(), cancelled.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => NewEndpoint(factory).Test(Request(), Admin, cancelled.Token));
     }
 
     private static HttpResponseMessage GoodEmbedding(int dimensions = 1024) => new(HttpStatusCode.OK)

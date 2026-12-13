@@ -1,8 +1,7 @@
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
-using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
 using SmartKB.Abstractions.Auth;
 using SmartKB.Abstractions.Chat;
@@ -15,7 +14,7 @@ using SmartKB.Application.Dtos;
 using SmartKB.Application.Services;
 using SmartKB.Domain.Entities;
 
-namespace SmartKB.Api.Controllers;
+namespace SmartKB.Api.Endpoints;
 
 /// <summary>
 /// OpenAI 兼容网关（v1.5，P2）。默认关闭，开启后现有 ChatGPT 客户端 / 业务系统可零改造接入：
@@ -24,10 +23,12 @@ namespace SmartKB.Api.Controllers;
 ///
 /// 安全边界：鉴权独立于 [Authorize]（静态服务间 Key 或现有 JWT）；知识库范围与工具白名单
 /// 一律由服务端按身份计算，请求里的 kb_ids / system 都无权扩大权限；引用与用量以扩展字段返回。
+///
+/// 迁移说明：由 <c>GatewayController</c> 平移而来，只把 MVC 基础设施（ControllerBase 的
+/// Request/Response 属性、IActionResult、EmptyResult）换成 HttpContext 显式参数与 IResult。
+/// SSE 写出路径逐行保留 <c>Response.WriteAsync + Body.FlushAsync</c>，不经过任何缓冲层。
 /// </summary>
-[AllowAnonymous]
-[Route("v1")]
-public class GatewayController(
+public sealed class GatewayEndpoints(
     IOptions<GatewayProtocolOptions> options,
     IGatewayAuthenticator authenticator,
     IChatOrchestrator orchestrator,
@@ -35,7 +36,7 @@ public class GatewayController(
     IPermissionService permissions,
     IAiUsageService aiUsage,
     IKnowledgeBaseStore kbs,
-    ILogger<GatewayController> logger) : ControllerBase
+    ILogger<GatewayEndpoints> logger)
 {
     private static readonly JsonSerializerOptions JsonOpts = new(JsonSerializerDefaults.Web)
     {
@@ -44,10 +45,9 @@ public class GatewayController(
 
     private GatewayProtocolOptions Options => options.Value;
 
-    [HttpGet("models")]
-    public async Task<IActionResult> Models(CancellationToken ct)
+    public async Task<IResult> Models(HttpContext http, CancellationToken ct)
     {
-        var (failure, identity) = await PreflightAsync(ct);
+        var (failure, identity) = await PreflightAsync(http, ct);
         if (failure is not null) return failure;
 
         try
@@ -71,16 +71,15 @@ public class GatewayController(
         }
     }
 
-    [HttpPost("chat/completions")]
-    public async Task<IActionResult> ChatCompletions(CancellationToken ct)
+    public async Task<IResult> ChatCompletions(HttpContext http, CancellationToken ct)
     {
-        var (failure, identity) = await PreflightAsync(ct);
+        var (failure, identity) = await PreflightAsync(http, ct);
         if (failure is not null) return failure;
 
         GatewayChatRequest request;
         try
         {
-            using var doc = await JsonDocument.ParseAsync(Request.Body, cancellationToken: ct);
+            using var doc = await JsonDocument.ParseAsync(http.Request.Body, cancellationToken: ct);
             // 配置误填 0 / 负数时钳制到合理区间，避免所有请求被无差别拒绝
             var maxMessages = Math.Clamp(Options.MaxMessages, 1, 200);
             var maxQuestionChars = Math.Clamp(Options.MaxQuestionChars, 100, 100_000);
@@ -135,7 +134,7 @@ public class GatewayController(
             try
             {
                 return request.Stream
-                    ? await WriteStreamAsync(request, completionId, orchestration, sessionId, identity, ct)
+                    ? await WriteStreamAsync(http, request, completionId, orchestration, sessionId, identity, ct)
                     : await WriteCompletionAsync(request, completionId, orchestration, sessionId, identity, ct);
             }
             finally
@@ -160,7 +159,7 @@ public class GatewayController(
 
     // ---------- 非流式 ----------
 
-    private async Task<IActionResult> WriteCompletionAsync(
+    private async Task<IResult> WriteCompletionAsync(
         GatewayChatRequest request, string completionId, OrchestrationStream orchestration,
         long sessionId, GatewayIdentity identity, CancellationToken ct)
     {
@@ -220,14 +219,15 @@ public class GatewayController(
 
     // ---------- SSE 流式 ----------
 
-    private async Task<IActionResult> WriteStreamAsync(
-        GatewayChatRequest request, string completionId, OrchestrationStream orchestration,
+    private async Task<IResult> WriteStreamAsync(
+        HttpContext http, GatewayChatRequest request, string completionId, OrchestrationStream orchestration,
         long sessionId, GatewayIdentity identity, CancellationToken ct)
     {
-        Response.StatusCode = StatusCodes.Status200OK;
-        Response.Headers.ContentType = "text/event-stream; charset=utf-8";
-        Response.Headers.CacheControl = "no-cache";
-        Response.Headers["X-Accel-Buffering"] = "no";
+        var response = http.Response;
+        response.StatusCode = StatusCodes.Status200OK;
+        response.Headers.ContentType = "text/event-stream; charset=utf-8";
+        response.Headers.CacheControl = "no-cache";
+        response.Headers["X-Accel-Buffering"] = "no";
 
         var created = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         var answer = new StringBuilder();
@@ -248,14 +248,14 @@ public class GatewayController(
                 choices,
                 usage
             };
-            await Response.WriteAsync("data: " + JsonSerializer.Serialize(chunk, JsonOpts) + "\n\n", ct);
-            await Response.Body.FlushAsync(ct);
+            await response.WriteAsync("data: " + JsonSerializer.Serialize(chunk, JsonOpts) + "\n\n", ct);
+            await response.Body.FlushAsync(ct);
         }
 
         async Task WriteDoneAsync()
         {
-            await Response.WriteAsync("data: [DONE]\n\n", ct);
-            await Response.Body.FlushAsync(ct);
+            await response.WriteAsync("data: [DONE]\n\n", ct);
+            await response.Body.FlushAsync(ct);
         }
 
         try
@@ -283,7 +283,7 @@ public class GatewayController(
             {
                 await WriteErrorEventAsync(failure);
                 await WriteDoneAsync();
-                return new EmptyResult();
+                return Results.Empty;
             }
 
             var text = answer.ToString();
@@ -315,19 +315,20 @@ public class GatewayController(
             try { await WriteErrorEventAsync("上游模型服务异常，请稍后重试"); await WriteDoneAsync(); }
             catch { /* 连接已断，忽略 */ }
         }
-        return new EmptyResult();
+        return Results.Empty;
 
         async Task WriteErrorEventAsync(string message)
         {
             var payload = new { error = new { message, type = "server_error" } };
-            await Response.WriteAsync("data: " + JsonSerializer.Serialize(payload, JsonOpts) + "\n\n", ct);
-            await Response.Body.FlushAsync(ct);
+            await response.WriteAsync("data: " + JsonSerializer.Serialize(payload, JsonOpts) + "\n\n", ct);
+            await response.Body.FlushAsync(ct);
         }
     }
 
     // ---------- 通用 ----------
 
-    private async Task<(IActionResult? Failure, GatewayIdentity? Identity)> PreflightAsync(CancellationToken ct)
+    private async Task<(IResult? Failure, GatewayIdentity? Identity)> PreflightAsync(
+        HttpContext http, CancellationToken ct)
     {
         if (!authenticator.IsReady)
             return (Error(StatusCodes.Status503ServiceUnavailable,
@@ -337,7 +338,7 @@ public class GatewayController(
         GatewayIdentity? identity;
         try
         {
-            identity = await authenticator.AuthenticateAsync(HttpContext, ct);
+            identity = await authenticator.AuthenticateAsync(http, ct);
         }
         catch (GatewayAuthException ex)
         {
@@ -394,17 +395,34 @@ public class GatewayController(
             ?? (tracker.InputTokens ?? 0) + (tracker.OutputTokens ?? 0)
     };
 
-    private static ContentResult JsonResult(int status, object payload) => new()
-    {
-        StatusCode = status,
-        ContentType = "application/json; charset=utf-8",
-        Content = JsonSerializer.Serialize(payload, JsonOpts)
-    };
+    private static GatewayJsonResult JsonResult(int status, object payload) =>
+        new(status, JsonSerializer.Serialize(payload, JsonOpts));
 
-    private static ContentResult Error(int status, string message,
+    private static GatewayJsonResult Error(int status, string message,
         string type = "invalid_request_error", string? code = null) =>
         JsonResult(status, new
         {
             error = new { message, type, code }
         });
+}
+
+/// <summary>
+/// 网关路由注册。handler 实体 <see cref="GatewayEndpoints"/> 从 DI 解析（Scoped），
+/// 这样 8 个依赖只需注入一次，端点声明保持一行。
+/// </summary>
+public static class GatewayEndpointExtensions
+{
+    public static IEndpointRouteBuilder MapGatewayEndpoints(this IEndpointRouteBuilder app)
+    {
+        // 网关鉴权独立于 [Authorize]（服务间 Key 或现有 JWT），因此整组标记匿名
+        var group = app.MapGroup("/v1").AllowAnonymous();
+
+        group.MapGet("/models", (GatewayEndpoints endpoints, HttpContext http, CancellationToken ct) =>
+            endpoints.Models(http, ct));
+
+        group.MapPost("/chat/completions", (GatewayEndpoints endpoints, HttpContext http, CancellationToken ct) =>
+            endpoints.ChatCompletions(http, ct));
+
+        return app;
+    }
 }
