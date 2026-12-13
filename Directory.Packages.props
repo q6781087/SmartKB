@@ -10,6 +10,8 @@
     <PackageVersion Include="Aspire.Hosting.Docker" Version="17.0.1" />
     <PackageVersion Include="Aspire.Hosting.Testing" Version="17.0.1" />
     <PackageVersion Include="BCrypt.Net-Next" Version="4.2.1" />
+    <!-- CVE-2026-128145：10.0.0-10.0.15 受影响，固定到修复版本。 -->
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
     <PackageVersion Include="ClosedXML" Version="0.105.1" />
     <PackageVersion Include="coverlet.collector" Version="10.1.1" />
     <PackageVersion Include="DocumentFormat.OpenXml" Version="3.5.1" />
