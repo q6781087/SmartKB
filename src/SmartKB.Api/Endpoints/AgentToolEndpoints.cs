@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using SmartKB.Api.Audit;
+using SmartKB.Api.Problems;
 using SmartKB.Application.Dtos;
 using SmartKB.Application.Services;
 
@@ -46,26 +47,26 @@ public static class AgentToolEndpoints
 
     private static async Task<IResult> List(
         ClaimsPrincipal user, IAgentToolService tools, CancellationToken ct)
-        => !user.IsAdmin() ? Results.Forbid() : Results.Ok(await tools.ListAsync(ct));
+        => !user.IsAdmin() ? ProblemResponse.Forbidden() : Results.Ok(await tools.ListAsync(ct));
 
     private static async Task<IResult> Get(
         long id, ClaimsPrincipal user, IAgentToolService tools, CancellationToken ct)
-        => !user.IsAdmin() ? Results.Forbid() : Results.Ok(await tools.GetAsync(id, ct));
+        => !user.IsAdmin() ? ProblemResponse.Forbidden() : Results.Ok(await tools.GetAsync(id, ct));
 
     private static async Task<IResult> Create(
         [FromBody] AgentToolUpsertDto dto, ClaimsPrincipal user, IAgentToolService tools,
         CancellationToken ct)
-        => !user.IsAdmin() ? Results.Forbid() : Results.Ok(await tools.CreateAsync(dto, ct));
+        => !user.IsAdmin() ? ProblemResponse.Forbidden() : Results.Ok(await tools.CreateAsync(dto, ct));
 
     private static async Task<IResult> Update(
         long id, [FromBody] AgentToolUpsertDto dto, ClaimsPrincipal user,
         IAgentToolService tools, CancellationToken ct)
-        => !user.IsAdmin() ? Results.Forbid() : Results.Ok(await tools.UpdateAsync(id, dto, ct));
+        => !user.IsAdmin() ? ProblemResponse.Forbidden() : Results.Ok(await tools.UpdateAsync(id, dto, ct));
 
     private static async Task<IResult> Delete(
         long id, ClaimsPrincipal user, IAgentToolService tools, CancellationToken ct)
     {
-        if (!user.IsAdmin()) return Results.Forbid();
+        if (!user.IsAdmin()) return ProblemResponse.Forbidden();
         await tools.DeleteAsync(id, ct);
         return Results.Ok(new { message = "已删除" });
     }
@@ -74,24 +75,24 @@ public static class AgentToolEndpoints
     private static async Task<IResult> SetEnabled(
         long id, [FromBody] SetEnabledDto body, ClaimsPrincipal user,
         IAgentToolService tools, CancellationToken ct)
-        => !user.IsAdmin() ? Results.Forbid() : Results.Ok(await tools.SetEnabledAsync(id, body.Enabled, ct));
+        => !user.IsAdmin() ? ProblemResponse.Forbidden() : Results.Ok(await tools.SetEnabledAsync(id, body.Enabled, ct));
 
     /// <summary>试运行：用给定参数真实调用一次，返回上游文本（会真实产生副作用，仅用于只读接口）</summary>
     private static async Task<IResult> Test(
         [FromBody] AgentToolTestDto dto, ClaimsPrincipal user, IAgentToolService tools,
         CancellationToken ct)
-        => !user.IsAdmin() ? Results.Forbid() : Results.Ok(await tools.TestAsync(dto, ct));
+        => !user.IsAdmin() ? ProblemResponse.Forbidden() : Results.Ok(await tools.TestAsync(dto, ct));
 
     /// <summary>查看调用白名单（空 = 公开）</summary>
     private static async Task<IResult> GetGrants(
         long id, ClaimsPrincipal user, IAgentToolService tools, CancellationToken ct)
-        => !user.IsAdmin() ? Results.Forbid() : Results.Ok(await tools.GetGrantsAsync(id, ct));
+        => !user.IsAdmin() ? ProblemResponse.Forbidden() : Results.Ok(await tools.GetGrantsAsync(id, ct));
 
     /// <summary>全量覆盖调用白名单；传空列表恢复公开</summary>
     private static async Task<IResult> SetGrants(
         long id, [FromBody] SetToolGrantsDto dto, ClaimsPrincipal user,
         IAgentToolService tools, CancellationToken ct)
-        => !user.IsAdmin() ? Results.Forbid() : Results.Ok(await tools.SetGrantsAsync(id, dto, ct));
+        => !user.IsAdmin() ? ProblemResponse.Forbidden() : Results.Ok(await tools.SetGrantsAsync(id, dto, ct));
 }
 
 /// <summary>启停请求体（原定义在 AgentToolsController 内，随迁移平移）</summary>

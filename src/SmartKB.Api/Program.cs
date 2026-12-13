@@ -11,6 +11,7 @@ using SmartKB.Api.Audit;
 using SmartKB.Api.Endpoints;
 using SmartKB.Api.Gateway;
 using SmartKB.Api.Health;
+using SmartKB.Api.Problems;
 using SmartKB.Application;
 using SmartKB.Application.Services;
 using SmartKB.Infrastructure;
@@ -101,6 +102,12 @@ builder.Services.AddAuthorization();
 builder.Services.AddSignalR();
 builder.Services.AddOpenApi();
 
+// 统一错误信封：异常与端点内主动拒绝都输出 RFC 9110/7807 ProblemDetails。
+// ThrowOnBadRequest 必须开启，否则参数绑定失败时框架会直接短路成 400 空体（不抛异常，
+// 中间件与端点过滤器都够不着），外部拿不到任何诊断信息。
+builder.Services.AddProblemDetails();
+builder.Services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = true);
+
 // CORS：生产由 Nginx 同源反代，默认不开放任何跨域来源；
 // 开发环境（Vite :5173）在 appsettings.Development.json 配白名单。
 var corsOrigins = builder.Configuration.GetSection("SmartKB:CorsAllowedOrigins").Get<string[]>() ?? [];
@@ -128,27 +135,8 @@ using (var scope = app.Services.CreateScope())
 app.UseSerilogRequestLogging();
 app.UseCors();
 
-// 业务异常 → 400 {message}；越权 → 403 {message}；其余 → 500（带 traceId）
-app.Use(async (ctx, next) =>
-{
-    try { await next(); }
-    catch (ForbiddenException ex)
-    {
-        ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
-        await ctx.Response.WriteAsJsonAsync(new { message = ex.Message });
-    }
-    catch (BusinessRuleException ex)
-    {
-        ctx.Response.StatusCode = StatusCodes.Status400BadRequest;
-        await ctx.Response.WriteAsJsonAsync(new { message = ex.Message });
-    }
-    catch (Exception ex)
-    {
-        Log.Error(ex, "未处理异常 {TraceId}", ctx.TraceIdentifier);
-        ctx.Response.StatusCode = StatusCodes.Status500InternalServerError;
-        await ctx.Response.WriteAsJsonAsync(new { message = "服务器内部错误", traceId = ctx.TraceIdentifier });
-    }
-});
+// 统一错误信封：异常 → ProblemDetails（detail / message 的取值见 ExceptionProblemMiddleware 注释）
+app.UseMiddleware<ExceptionProblemMiddleware>();
 
 app.UseAuthentication();
 app.UseAuthorization();

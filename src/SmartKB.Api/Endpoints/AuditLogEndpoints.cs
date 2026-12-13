@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
+using SmartKB.Api.Problems;
 using SmartKB.Application.Dtos;
 using SmartKB.Application.Services;
 
@@ -37,7 +38,7 @@ public static class AuditLogEndpoints
         DateTime? to = null,
         CancellationToken ct = default)
     {
-        if (!user.IsAdmin()) return Results.Forbid();
+        if (!user.IsAdmin()) return ProblemResponse.Forbidden();
 
         var result = await audit.QueryAsync(
             new AuditLogQuery(page, pageSize, category, userId, success, keyword, from, to), ct);
@@ -61,7 +62,7 @@ public static class AuditLogEndpoints
         DateTime? to = null,
         CancellationToken ct = default)
     {
-        if (!user.IsAdmin()) return Results.Forbid();
+        if (!user.IsAdmin()) return ProblemResponse.Forbidden();
 
         var result = await audit.QueryApprovalsAsync(
             new ApprovalLogQuery(page, pageSize, decision, sessionId, userId, keyword, from, to), ct);

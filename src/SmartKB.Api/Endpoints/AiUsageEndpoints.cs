@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using SmartKB.Api.Audit;
+using SmartKB.Api.Problems;
 using SmartKB.Application.Services;
 
 namespace SmartKB.Api.Endpoints;
@@ -33,20 +34,20 @@ public static class AiUsageEndpoints
     private static async Task<IResult> Summary(
         ClaimsPrincipal user, IAiUsageService usage, int days = 30)
         => !user.IsAdmin()
-            ? Results.Forbid()
+            ? ProblemResponse.Forbidden()
             : Results.Ok(await usage.GetSummaryAsync(Math.Clamp(days, 1, 365)));
 
     /// <summary>按天聚合（近 N 天，升序），供前端趋势图</summary>
     private static async Task<IResult> Daily(
         ClaimsPrincipal user, IAiUsageService usage, int days = 30)
         => !user.IsAdmin()
-            ? Results.Forbid()
+            ? ProblemResponse.Forbidden()
             : Results.Ok(await usage.GetDailyAsync(Math.Clamp(days, 1, 365)));
 
     /// <summary>最近调用明细（新→旧，默认 50 条）</summary>
     private static async Task<IResult> Recent(
         ClaimsPrincipal user, IAiUsageService usage, int limit = 50)
         => !user.IsAdmin()
-            ? Results.Forbid()
+            ? ProblemResponse.Forbidden()
             : Results.Ok(await usage.GetRecentAsync(limit));
 }

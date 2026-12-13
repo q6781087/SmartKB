@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -16,6 +17,8 @@ using SmartKB.Abstractions.Configuration;
 using SmartKB.Api.Audit;
 using SmartKB.Api.Endpoints;
 using SmartKB.Api.Gateway;
+using SmartKB.Api.Problems;
+using SmartKB.Application;
 using SmartKB.Application.Dtos;
 using SmartKB.Application.Services;
 using SmartKB.Domain.Entities;
@@ -146,7 +149,7 @@ public sealed class MinimalApiEndpointTests
     }
 
     [Fact]
-    public async Task 审计端点非管理员返回403且无响应体()
+    public async Task 审计端点非管理员返回403ProblemDetails且带前端message()
     {
         await using var app = CreateApp(out _);
         await app.StartAsync(TestContext.Current.CancellationToken);
@@ -158,6 +161,88 @@ public sealed class MinimalApiEndpointTests
         using var response = await client.SendAsync(request, ct);
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+
+        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+        Assert.Equal(403, doc.RootElement.GetProperty("status").GetInt32());
+        Assert.Equal(ProblemResponse.ForbiddenMessage,
+            doc.RootElement.GetProperty("message").GetString());
+    }
+
+    // ---------- 错误信封：四类来源都必须收敛到同一个 ProblemDetails ----------
+
+    [Fact]
+    public async Task 参数绑定失败返回400ProblemDetails()
+    {
+        await using var app = CreateApp(out _);
+        await app.StartAsync(TestContext.Current.CancellationToken);
+        using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+        var ct = TestContext.Current.CancellationToken;
+
+        using var response = await client.GetAsync("/test/bind?page=abc", ct);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+
+        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+        var root = doc.RootElement;
+        Assert.Equal(400, root.GetProperty("status").GetInt32());
+        Assert.Equal("请求参数格式不正确", root.GetProperty("message").GetString());
+        // 技术描述留在 detail，前端只显示 message
+        Assert.Contains("Failed to bind", root.GetProperty("detail").GetString());
+        Assert.True(root.TryGetProperty("traceId", out _));
+    }
+
+    [Fact]
+    public async Task 业务规则异常返回400ProblemDetails且detail与message一致()
+    {
+        await using var app = CreateApp(out _);
+        await app.StartAsync(TestContext.Current.CancellationToken);
+        using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+        var ct = TestContext.Current.CancellationToken;
+
+        using var response = await client.GetAsync("/test/business-rule", ct);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+
+        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+        Assert.Equal(400, doc.RootElement.GetProperty("status").GetInt32());
+        Assert.Equal("业务规则被触发", doc.RootElement.GetProperty("message").GetString());
+    }
+
+    [Fact]
+    public async Task 未处理异常返回500且不外泄内部细节()
+    {
+        await using var app = CreateApp(out _);
+        await app.StartAsync(TestContext.Current.CancellationToken);
+        using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+        var ct = TestContext.Current.CancellationToken;
+
+        using var response = await client.GetAsync("/test/unhandled", ct);
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+
+        var body = await response.Content.ReadAsStringAsync(ct);
+        using var doc = JsonDocument.Parse(body);
+        Assert.Equal(500, doc.RootElement.GetProperty("status").GetInt32());
+        Assert.Equal("服务器内部错误", doc.RootElement.GetProperty("message").GetString());
+        Assert.DoesNotContain("内部堆栈细节不应外泄", body);
+    }
+
+    /// <summary>
+    /// 反向外溢检查：ProblemDetails 只接管"异常路径"与"端点内主动拒绝"，
+    /// 认证管道产生的 401 仍是无 body 的空响应 —— 这保证改动没有波及前端契约的其余部分。
+    /// </summary>
+    [Fact]
+    public async Task 认证失败仍是401空体_ProblemDetails不外溢到认证管道()
+    {
+        await using var app = CreateApp(out _);
+        await app.StartAsync(TestContext.Current.CancellationToken);
+        using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+        var ct = TestContext.Current.CancellationToken;
+
+        using var response = await client.GetAsync("/api/chats", ct);
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Empty(await response.Content.ReadAsByteArrayAsync(ct));
     }
 
     [Fact]
@@ -214,6 +299,10 @@ public sealed class MinimalApiEndpointTests
         builder.Services.AddAuthorization();
         builder.Services.AddOpenApi();
 
+        // 与生产一致：ProblemDetails 是唯一错误信封；绑定失败必须抛异常才拦得住
+        builder.Services.AddProblemDetails();
+        builder.Services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = true);
+
         // 审计：字段推导走产品实现，落库换成内存收集器
         builder.Services.AddSingleton<IAuditLogWriter>(recorder);
         builder.Services.AddSingleton<AuditLogEndpointFilter>();
@@ -246,6 +335,8 @@ public sealed class MinimalApiEndpointTests
             null!, null!, null!, null!, null!, NullLogger<GatewayEndpoints>.Instance));
 
         var app = builder.Build();
+        // 与生产管道一致：错误信封中间件在认证/授权之前
+        app.UseMiddleware<ExceptionProblemMiddleware>();
         app.UseAuthentication();
         app.UseAuthorization();
         app.MapOpenApi();
@@ -260,8 +351,17 @@ public sealed class MinimalApiEndpointTests
         app.MapKnowledgeBaseEndpoints();
         app.MapAgentToolEndpoints();
         app.MapSettingsEndpoints();
+
+        // 仅供本文件断言错误信封的探针端点（不在 /api 下，不触发审计）
+        app.MapGet("/test/bind", (int page = 1) => Results.Ok(new { page }));
+        app.MapGet("/test/business-rule", ThrowBusinessRule);
+        app.MapGet("/test/unhandled", ThrowUnhandled);
         return app;
     }
+
+    private static IResult ThrowBusinessRule() => throw new BusinessRuleException("业务规则被触发");
+
+    private static IResult ThrowUnhandled() => throw new InvalidOperationException("内部堆栈细节不应外泄");
 
     // ---------- 桩 ----------
 

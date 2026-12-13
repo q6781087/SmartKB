@@ -9,6 +9,7 @@ using SmartKB.Abstractions.Configuration;
 using SmartKB.AI.Chat;
 using SmartKB.AI.Embedding;
 using SmartKB.Api.Audit;
+using SmartKB.Api.Problems;
 using SmartKB.Application;
 using SmartKB.Application.Dtos;
 using SmartKB.Application.Services;
@@ -40,14 +41,14 @@ public sealed class SettingsEndpoints(
     /// <summary>配置项列表（含默认值、当前生效值、来源）</summary>
     public async Task<IResult> GetAll(ClaimsPrincipal user, CancellationToken ct)
         => !user.IsAdmin()
-            ? Results.Forbid()
+            ? ProblemResponse.Forbidden()
             : Results.Ok(await settings.GetAllAsync(ct));
 
     /// <summary>批量保存；key 白名单 + 类型/范围校验在 SettingsService 内强制</summary>
     public async Task<IResult> Update(
         [FromBody] Dictionary<string, JsonElement> updates, ClaimsPrincipal user, CancellationToken ct)
     {
-        if (!user.IsAdmin()) return Results.Forbid();
+        if (!user.IsAdmin()) return ProblemResponse.Forbidden();
         var effective = await settings.UpdateAsync(updates, ct);
         return Results.Ok(new { effective, message = "配置已保存；嵌入模型如需重建，请在模型页执行重建并应用" });
     }
@@ -55,12 +56,12 @@ public sealed class SettingsEndpoints(
     /// <summary>恢复默认（删除所有 rag.* 覆盖记录）</summary>
     public async Task<IResult> Reset(ClaimsPrincipal user, CancellationToken ct)
         => !user.IsAdmin()
-            ? Results.Forbid()
+            ? ProblemResponse.Forbidden()
             : Results.Ok(await settings.ResetAsync(ct));
 
     public async Task<IResult> Rebuild(ClaimsPrincipal user, CancellationToken ct)
     {
-        if (!user.IsAdmin()) return Results.Forbid();
+        if (!user.IsAdmin()) return ProblemResponse.Forbidden();
         await rebuild.QueueAsync(ct);
         return Results.Json(
             new { message = "重建已排队；完成前继续使用原嵌入模型" },
@@ -69,7 +70,7 @@ public sealed class SettingsEndpoints(
 
     public async Task<IResult> Cancel(ClaimsPrincipal user, CancellationToken ct)
     {
-        if (!user.IsAdmin()) return Results.Forbid();
+        if (!user.IsAdmin()) return ProblemResponse.Forbidden();
         await rebuild.CancelAsync(ct);
         return Results.Ok(new { message = "已放弃待应用的嵌入配置" });
     }
@@ -77,7 +78,7 @@ public sealed class SettingsEndpoints(
     public async Task<IResult> Test(
         [FromBody] ModelTestRequest request, ClaimsPrincipal user, CancellationToken ct)
     {
-        if (!user.IsAdmin()) return Results.Forbid();
+        if (!user.IsAdmin()) return ProblemResponse.Forbidden();
         if (request.Kind is not ("chat" or "embedding"))
             return Results.BadRequest(new { message = "模型类型须为 chat 或 embedding" });
         var label = request.Kind == "chat" ? "对话" : "嵌入";
