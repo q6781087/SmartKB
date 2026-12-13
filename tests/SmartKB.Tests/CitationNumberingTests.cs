@@ -90,4 +90,41 @@ public class CitationNumberingTests
         Assert.Equal(200, new System.Globalization.StringInfo(excerpt).LengthInTextElements);
         Assert.Equal(400, excerpt.Length);   // 200 个代理对 = 400 个 char，未切半
     }
+
+    [Fact]
+    public async Task 并发命中同一片段_只编一个号且各线程拿到的号一致()
+    {
+        var acc = new CitationAccumulator();
+        const int threads = 8;
+        const int rounds = 25;
+        var observed = new System.Collections.Concurrent.ConcurrentBag<(long ChunkId, int Index)>();
+
+        // 每个线程每一轮都命中完全重叠的 1..40 号片段：编号必须稳定，不能出现两个号
+        await Task.WhenAll(Enumerable.Range(0, threads).Select(_ => Task.Run(() =>
+        {
+            for (var r = 0; r < rounds; r++)
+            {
+                var chunks = Enumerable.Range(1, 40).Select(i => Chunk(i)).ToList();
+                var indexes = acc.Add(chunks);
+                for (var i = 0; i < chunks.Count; i++)
+                    observed.Add((chunks[i].ChunkId, indexes[i]));
+            }
+        })));
+
+        var snapshot = acc.Citations;
+
+        Assert.Equal(40, snapshot.Count);                                            // 无重复累积
+        Assert.Equal(40, snapshot.Select(c => c.ChunkId).Distinct().Count());         // 无重复片段
+
+        var expected = snapshot
+            .Select((c, i) => (c.ChunkId, Index: i + 1))
+            .ToDictionary(x => x.ChunkId, x => x.Index);
+
+        foreach (var group in observed.GroupBy(o => o.ChunkId))
+        {
+            var distinct = group.Select(o => o.Index).Distinct().ToList();
+            Assert.Single(distinct);                          // 同一片段并发拿到的号完全一致
+            Assert.Equal(expected[group.Key], distinct[0]);    // 且等于它在最终列表里的位置
+        }
+    }
 }

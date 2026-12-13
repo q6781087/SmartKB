@@ -86,38 +86,56 @@ public class InvocationTracker(string model)
 /// <summary>
 /// 引用累积器：给检索片段编全局序号，让「答案里的 [n]」与「前端卡片序号」始终一致。
 ///
-/// 两条不变量（调用方按位置取号，破坏任一条都会错位或崩）：
+/// 三条不变量（调用方按位置取号，破坏任一条都会错位或崩）：
 /// 1. 序号一经分配不再变动——重复命中的片段回填既有序号，不重新编号；
-/// 2. 返回值与入参等长——即使整批都是重复命中，也要逐个给号。
+/// 2. 返回值与入参等长——即使整批都是重复命中，也要逐个给号；
+/// 3. 并发安全——多个工具调用同时命中同一片段时只编一个号（见 <see cref="_gate"/>）。
 /// </summary>
 internal sealed class CitationAccumulator
 {
     private const int ExcerptChars = 200;
 
+    /// <summary>并行工具调用会同时进 <see cref="Add"/>：编号与字典必须成对更新，否则同片段可能拿到两个号。</summary>
+    private readonly object _gate = new();
+
     private readonly List<Citation> _citations = [];
     private readonly Dictionary<long, int> _indexByChunk = [];
 
-    public IReadOnlyList<Citation> Citations => _citations;
+    /// <summary>引用快照（按编号顺序）。返回副本而非内部 list，避免读的过程中被并发写破坏。</summary>
+    public IReadOnlyList<Citation> Citations
+    {
+        get
+        {
+            lock (_gate) return _citations.ToArray();
+        }
+    }
 
     /// <summary>累积引用并返回与 <paramref name="chunks"/> 等长的全局序号（1 起）。</summary>
     public List<int> Add(IEnumerable<RetrievedChunk> chunks)
     {
-        var indexes = new List<int>();
-        foreach (var c in chunks)
-        {
-            if (_indexByChunk.TryGetValue(c.ChunkId, out var existing))
-            {
-                indexes.Add(existing);
-                continue;
-            }
+        // 先物化再进锁：入参可能是惰性序列，不在锁内枚举，避免把锁持有时间拖长
+        var incoming = chunks as IReadOnlyList<RetrievedChunk> ?? chunks.ToList();
+        var indexes = new List<int>(incoming.Count);
 
-            _citations.Add(new Citation(
-                c.ChunkId, c.DocumentId, c.FileName, c.Seq, c.Title,
-                InvocationTracker.Truncate(c.Content, ExcerptChars),
-                c.Score));
-            _indexByChunk[c.ChunkId] = _citations.Count; // 1-based，与前端展示一致
-            indexes.Add(_citations.Count);
+        lock (_gate)
+        {
+            foreach (var c in incoming)
+            {
+                if (_indexByChunk.TryGetValue(c.ChunkId, out var existing))
+                {
+                    indexes.Add(existing);
+                    continue;
+                }
+
+                _citations.Add(new Citation(
+                    c.ChunkId, c.DocumentId, c.FileName, c.Seq, c.Title,
+                    InvocationTracker.Truncate(c.Content, ExcerptChars),
+                    c.Score));
+                _indexByChunk[c.ChunkId] = _citations.Count; // 1-based，与前端展示一致
+                indexes.Add(_citations.Count);
+            }
         }
+
         return indexes;
     }
 }
