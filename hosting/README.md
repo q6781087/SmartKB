@@ -7,9 +7,9 @@
 - .NET 10 SDK 与运行时。
 - Aspire CLI `17.0.1`，运行 `aspire --version` 检查版本。
 - 已启动的 Docker Desktop（Linux 容器）。
-- Node.js 22 或 24，以及 PATH 中的 pnpm `12.26.0`。
+- Node.js 22 或 24，以及 PATH 中的 pnpm `12.29.0`。
 
-AppHost 使用普通 `Microsoft.NET.Sdk` 和五个 `17.0.1` 的 Aspire 包：`Aspire.Hosting.AppHost`、`Aspire.Hosting.Dotnet`、`Aspire.Hosting.JavaScript`、`Aspire.Hosting.PostgreSQL`、`Aspire.Hosting.Docker`。宿主测试单独引用 `17.0.0` 的 `Aspire.Hosting.Testing`。无需已弃用的 `Aspire.AppHost.Sdk`。
+AppHost 使用普通 `Microsoft.NET.Sdk` 和五个 `17.0.1` 的 Aspire 包：`Aspire.Hosting.AppHost`、`Aspire.Hosting.Dotnet`、`Aspire.Hosting.JavaScript`、`Aspire.Hosting.PostgreSQL`、`Aspire.Hosting.Docker`。宿主测试同样引用 `17.0.1` 的 `Aspire.Hosting.Testing`。无需已弃用的 `Aspire.AppHost.Sdk`。
 
 ## 启动
 

@@ -2,7 +2,7 @@
 
 ![SmartKB](docs/assets/banner.svg)
 
-可私有化交付的企业知识库智能问答系统：上传文档、配置字段与权限，提供带出处的智能问答与 Excel 台账查询。基于 .NET 10 + Microsoft Agent Framework + PostgreSQL（pgvector）构建，前端使用 Vue 3.5.43，包管理统一使用 pnpm 12.26.0。
+可私有化交付的企业知识库智能问答系统：上传文档、配置字段与权限，提供带出处的智能问答与 Excel 台账查询。基于 .NET 10 + Microsoft Agent Framework + PostgreSQL（pgvector）构建，前端使用 Vue 3.5.47，包管理统一使用 pnpm 12.29.0。
 
 > API 启动时自动应用 EF Core 迁移并初始化角色与管理员。部署细节见 [部署文档](deploy/部署文档.md)，更新部署见 [重新发布手册](deploy/重新发布手册.md)；测试结果以当前版本执行 `dotnet test SmartKB.slnx` 的输出为准。
 
@@ -14,7 +14,7 @@
 - 混合检索（可开关）：pgvector 向量路（HNSW 余弦）+ PostgreSQL 全文关键词路（表达式 GIN 索引），RRF 融合
 - 可选重排：零依赖启发式 / OpenAI 兼容 `/rerank` API，外部失败自动降级，绝不中断问答
 - 元数据过滤：字段与操作符白名单校验，过滤条件在 SQL 层强制
-- 运行时配置：提示词、topK、温度、检索开关在后台「RAG 配置」热更新；**对话模型（Agnes / 智谱 / Ollama）同样支持运行时切换**，保存即生效
+- 运行时配置：提示词、topK、温度、检索开关在后台「RAG 配置」热更新；**对话与嵌入模型各自支持 Local / Online 运行时切换**，对话配置保存即生效，嵌入配置已有向量时需重建并应用
 
 **文档接入**
 - 上传后异步流水线：解析（docx / pdf / xlsx / txt / md）→ 切分（600 字 + 100 overlap）→ 向量化（1024 维，批 32）→ 入库，失败可重试
@@ -45,13 +45,13 @@
 | 层 | 选型 |
 |---|---|
 | 运行时 | .NET 10 (LTS) |
-| Agent 框架 | Microsoft Agent Framework（Microsoft.Agents.AI 1.28.0）+ `Microsoft.Extensions.AI` |
+| Agent 框架 | Microsoft Agent Framework（Microsoft.Agents.AI 1.29.0）+ `Microsoft.Extensions.AI` |
 | Web | ASP.NET Core WebApi + SignalR，JWT 认证 |
 | 数据库 | PostgreSQL 17 + pgvector（vector(1024)，HNSW 余弦 + 全文表达式 GIN） |
 | ORM | EF Core + Npgsql.EntityFrameworkCore.PostgreSQL |
 | 文档解析 | OpenXML SDK (docx) / PdfPig (pdf) / ClosedXML (xlsx)，全托管无外部依赖 |
-| 前端 | Vue 3.5.43 + Vite 6 + Element Plus + SignalR client + Pinia，Markdown 渲染经 DOMPurify 消毒 |
-| 前端包管理 | pnpm 12.26.0，`packageManager` 与安装脚本检查版本，`pnpm-lock.yaml` 锁定依赖 |
+| 前端 | Vue 3.5.47 + Vite 8.4.2 + Element Plus + SignalR client + Pinia，Markdown 渲染经 DOMPurify 消毒 |
+| 前端包管理 | pnpm 12.29.0，`packageManager` 与安装脚本检查版本，`pnpm-lock.yaml` 锁定依赖 |
 | 日志/监控 | Serilog（结构化 + TraceId）+ OpenTelemetry（OTLP 可选导出） |
 | 部署 | Docker Compose（db + api + web 三容器） |
 
@@ -102,7 +102,7 @@ SignalR Ask(sessionId, kbIds, question)
 
 ### Aspire 统一开发入口
 
-`hosting/SmartKB.AppHost` 使用 Aspire `17.0.1` 统一启动 pgvector 数据库、API 和 Vue/Vite 前端；`hosting/SmartKB.ServiceDefaults` 为 API 提供日志、指标、链路、服务发现与基础健康检查。需要 .NET 10 SDK、Aspire CLI `17.0.1`、Docker、Node.js 和 pnpm `12.26.0`。
+`hosting/SmartKB.AppHost` 使用 Aspire `17.0.1` 统一启动 pgvector 数据库、API 和 Vue/Vite 前端；`hosting/SmartKB.ServiceDefaults` 为 API 提供日志、指标、链路、服务发现与基础健康检查。需要 .NET 10 SDK、Aspire CLI `17.0.1`、Docker、Node.js 和 pnpm `12.29.0`。
 
 先按 [Aspire 开发与部署说明](hosting/README.md) 配置本机 User Secrets，再从仓库根目录执行：
 
@@ -128,11 +128,11 @@ docker compose --env-file .env -f deploy/docker-compose.yaml up -d --build
 
 打开 `http://localhost`（或 `WEB_PORT` 指定端口）登录。空库首次启动会创建默认管理员 `admin`，初始密码为 `.env` 中的 `ADMIN_INITIAL_PASSWORD`；Compose 要求该变量非空，**登录后立即修改**。修改此变量不会重置已有账号密码。
 
-前端镜像使用 pnpm `12.26.0` 执行冻结锁文件安装并构建静态资源，最终由 Nginx 托管。当前 Nginx 配置仅反代 `/api/` 与 `/hubs/`；对外使用 `/v1/` 网关或 `/health` 前，需补充对应反代配置。数据库与 API 端口默认不映射到宿主机。
+前端镜像使用 pnpm `12.29.0` 执行冻结锁文件安装并构建静态资源，最终由 Nginx 托管。当前 Nginx 配置仅反代 `/api/` 与 `/hubs/`；对外使用 `/v1/` 网关或 `/health` 前，需补充对应反代配置。数据库与 API 端口默认不映射到宿主机。
 
 ### 本地开发
 
-需要 .NET 10 SDK、Node.js 22 或 24、pnpm `12.26.0`，以及启用 pgvector 的 PostgreSQL 17。以下命令均从仓库根目录执行；API 与前端需在两个终端分别运行。
+需要 .NET 10 SDK、Node.js 22 或 24、pnpm `12.29.0`，以及启用 pgvector 的 PostgreSQL 17。以下命令均从仓库根目录执行；API 与前端需在两个终端分别运行。
 
 NuGet 包版本统一在根目录 `Directory.Packages.props` 中管理（CPM）；各项目的 `PackageReference` 只声明包名及引用属性，新增或调整版本时修改中央文件。
 
@@ -155,7 +155,7 @@ dotnet run --project src/SmartKB.Api --launch-profile http
 
 ```powershell
 # 3. 终端二：运行前端（Vite 代理 /api 与 /hubs 到 5219）
-pnpm --version  # 应输出 12.26.0
+pnpm --version  # 应输出 12.29.0
 pnpm -C web install --frozen-lockfile
 pnpm -C web run dev
 # 打开 http://localhost:5173
@@ -294,12 +294,12 @@ SmartKB/
 ├─ src/SmartKB.AI              AI 层：解析(docx/pdf/xlsx/txt/md + OCR) / 切分 / Embedding / RAG 检索（元数据过滤、
 │                              RRF 融合、重排）/ 追问改写 / MAF 编排器 / 配置化工具（定义校验、HTTP 执行器、
 │                              动态 AIFunction、注册表）/ 运行时模型切换（SwitchableChatClient）
-├─ src/SmartKB.Api             宿主：JWT、11 个控制器、SignalR Hub、全局审计过滤器、
+├─ src/SmartKB.Api             宿主：JWT、11 组 Minimal API 端点、SignalR Hub、全局审计过滤器、
 │                              Health/ 分项探活、Gateway/ OpenAI 网关、Ldap/ 目录服务
 ├─ tests/SmartKB.Tests         xUnit v3 单元测试与回归测试
 ├─ tests/SmartKB.Hosting.Tests Aspire 真实服务启动、前端代理及健康检查测试
-├─ web/                        Vue 3.5.43 前端：Chat（问答）/ Admin（管理后台 7 个面板）/ Login
-│  ├─ package.json             pnpm 12.26.0 版本声明与安装检查
+├─ web/                        Vue 3.5.47 前端：Chat（问答）/ Admin（管理后台 7 个面板）/ Login
+│  ├─ package.json             pnpm 12.29.0 版本声明与安装检查
 │  ├─ pnpm-lock.yaml           前端依赖锁文件
 │  └─ pnpm-workspace.yaml      允许 esbuild / vue-demi 执行构建脚本
 ├─ deploy/                     docker-compose.yaml / .env.example / publish.cs / 部署文档 / 重新发布手册
