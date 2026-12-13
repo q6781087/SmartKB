@@ -21,7 +21,7 @@
     "element-plus": "^2.9.3",
     "marked": "^15.0.6",
     "pinia": "^2.3.1",
-    "vue": "3.5.43",
+    "vue": "3.5.47",
     "vue-router": "^4.5.0"
   },
   "devDependencies": {
