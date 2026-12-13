@@ -30,7 +30,7 @@
 
       <!-- 消息区 -->
       <el-main class="chat-main">
-        <div ref="msgBox" class="msg-box">
+        <div ref="msgBox" class="msg-box" @scroll.passive="onMsgScroll">
           <el-empty v-if="messages.length === 0" description="向企业知识库提问，例如：XX合同的付款条件是什么？" />
           <div v-for="m in messages" :key="m.id" class="msg-row" :class="m.role === 1 ? 'user' : 'ai'">
             <div class="avatar">{{ m.role === 1 ? '我' : 'AI' }}</div>
@@ -58,6 +58,14 @@
           </div>
         </div>
 
+        <!-- 用户上翻阅读时不再强行拽回底部，改为显式的「回到底部」入口 -->
+        <transition name="jump-fade">
+          <el-button v-if="showJump" class="jump-bottom" circle type="primary"
+                     title="回到最新内容" @click="jumpToBottom">
+            <el-icon><ArrowDown /></el-icon>
+          </el-button>
+        </transition>
+
         <!-- 输入区 -->
         <div class="input-area">
           <el-input v-model="question" type="textarea" :rows="2" resize="none"
@@ -75,7 +83,7 @@
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Delete, Monitor, Plus, Promotion, SwitchButton } from '@element-plus/icons-vue'
+import { ArrowDown, Delete, Monitor, Plus, Promotion, SwitchButton } from '@element-plus/icons-vue'
 import * as signalR from '@microsoft/signalr'
 import { api } from '../api'
 import { useAuthStore } from '../stores/auth'
@@ -92,6 +100,13 @@ const messages = ref([])
 const question = ref('')
 const streaming = ref(false)
 const msgBox = ref(null)
+const showJump = ref(false)
+
+// 距底部多少像素内仍视为「紧跟最新内容」
+const STICK_PX = 80
+// 是否自动跟随新内容：用户主动上翻后置 false，回到底部或发新问题时恢复
+let stickToBottom = true
+let rafId = 0
 
 let hub = null
 
@@ -161,10 +176,43 @@ function buildHub() {
   hub.start().catch((e) => ElMessage.error(`SignalR 连接失败：${e.message}`))
 }
 
-function scrollToBottom() {
-  nextTick(() => {
-    if (msgBox.value) msgBox.value.scrollTop = msgBox.value.scrollHeight
+function distanceToBottom(el) {
+  return el.scrollHeight - el.scrollTop - el.clientHeight
+}
+
+// 用户滚动即决定是否继续跟随：离开底部就停止自动滚动，并露出「回到底部」
+function onMsgScroll() {
+  const el = msgBox.value
+  if (!el) return
+  stickToBottom = distanceToBottom(el) < STICK_PX
+  showJump.value = !stickToBottom
+}
+
+function jumpToBottom() {
+  stickToBottom = true
+  showJump.value = false
+  scrollToBottom(true)
+}
+
+// 流式每个 token 都会调用：合并到下一帧执行，避免长回答时每 token 一次强制布局
+function scrollToBottom(force = false) {
+  if (!force && !stickToBottom) {
+    showJump.value = true
+    return
+  }
+  if (rafId) cancelAnimationFrame(rafId)
+  rafId = requestAnimationFrame(() => {
+    rafId = 0
+    const el = msgBox.value
+    if (el) el.scrollTop = el.scrollHeight
   })
+}
+
+// 主动发问 / 切换会话：强制回到底部并恢复跟随
+function resetScroll() {
+  stickToBottom = true
+  showJump.value = false
+  nextTick(() => scrollToBottom(true))
 }
 
 // ---------- 会话 ----------
@@ -186,7 +234,7 @@ async function openSession(id) {
     content: m.content,
     citations: m.citationsJson ? JSON.parse(m.citationsJson) : null
   }))
-  scrollToBottom()
+  resetScroll()
 }
 
 async function removeSession(s) {
@@ -206,7 +254,7 @@ async function ask() {
   messages.value.push({ id: `a-${Date.now()}`, role: 2, content: '', streaming: true, citations: null })
   question.value = ''
   streaming.value = true
-  scrollToBottom()
+  resetScroll()
 
   try {
     await hub.invoke('Ask', currentSessionId.value, selectedKbIds.value, q)
@@ -253,6 +301,7 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   if (hub) hub.stop()
+  if (rafId) cancelAnimationFrame(rafId)
   window.removeEventListener('focus', onFocusRefresh)
   document.removeEventListener('visibilitychange', onFocusRefresh)
 })
@@ -260,6 +309,9 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .chat-page { height: 100%; }
+/* 纵向 flex 链上必须允许收缩：Element Plus 的 .el-container 只设了 min-width:0，
+   默认 min-height:auto 会让消息把整页顶长，滚动就落到 body 而不是消息区 */
+.chat-page > .el-container { min-height: 0; }
 .topbar {
   display: flex; align-items: center; justify-content: space-between;
   background: #1f3a5f; color: #fff; height: 56px;
@@ -268,8 +320,8 @@ onBeforeUnmount(() => {
 .topbar-right { display: flex; align-items: center; gap: 12px; }
 .user-name { color: #d7e3f4; }
 
-.sessions { background: #fff; border-right: 1px solid #e4e7ed; padding: 12px; display: flex; flex-direction: column; }
-.session-list { margin-top: 12px; overflow-y: auto; flex: 1; }
+.sessions { background: #fff; border-right: 1px solid #e4e7ed; padding: 12px; display: flex; flex-direction: column; min-height: 0; }
+.session-list { margin-top: 12px; overflow-y: auto; flex: 1; min-height: 0; }
 .session-item {
   display: flex; align-items: center; justify-content: space-between;
   padding: 10px 12px; border-radius: 6px; cursor: pointer; margin-bottom: 4px;
@@ -281,8 +333,9 @@ onBeforeUnmount(() => {
 .session-del { color: #bbb; flex-shrink: 0; }
 .session-del:hover { color: #f56c6c; }
 
-.chat-main { display: flex; flex-direction: column; padding: 0; }
-.msg-box { flex: 1; overflow-y: auto; padding: 20px 8%; }
+/* el-main 自带 overflow:auto，这里覆盖掉：整页只保留 .msg-box 一个滚动容器，避免双滚动条 */
+.chat-main { display: flex; flex-direction: column; padding: 0; min-height: 0; overflow: hidden; position: relative; }
+.msg-box { flex: 1; overflow-y: auto; padding: 20px 8%; min-height: 0; }
 
 .msg-row { display: flex; gap: 10px; margin-bottom: 18px; }
 .msg-row.user { flex-direction: row-reverse; }
@@ -295,6 +348,8 @@ onBeforeUnmount(() => {
 .bubble { max-width: 76%; border-radius: 10px; padding: 10px 14px; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
 .msg-row.user .bubble { background: #1f6feb; color: #fff; }
 .plain { white-space: pre-wrap; font-size: 14px; }
+/* 长串无空格的文本（如 PDF 导出的编号串）按任意位置断行，避免撑破气泡 */
+.plain, .md { overflow-wrap: anywhere; word-break: break-word; }
 
 .md { font-size: 14px; line-height: 1.7; }
 .md :deep(table) { border-collapse: collapse; margin: 8px 0; }
@@ -315,6 +370,15 @@ onBeforeUnmount(() => {
 }
 .citation-detail { font-size: 13px; color: #555; line-height: 1.7; max-height: 300px; overflow-y: auto; }
 
-.input-area { display: flex; gap: 10px; padding: 14px 8%; background: #fff; border-top: 1px solid #e4e7ed; align-items: flex-end; }
+.input-area { display: flex; gap: 10px; padding: 14px 8%; background: #fff; border-top: 1px solid #e4e7ed; align-items: flex-end; flex-shrink: 0; }
 .input-area .el-button { height: 54px; }
+
+/* 「回到底部」浮层：位置固定在消息区右下，不随内容滚动 */
+.jump-bottom {
+  position: absolute; left: 50%; bottom: 96px; z-index: 3;
+  transform: translateX(-50%);
+  box-shadow: 0 4px 12px rgba(31, 111, 235, .28);
+}
+.jump-fade-enter-active, .jump-fade-leave-active { transition: opacity .18s ease, transform .18s ease; }
+.jump-fade-enter-from, .jump-fade-leave-to { opacity: 0; transform: translate(-50%, 6px); }
 </style>
