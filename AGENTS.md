@@ -23,7 +23,7 @@
 
 SmartKB 是可私有化交付的企业知识库智能问答系统：上传文档 → 解析/切分/向量化 → 带出处的 RAG 问答；另含 Excel 台账结构化查询、配置化 HTTP 工具、OpenAI 兼容网关、LDAP/OCR 可选集成、审计与 AI 观测。
 
-默认交付形态是 Docker Compose 三容器：`db`（pgvector/pg17）+ `api`（ASP.NET Core :8080）+ `web`（Nginx :80）。Nginx 同源反代 `/api/`、`/hubs/`；**当前继续用 Nginx，不做 YARP 迁移**。
+默认交付形态是 Docker Compose 三容器：`db`（pgvector/pg17）+ `api`（ASP.NET Core :8080）+ `web`（Nginx :80）。Nginx 同源反代 `/api/`、`/hubs/`（WS 升级）、`/v1/`（SSE 不缓冲）、`/health`（精确匹配）；**当前继续用 Nginx，不做 YARP 迁移**。
 
 ### 1.2 当前工作分支
 
@@ -225,7 +225,7 @@ Llm:Embedding { Mode, BaseUrl, EmbeddingModel, EmbeddingDims, ApiKey }
 | 改 NuGet 版本 | `Directory.Packages.props` | CPM 下 `csproj` 禁止写 `Version`（NU1008）；测试工程如出现 EF Core 程序集混用，显式引用 EF Core 三件套 |
 | 改前端依赖 | `web/package.json` + `web/pnpm-lock.yaml` | 用 pnpm 12.29.0；`pnpm audit`、`pnpm peers check`、`pnpm build` |
 | 改架构图 | `docs/design/architecture.html` | 只保留这一份；不要恢复 `architecture-archify.html` 或 YARP 迁移文档 |
-| 改部署 | `deploy/docker-compose.yaml`、`deploy/.env.example`、`hosting/*` | Nginx 反代现状；密钥映射是否遗漏；`docker compose config --quiet` |
+| 改部署 | `deploy/docker-compose.yaml`、`deploy/.env.example`、`web/nginx.conf`、`hosting/*` | Nginx 反代四类前缀（`/api/` `/hubs/` `/v1/` `/health`）；改 `nginx.conf` 后必须重建 web 镜像（`restart` 不生效）；密钥映射是否遗漏；`docker compose config --quiet` |
 
 ---
 

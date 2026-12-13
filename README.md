@@ -132,7 +132,7 @@ docker compose --env-file .env -f deploy/docker-compose.yaml up -d --build
 
 打开 `http://localhost`（或 `WEB_PORT` 指定端口）登录。空库首次启动会创建默认管理员 `admin`，初始密码为 `.env` 中的 `ADMIN_INITIAL_PASSWORD`；Compose 要求该变量非空，**登录后立即修改**。修改此变量不会重置已有账号密码。
 
-前端镜像使用 pnpm `12.29.0` 执行冻结锁文件安装并构建静态资源，最终由 Nginx 托管。当前 Nginx 配置仅反代 `/api/` 与 `/hubs/`；对外使用 `/v1/` 网关或 `/health` 前，需补充对应反代配置。数据库与 API 端口默认不映射到宿主机。
+前端镜像使用 pnpm `12.29.0` 执行冻结锁文件安装并构建静态资源，最终由 Nginx 托管。Nginx 反代四类路径：`/api/`、`/hubs/`（WebSocket 升级）、`/v1/`（关闭 `proxy_buffering` 与 gzip、读超时 300s，保证 SSE 逐块下发）、`/health`（精确匹配，避免被 SPA 回退成 index.html）。OpenAI 网关与健康检查因此可直接经前端端口访问。数据库与 API 端口默认不映射到宿主机。
 
 ### 本地开发
 
