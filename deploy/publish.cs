@@ -95,21 +95,27 @@ static class Release
 
             Console.WriteLine("[6/6] Verifying services...");
             await RemoteAsync(options, $"cd ~/smartkb && {Compose} ps", cancellation.Token);
-            // The web server can serve the SPA at /health. The protected API must also answer 401.
+            // /health 不能用状态码判定：SPA 回退同样返回 200，所以要校验响应体是 API 的 JSON。
+            // /api/kbs 未带令牌必须是 401；/v1/models 网关开启是 401、关闭是 503，
+            // 拿到 200 说明请求被 SPA 回退成 index.html，即 nginx 少了 /v1/ 反代。
             await RemoteAsync(options, """
                 set -eu
                 attempt=0
                 while [ "$attempt" -lt 30 ]; do
-                  health=$(curl -s -o /dev/null -w '%{http_code}' http://localhost/health || true)
+                  body=$(curl -s http://localhost/health || true)
                   api=$(curl -s -o /dev/null -w '%{http_code}' http://localhost/api/kbs || true)
-                  if [ "$health" = 200 ] && [ "$api" = 401 ]; then
-                    printf 'health: %s\napi: %s\n' "$health" "$api"
+                  v1=$(curl -s -o /dev/null -w '%{http_code}' http://localhost/v1/models || true)
+                  case "$body" in *'"checks"'*) health_ok=1 ;; *) health_ok=0 ;; esac
+                  case "$v1" in 401|503) v1_ok=1 ;; *) v1_ok=0 ;; esac
+                  if [ "$health_ok" = 1 ] && [ "$api" = 401 ] && [ "$v1_ok" = 1 ]; then
+                    printf 'health: json ok\napi: %s\nv1: %s\n' "$api" "$v1"
                     exit 0
                   fi
                   attempt=$((attempt + 1))
                   sleep 2
                 done
-                printf 'Verification failed: health=%s api=%s\n' "$health" "$api" >&2
+                printf 'Verification failed: health_json=%s api=%s v1=%s\n' \
+                  "$health_ok" "$api" "$v1" >&2
                 exit 1
                 """, cancellation.Token);
             Console.WriteLine("[OK] Release finished.");
@@ -162,7 +168,7 @@ static class Release
         Console.WriteLine($"[DRYRUN] Remote: cd ~/smartkb && {Compose} config --quiet");
         Console.WriteLine($"[DRYRUN] Remote: cd ~/smartkb && {Compose} up -d --build {options.Target}".TrimEnd());
         Console.WriteLine($"[DRYRUN] Remote: cd ~/smartkb && {Compose} ps");
-        Console.WriteLine("[DRYRUN] Verify HTTP /health=200 and /api/kbs=401.");
+        Console.WriteLine("[DRYRUN] Verify HTTP /health returns API JSON, /api/kbs=401, /v1/models=401|503.");
     }
 
     private static void CreatePackage(Options options, CancellationToken ct)
