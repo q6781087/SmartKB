@@ -57,7 +57,6 @@ SmartKB/
 ├─ Directory.Packages.props          NuGet CPM 中央版本（唯一改版本的位置）
 ├─ NuGet.Config                      仓库级 NuGet 源（nuget.org）
 ├─ aspire.config.json                Aspire CLI 的 AppHost 入口
-├─ design-qa.md                      前端 UI 设计/响应式验证记录（偏历史记录，不是接口契约）
 ├─ hosting/
 │  ├─ SmartKB.AppHost                Aspire 编排：pgvector / API / Vite / Compose 发布
 │  └─ SmartKB.ServiceDefaults        API 共享日志、指标、链路、服务发现、健康端点
@@ -286,4 +285,3 @@ git status --short --branch
 - `hosting/README.md` — Aspire 启动、User Secrets、Compose 发布、宿主测试
 - `deploy/部署文档.md` / `deploy/重新发布手册.md` — 生产部署与 Windows → Linux 发布
 - `docs/design/architecture.html` — 交互式架构图
-- `design-qa.md` — 前端 UI/响应式验证历史，可作为界面约定参考，不作为接口契约
