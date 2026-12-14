@@ -27,9 +27,9 @@ public static class DependencyInjection
         services.AddScoped<ModelConfigurationMigration>();
         services.AddScoped<EmbeddingRebuildService>();
         services.AddHostedService<EmbeddingRebuildHost>();
-        services.AddScoped<ISettingsService, SettingsService>();
-        services.AddScoped<IRagSettingsProvider>(sp => sp.GetRequiredService<ISettingsService>());
-        services.AddScoped<ILlmSettingsProvider>(sp => sp.GetRequiredService<ISettingsService>());
+        services.AddScoped<SettingsService>();
+        services.AddScoped<IRagSettingsProvider>(sp => sp.GetRequiredService<SettingsService>());
+        services.AddScoped<ILlmSettingsProvider>(sp => sp.GetRequiredService<SettingsService>());
         return services;
     }
 }

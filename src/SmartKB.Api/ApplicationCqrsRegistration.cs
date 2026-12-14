@@ -1,6 +1,8 @@
+using FluentValidation;
 using HandlerR.DependencyInjection;
 using HandlerR.FluentValidation;
 using SmartKB.Application.Features.AgentTools;
+using SmartKB.Application.Features.Settings;
 
 namespace SmartKB.Api;
 
@@ -10,6 +12,7 @@ public static class ApplicationCqrsRegistration
     public static IServiceCollection AddApplicationCqrs(this IServiceCollection services)
     {
         services.AddAgentToolValidators();
+        services.AddScoped<IValidator<UpdateSettingsCommand>, UpdateSettingsValidator>();
         services.AddHandlerR(config =>
         {
             config.RegisterFrom(typeof(SmartKB.Application.DependencyInjection).Assembly);

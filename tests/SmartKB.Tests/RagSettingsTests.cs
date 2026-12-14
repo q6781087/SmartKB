@@ -1,7 +1,7 @@
 using System.Text.Json;
-using Microsoft.Extensions.Configuration;
 using SmartKB.Abstractions.Configuration;
 using SmartKB.Application;
+using SmartKB.Application.Features.Settings;
 using SmartKB.Application.Services;
 
 namespace SmartKB.Tests;
@@ -21,13 +21,6 @@ public class RagSettingsTests
             result[key] = doc.RootElement.Clone();
         }
         return result;
-    }
-
-    private static SettingsService NewService()
-    {
-        var db = TestDb.Create();
-        return new(new SettingsStore(db), new EmbeddingRebuildStore(db),
-            new ConfigurationBuilder().Build(), new SettingsCache());
     }
 
     [Fact]
@@ -128,24 +121,37 @@ public class RagSettingsTests
     }
 
     [Fact]
+    public void 保存前启动的慢查询不能覆盖提交后的缓存()
+    {
+        var cache = new SettingsCache();
+        var oldVersion = cache.Version;
+        cache.Invalidate();
+        var saved = cache.Set(RagDefaults.Instance with { TopK = 17 }, cache.Version);
+        var stale = cache.Set(RagDefaults.Instance, oldVersion);
+        Assert.Equal(oldVersion, stale.Version);
+        Assert.Same(saved, cache.Get());
+        Assert.Equal(17, cache.Get()!.TopK);
+    }
+
+    [Fact]
     public async Task 更新_未知键与非法值_抛业务异常且不落库()
     {
-        var svc = NewService();
+        using var scope = new CqrsTestScope(isAdmin: true);
 
-        await Assert.ThrowsAsync<BusinessRuleException>(() =>
-            svc.UpdateAsync(O(("evil.key", "1")), TestContext.Current.CancellationToken));
-        await Assert.ThrowsAsync<BusinessRuleException>(() =>
-            svc.UpdateAsync(O(("rag.top_k", "\"abc\"")), TestContext.Current.CancellationToken));
-        await Assert.ThrowsAsync<BusinessRuleException>(() =>
-            svc.UpdateAsync(O(("rag.top_k", "999")), TestContext.Current.CancellationToken));
-        await Assert.ThrowsAsync<BusinessRuleException>(() =>
-            svc.UpdateAsync(O(("rag.rerank_provider", "\"Unknown\"")), TestContext.Current.CancellationToken));
-        await Assert.ThrowsAsync<BusinessRuleException>(() =>
-            svc.UpdateAsync(O(("rag.temperature", "3.5")), TestContext.Current.CancellationToken));
-        await Assert.ThrowsAsync<BusinessRuleException>(() =>
-            svc.UpdateAsync(new Dictionary<string, JsonElement>(), TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<BusinessRuleException>(async () =>
+            await scope.Sender.SendAsync(new UpdateSettingsCommand(O(("evil.key", "1"))), TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<BusinessRuleException>(async () =>
+            await scope.Sender.SendAsync(new UpdateSettingsCommand(O(("rag.top_k", "\"abc\""))), TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<BusinessRuleException>(async () =>
+            await scope.Sender.SendAsync(new UpdateSettingsCommand(O(("rag.top_k", "999"))), TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<BusinessRuleException>(async () =>
+            await scope.Sender.SendAsync(new UpdateSettingsCommand(O(("rag.rerank_provider", "\"Unknown\""))), TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<BusinessRuleException>(async () =>
+            await scope.Sender.SendAsync(new UpdateSettingsCommand(O(("rag.temperature", "3.5"))), TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<BusinessRuleException>(async () =>
+            await scope.Sender.SendAsync(new UpdateSettingsCommand(new Dictionary<string, JsonElement>()), TestContext.Current.CancellationToken));
 
-        var all = await svc.GetAllAsync(TestContext.Current.CancellationToken);
+        var all = await scope.Sender.SendAsync(new GetSettingsQuery(), TestContext.Current.CancellationToken);
         Assert.Equal(RagDefaults.Instance.TopK, all.Effective.TopK);
         Assert.All(all.Items, i => Assert.Equal("default", i.Source));
     }
@@ -153,18 +159,18 @@ public class RagSettingsTests
     [Fact]
     public async Task 保存后_生效值立即变化且标记为数据库覆盖()
     {
-        var svc = NewService();
+        using var scope = new CqrsTestScope(isAdmin: true);
 
-        var effective = await svc.UpdateAsync(O(
+        var effective = await scope.Sender.SendAsync(new UpdateSettingsCommand(O(
             ("rag.top_k", "12"),
             ("rag.system_prompt", "\"只依据合同回答\""),
-            ("rag.hybrid_enabled", "true")), TestContext.Current.CancellationToken);
+            ("rag.hybrid_enabled", "true"))), TestContext.Current.CancellationToken);
 
         Assert.Equal(12, effective.TopK);
         Assert.Equal("只依据合同回答", effective.SystemPrompt);
         Assert.True(effective.HybridEnabled);
 
-        var all = await svc.GetAllAsync(TestContext.Current.CancellationToken);
+        var all = await scope.Sender.SendAsync(new GetSettingsQuery(), TestContext.Current.CancellationToken);
         Assert.Equal(12, all.Effective.TopK);
         Assert.Equal("database", all.Items.Single(i => i.Key == "rag.top_k").Source);
         Assert.Equal("default", all.Items.Single(i => i.Key == "rag.rerank_enabled").Source);
@@ -174,26 +180,26 @@ public class RagSettingsTests
     [Fact]
     public async Task null数值可保存_生效值回退默认()
     {
-        var svc = NewService();
-        await svc.UpdateAsync(O(("rag.temperature", "1.5")), TestContext.Current.CancellationToken);
-        Assert.Equal(1.5f, (await svc.GetAsync(TestContext.Current.CancellationToken)).Temperature);
+        using var scope = new CqrsTestScope(isAdmin: true);
+        await scope.Sender.SendAsync(new UpdateSettingsCommand(O(("rag.temperature", "1.5"))), TestContext.Current.CancellationToken);
+        Assert.Equal(1.5f, (await scope.Runtime.GetAsync(TestContext.Current.CancellationToken)).Temperature);
 
-        var effective = await svc.UpdateAsync(O(("rag.temperature", "null")), TestContext.Current.CancellationToken);
+        var effective = await scope.Sender.SendAsync(new UpdateSettingsCommand(O(("rag.temperature", "null"))), TestContext.Current.CancellationToken);
         Assert.Equal(RagDefaults.Instance.Temperature, effective.Temperature);
     }
 
     [Fact]
     public async Task 重置_删除全部覆盖并回到默认()
     {
-        var svc = NewService();
-        await svc.UpdateAsync(O(("rag.top_k", "20"), ("rag.rerank_enabled", "true")), TestContext.Current.CancellationToken);
-        Assert.Equal(20, (await svc.GetAsync(TestContext.Current.CancellationToken)).TopK);
+        using var scope = new CqrsTestScope(isAdmin: true);
+        await scope.Sender.SendAsync(new UpdateSettingsCommand(O(("rag.top_k", "20"), ("rag.rerank_enabled", "true"))), TestContext.Current.CancellationToken);
+        Assert.Equal(20, (await scope.Runtime.GetAsync(TestContext.Current.CancellationToken)).TopK);
 
-        var effective = await svc.ResetAsync(TestContext.Current.CancellationToken);
+        var effective = await scope.Sender.SendAsync(new ResetSettingsCommand(), TestContext.Current.CancellationToken);
         Assert.Equal(RagDefaults.Instance.TopK, effective.TopK);
         Assert.False(effective.RerankEnabled);
 
-        var all = await svc.GetAllAsync(TestContext.Current.CancellationToken);
+        var all = await scope.Sender.SendAsync(new GetSettingsQuery(), TestContext.Current.CancellationToken);
         Assert.All(all.Items, i => Assert.Equal("default", i.Source));
     }
 }

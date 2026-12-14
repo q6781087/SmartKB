@@ -53,7 +53,6 @@ builder.Services.AddSingleton<ILdapDirectory, LdapDirectoryService>();
 builder.Services.AddSingleton<IBearerTokenReader, AuthorizationHeaderBearerReader>();
 builder.Services.AddScoped<IGatewayAuthenticator, GatewayAuthenticator>();
 builder.Services.AddScoped<GatewayEndpoints>();
-builder.Services.AddScoped<SettingsEndpoints>();
 
 // 审计：字段推导与落库各只有一份，MVC 过滤器与服务未迁移/已迁移的 Minimal API 端点共用
 builder.Services.AddSingleton<IAuditLogWriter, AuditLogWriter>();

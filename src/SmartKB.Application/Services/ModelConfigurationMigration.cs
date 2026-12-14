@@ -26,7 +26,7 @@ public sealed class ModelConfigurationMigration(
         }
         foreach (var (key, value) in values)
         {
-            SettingsService.ValidateModelValue(key, value);
+            SettingValues.Validate(key, value);
             if (!await settings.AnyAsync(key, ct))
                 settings.Add(new SysSetting { Key = key, ValueJson = value.GetRawText(), Description = "模型配置首次迁移" });
         }

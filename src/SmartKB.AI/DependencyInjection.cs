@@ -43,6 +43,7 @@ public static class DependencyInjection
 
         // HttpClient 工厂（Chat 走 OpenAI SDK 自带客户端；Embedding 统一走这一个）
         services.AddHttpClient("llm-embedding");
+        services.AddSingleton<IModelConnectionTester, ModelConnectionTester>();
 
         // 配置化 HTTP 工具：禁止自动跟随重定向，避免绕过 Tools:AllowedHosts 白名单
         services.AddHttpClient("agent-tools")

@@ -218,10 +218,10 @@ Llm:Embedding { Mode, BaseUrl, EmbeddingModel, EmbeddingDims, ApiKey }
 |---|---|---|
 | 新增/修改 API | `src/SmartKB.Api/Endpoints/<X>Endpoints.cs`，`Program.cs` 的 `Map*Endpoints()` | 鉴权策略、审计过滤器、`ProblemDetails` 错误信封、Application Service 与 Abstractions 接口、测试 |
 | 改权限 | `KbAccessGuard.cs`、`Application/Features/Permissions/*`、`Application/Features/KnowledgeBases/*` | `RetrievalStore` / `DocumentStore` / `LedgerStore` 同源过滤；`KbPanel.vue` 授权 UI；建库和创建者 Manage 授权原子提交，文档计数按 `KbId` |
-| 改 LLM 配置 | `Abstractions/Configuration/LlmSettings.cs`、`AI/Chat/*`、`AI/Embedding/*` | `SettingsService.cs`、`SettingsPanel.vue`、`.env.example`、`docker-compose.yaml`；密钥不入库 |
+| 改 LLM 配置 | `Application/Features/Settings/*`、`Abstractions/Configuration/LlmSettings.cs`、`AI/ModelConnectionTester.cs` | `SettingValues.cs`、`SettingsService.cs`、`AI/Chat/*`、`AI/Embedding/*`、`SettingsPanel.vue`、`.env.example`、`docker-compose.yaml`；密钥不入库 |
 | 改切分/解析 | `AI/Chunking/TextChunker.cs`、`AI/Parsing/*` | `HistoryAndParsingTests.cs`、`TextChunkerTests.cs`、文档状态流转 |
 | 改向量/重建 | `EmbeddingRebuildService.cs`、`EmbeddingModelLock.cs`、相关 Store/迁移 | 1024 维约束、引用与授权不变、失败保留旧向量、进程重启恢复 |
-| 改 CQRS 注册 | `Api/ApplicationCqrsRegistration.cs` 统一注册 HandlerR 与 FluentValidation，处理器位于 `Application/Features/*` | 工具、文档、知识库和权限共用同一管线，测试使用相同的 `AddApplicationCqrs()` |
+| 改 CQRS 注册 | `Api/ApplicationCqrsRegistration.cs` 统一注册 HandlerR 与 FluentValidation，处理器位于 `Application/Features/*` | 工具、文档、知识库、权限、配置和模型管理共用同一管线，测试使用相同的 `AddApplicationCqrs()` |
 | 改文档管理 | `Api/Endpoints/DocumentEndpoints.cs`、`Application/Features/Documents/*` | 先校验库权限与文档归属，再处理授权名单；上传和重试先建档或更新状态再入队，删除需持有模型独占锁 |
 | 改工具注册/执行 | `AI/Tools/*`、`Application/Features/AgentTools/*`（HandlerR 命令、查询与校验）、`Abstractions/Tools/AgentToolDefinition.cs` | host 白名单、密钥变量名、响应截断、审批日志、`ToolsPanel.vue` |
 | 改 NuGet 版本 | `Directory.Packages.props` | CPM 下 `csproj` 禁止写 `Version`（NU1008）；测试工程如出现 EF Core 程序集混用，显式引用 EF Core 三件套 |

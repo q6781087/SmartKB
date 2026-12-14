@@ -446,6 +446,106 @@ public sealed class MinimalApiEndpointTests
         Assert.Equal("无权管理知识库 10", problem.GetProperty("message").GetString());
     }
 
+    [Theory]
+    [InlineData("GET", "")]
+    [InlineData("PUT", "")]
+    [InlineData("POST", "/reset")]
+    [InlineData("POST", "/models/test")]
+    [InlineData("POST", "/models/rebuild")]
+    [InlineData("POST", "/models/cancel")]
+    public async Task 配置接口在参数校验前拒绝非系统管理员(string method, string suffix)
+    {
+        await using var app = CreateApp(out _);
+        var ct = TestContext.Current.CancellationToken;
+        await app.StartAsync(ct);
+        using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+        client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, "manager");
+        client.DefaultRequestHeaders.Add(TestAuthHandler.ManagerHeader, "true");
+        using var request = new HttpRequestMessage(new HttpMethod(method), "/api/settings" + suffix);
+        if (method == "PUT") request.Content = JsonContent.Create(new { });
+        if (suffix == "/models/test") request.Content = JsonContent.Create(new ModelTestRequest("bad", "", "", ""));
+        using var response = await client.SendAsync(request, ct);
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
+        Assert.Equal(ProblemResponse.ForbiddenMessage, problem.GetProperty("message").GetString());
+    }
+
+    [Fact]
+    public async Task 配置保存重置及模型命令保留响应和审计契约()
+    {
+        await using var app = CreateApp(out var audit);
+        var ct = TestContext.Current.CancellationToken;
+        await app.StartAsync(ct);
+        using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+        client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, "admin");
+        client.DefaultRequestHeaders.Add(TestAuthHandler.AdminHeader, "true");
+        await using var scope = app.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SmartKbDbContext>();
+        db.Chunks.Add(new KbChunk { Content = "已有向量" });
+        await db.SaveChangesAsync(ct);
+
+        const string path = "/api/settings";
+        var updates = new Dictionary<string, object> { ["rag.top_k"] = 12, ["llm.embedding.model"] = "pending-model" };
+        using var save = await client.PutAsJsonAsync(path, updates, ct);
+        save.EnsureSuccessStatusCode();
+        var saved = await save.Content.ReadFromJsonAsync<JsonElement>(ct);
+        Assert.Equal(12, saved.GetProperty("effective").GetProperty("topK").GetInt32());
+        var all = await client.GetFromJsonAsync<SettingsResponse>(path, ct);
+        Assert.Equal("pending", all!.EmbeddingRebuild!.Status);
+        Assert.NotEqual("pending-model", all.Llm.EmbeddingModel);
+        using var cancel = await client.PostAsync(path + "/models/cancel", null, ct);
+        cancel.EnsureSuccessStatusCode();
+        using var reset = await client.PostAsync(path + "/reset", null, ct);
+        Assert.Equal(RagDefaults.Instance.TopK, (await reset.Content.ReadFromJsonAsync<RagSettings>(ct))!.TopK);
+        using var retry = await client.PutAsJsonAsync(path, updates, ct);
+        retry.EnsureSuccessStatusCode();
+        using var queue = await client.PostAsync(path + "/models/rebuild", null, ct);
+        Assert.Equal(HttpStatusCode.Accepted, queue.StatusCode);
+        Assert.Equal("queued", (await client.GetFromJsonAsync<SettingsResponse>(path, ct))!.EmbeddingRebuild!.Status);
+        using var probe = await client.PostAsJsonAsync(path + "/models/test",
+            new ModelTestRequest("embedding", "Local", "http://model.test/v1", "other"), ct);
+        Assert.True((await probe.Content.ReadFromJsonAsync<ModelTestResultDto>(ct))!.Success);
+        Assert.Equal(["update_settings", "cancel_embedding_rebuild", "reset_settings", "update_settings",
+            "rebuild_embedding", "test_model"], audit.Entries.Select(e => e.Action));
+    }
+
+    [Fact]
+    public async Task 配置重复键与模型测试错误保留各自的响应格式()
+    {
+        await using var app = CreateApp(out _);
+        var ct = TestContext.Current.CancellationToken;
+        await app.StartAsync(ct);
+        using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+        client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, "admin");
+        client.DefaultRequestHeaders.Add(TestAuthHandler.AdminHeader, "true");
+        using var empty = await client.PutAsJsonAsync("/api/settings", new { }, ct);
+        Assert.Equal(HttpStatusCode.BadRequest, empty.StatusCode);
+        var original = await empty.Content.ReadFromJsonAsync<JsonElement>(ct);
+        Assert.Equal("Business Rule Violation", original.GetProperty("title").GetString());
+        Assert.Equal("没有需要更新的配置项", original.GetProperty("message").GetString());
+        Assert.Equal("没有需要更新的配置项", original.GetProperty("detail").GetString());
+        Assert.False(original.TryGetProperty("errors", out _));
+        using var duplicate = await client.PutAsJsonAsync("/api/settings",
+            new Dictionary<string, int> { ["rag.top_k"] = 10, ["RAG.TOP_K"] = 20 }, ct);
+        Assert.Equal(HttpStatusCode.BadRequest, duplicate.StatusCode);
+        var problem = await duplicate.Content.ReadFromJsonAsync<JsonElement>(ct);
+        Assert.Contains("重复", problem.GetProperty("errors").GetProperty("updates")[0].GetString());
+        const string path = "/api/settings/models/test";
+        var input = new ModelTestRequest("embedding", "Online", "http://model.test/v1", "embed");
+        using var invalidKind = await client.PostAsJsonAsync(path, input with { Kind = "other" }, ct);
+        Assert.Equal(HttpStatusCode.BadRequest, invalidKind.StatusCode);
+        var error = await invalidKind.Content.ReadFromJsonAsync<JsonElement>(ct);
+        Assert.Equal("模型类型须为 chat 或 embedding", error.GetProperty("message").GetString());
+        using var invalid = await client.PostAsJsonAsync(path, input with { Dimensions = 768 }, ct);
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        Assert.Equal("invalid_configuration", (await invalid.Content.ReadFromJsonAsync<ModelTestResultDto>(ct))!.Code);
+        using var missingKey = await client.PostAsJsonAsync(path, input, ct);
+        Assert.Equal(HttpStatusCode.OK, missingKey.StatusCode);
+        Assert.Equal("missing_api_key", (await missingKey.Content.ReadFromJsonAsync<ModelTestResultDto>(ct))!.Code);
+        var all = await client.GetFromJsonAsync<SettingsResponse>("/api/settings", ct);
+        Assert.All(all!.Items, item => Assert.Equal("default", item.Source));
+    }
+
     [Fact]
     public async Task 知识库角色粗筛和对象级授权分别生效_管理者只能操作自己管理的库()
     {
@@ -539,10 +639,11 @@ public sealed class MinimalApiEndpointTests
         builder.Services.AddScoped<IAgentToolCacheInvalidator, AgentToolRegistry>();
         builder.Services.AddScoped<IHttpToolExecutor>(_ => throw new InvalidOperationException("禁止真实上游调用"));
         builder.Services.AddApplicationCqrs();
-        builder.Services.AddScoped<ISettingsService>(_ => null!);
-        builder.Services.AddScoped<EmbeddingRebuildService>(_ => null!);
-        builder.Services.AddScoped<SettingsEndpoints>(_ => null!);
-        builder.Services.AddScoped<IHttpClientFactory>(_ => null!);
+        builder.Services.AddScoped<ISettingsStore, SettingsStore>();
+        builder.Services.AddScoped<IEmbeddingRebuildStore, EmbeddingRebuildStore>();
+        builder.Services.AddSingleton<SettingsCache>();
+        builder.Services.AddScoped<SettingsService>();
+        builder.Services.AddSingleton<IModelConnectionTester, StubModelTester>();
         builder.Services.AddSingleton(new LlmOptions());
 
         // 网关：只需 options + 未就绪的鉴权器，其余依赖在 503 短路前不会被触达
@@ -582,6 +683,12 @@ public sealed class MinimalApiEndpointTests
     private static IResult ThrowUnhandled() => throw new InvalidOperationException("内部堆栈细节不应外泄");
 
     // ---------- 桩 ----------
+
+    private sealed class StubModelTester : IModelConnectionTester
+    {
+        public Task<ModelProbeOutcome> TestAsync(string kind, LlmOptions options, CancellationToken ct) =>
+            Task.FromResult(ModelProbeOutcome.Success);
+    }
 
     private sealed class TestAuthHandler(
         IOptionsMonitor<AuthenticationSchemeOptions> options,

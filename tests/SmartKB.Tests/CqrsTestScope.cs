@@ -1,6 +1,7 @@
 using HandlerR.Abstractions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using SmartKB.Abstractions.Configuration;
 using SmartKB.AI.Tools;
 using SmartKB.Api;
 using SmartKB.Application;
@@ -19,10 +20,13 @@ internal sealed class CqrsTestScope : IDisposable
     public ISender Sender => scope.ServiceProvider.GetRequiredService<ISender>();
     public IAgentToolRegistry Registry => scope.ServiceProvider.GetRequiredService<AgentToolRegistry>();
 
+    public SettingsService Runtime => scope.ServiceProvider.GetRequiredService<SettingsService>();
+    public SettingsCache Cache => scope.ServiceProvider.GetRequiredService<SettingsCache>();
+
     public List<long> Enqueued { get; } = [];
 
     public CqrsTestScope(string? allowedHosts = null, SmartKbDbContext? db = null,
-        long userId = 1, bool isAdmin = false, string? storagePath = null)
+        long userId = 1, bool isAdmin = false, string? storagePath = null, LlmOptions? baseline = null)
     {
         var services = new ServiceCollection();
         services.AddLogging();
@@ -48,6 +52,12 @@ internal sealed class CqrsTestScope : IDisposable
         services.AddScoped<AgentToolRegistry>();
         services.AddScoped<IAgentToolCacheInvalidator>(sp => sp.GetRequiredService<AgentToolRegistry>());
         services.AddSingleton<IHttpToolExecutor, FakeExecutor>();
+        services.AddSingleton(baseline ?? new LlmOptions());
+        services.AddSingleton<SettingsCache>();
+        services.AddScoped<SettingsService>();
+        services.AddScoped<ISettingsStore, SettingsStore>();
+        services.AddScoped<IEmbeddingRebuildStore, EmbeddingRebuildStore>();
+        services.AddSingleton<IModelConnectionTester, NoModelCalls>();
         services.AddApplicationCqrs();
         provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
         scope = provider.CreateScope();
@@ -57,6 +67,12 @@ internal sealed class CqrsTestScope : IDisposable
     {
         scope.Dispose();
         provider.Dispose();
+    }
+
+    private sealed class NoModelCalls : IModelConnectionTester
+    {
+        public Task<ModelProbeOutcome> TestAsync(string kind, LlmOptions options, CancellationToken ct) =>
+            throw new InvalidOperationException("禁止真实模型调用");
     }
 
     private sealed class RecordingQueue(List<long> ids) : IDocumentQueue

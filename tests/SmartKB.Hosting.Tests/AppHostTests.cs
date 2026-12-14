@@ -9,13 +9,17 @@ using Aspire.Hosting;
 using Aspire.Hosting.Testing;
 using Aspire.Hosting.ApplicationModel;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 using Pgvector.EntityFrameworkCore;
+using SmartKB.Abstractions.Configuration;
 using SmartKB.Application;
 using SmartKB.Application.Dtos;
 using SmartKB.Application.Features.KnowledgeBases;
+using SmartKB.Application.Features.Settings;
+using SmartKB.Application.Services;
 using SmartKB.Domain.Entities;
 using SmartKB.Domain.Enums;
 using SmartKB.Hosting;
@@ -132,6 +136,49 @@ public sealed class AppHostFixture : IAsyncLifetime
 [Trait("Category", "Hosting")]
 public sealed class AppHostTests(AppHostFixture fixture)
 {
+    private sealed class SettingsAdmin : ICurrentUser
+    {
+        public long UserId => 1;
+        public bool IsAuthenticated => true;
+        public bool IsAdmin => true;
+    }
+
+    [Fact]
+    public async Task 配置写入失败时暂存任务一并回滚且缓存不失效()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var connection = await fixture.App.GetConnectionStringAsync("smartkb", ct);
+        var options = new DbContextOptionsBuilder<SmartKbDbContext>()
+            .UseNpgsql(connection, o => o.UseVector()).Options;
+        await using var db = new SmartKbDbContext(options);
+        // 同一连接上的临时表只对本测试可见，不触碰宿主配置，后台工作者也看不到测试任务。
+        await db.Database.OpenConnectionAsync(ct);
+        await db.Database.ExecuteSqlRawAsync("""
+            CREATE TEMP TABLE kb_chunks AS SELECT 1 AS "Id";
+            CREATE TEMP TABLE sys_embedding_rebuild_jobs (LIKE public.sys_embedding_rebuild_jobs INCLUDING ALL);
+            CREATE TEMP TABLE sys_settings (LIKE public.sys_settings INCLUDING ALL,
+                CONSTRAINT fail_rag_write CHECK ("Key" <> 'rag.top_k'));
+            """, ct);
+        var cache = new SettingsCache();
+        var store = new SettingsStore(db);
+        var runtime = new SettingsService(store, new ConfigurationBuilder().Build(), cache, new LlmOptions());
+        var original = await runtime.GetAsync(ct);
+        var handler = new SettingsCommandHandler(store, new EmbeddingRebuildStore(db), runtime, cache, new SettingsAdmin());
+        var command = new UpdateSettingsCommand(new Dictionary<string, JsonElement>
+        {
+            ["llm.embedding.model"] = JsonSerializer.SerializeToElement("new-embedding"),
+            ["rag.top_k"] = JsonSerializer.SerializeToElement(17)
+        });
+        var error = await Assert.ThrowsAsync<DbUpdateException>(async () => await handler.HandleAsync(command, ct));
+        Assert.Equal("fail_rag_write", Assert.IsType<PostgresException>(error.InnerException).ConstraintName);
+        Assert.Single(db.EmbeddingRebuildJobs.Local);
+        db.ChangeTracker.Clear();
+        Assert.False(await db.EmbeddingRebuildJobs.AnyAsync(ct));
+        Assert.False(await db.Settings.AnyAsync(ct));
+        Assert.Equal(original.Version, cache.Version);
+        Assert.Same(original, cache.Get());
+    }
+
     private sealed class MissingCreator : ICurrentUser
     {
         public long UserId => -1;
