@@ -221,7 +221,7 @@ Llm:Embedding { Mode, BaseUrl, EmbeddingModel, EmbeddingDims, ApiKey }
 | 改 LLM 配置 | `Abstractions/Configuration/LlmSettings.cs`、`AI/Chat/*`、`AI/Embedding/*` | `SettingsService.cs`、`SettingsPanel.vue`、`.env.example`、`docker-compose.yaml`；密钥不入库 |
 | 改切分/解析 | `AI/Chunking/TextChunker.cs`、`AI/Parsing/*` | `HistoryAndParsingTests.cs`、`TextChunkerTests.cs`、文档状态流转 |
 | 改向量/重建 | `EmbeddingRebuildService.cs`、`EmbeddingModelLock.cs`、相关 Store/迁移 | 1024 维约束、引用与授权不变、失败保留旧向量、进程重启恢复 |
-| 改工具注册/执行 | `AI/Tools/*`、`Application/Services/AgentToolService.cs` | host 白名单、密钥变量名、响应截断、审批日志、`ToolsPanel.vue` |
+| 改工具注册/执行 | `AI/Tools/*`、`Application/Features/AgentTools/*`（HandlerR 命令、查询与校验）、`Api/AgentToolRegistration.cs` | host 白名单、密钥变量名、响应截断、审批日志、`ToolsPanel.vue` |
 | 改 NuGet 版本 | `Directory.Packages.props` | CPM 下 `csproj` 禁止写 `Version`（NU1008）；测试工程如出现 EF Core 程序集混用，显式引用 EF Core 三件套 |
 | 改前端依赖 | `web/package.json` + `web/pnpm-lock.yaml` | 用 pnpm 12.29.0；`pnpm audit`、`pnpm peers check`、`pnpm build` |
 | 改架构图 | `docs/design/architecture.html` | 只保留这一份；不要恢复 `architecture-archify.html` 或 YARP 迁移文档 |

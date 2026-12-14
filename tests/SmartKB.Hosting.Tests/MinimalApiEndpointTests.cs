@@ -8,12 +8,17 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using SmartKB.Abstractions.Auth;
 using SmartKB.Abstractions.Configuration;
+using SmartKB.Abstractions.Persistence;
+using SmartKB.Abstractions.Tools;
+using SmartKB.AI.Tools;
+using SmartKB.Api;
 using SmartKB.Api.Audit;
 using SmartKB.Api.Endpoints;
 using SmartKB.Api.Gateway;
@@ -22,6 +27,8 @@ using SmartKB.Application;
 using SmartKB.Application.Dtos;
 using SmartKB.Application.Services;
 using SmartKB.Domain.Entities;
+using SmartKB.Infrastructure;
+using SmartKB.Infrastructure.Persistence;
 
 namespace SmartKB.Hosting.Tests;
 
@@ -311,6 +318,49 @@ public sealed class MinimalApiEndpointTests
         Assert.Contains("网关未启用", error.GetProperty("message").GetString());
     }
 
+    [Fact]
+    public async Task 工具校验先鉴权再返回字段错误且不写入()
+    {
+        await using var app = CreateApp(out _);
+        var ct = TestContext.Current.CancellationToken;
+        await app.StartAsync(ct);
+        using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+        client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, "tester");
+        var invalid = new { displayName = " ", urlTemplate = new string('x', 1001) };
+        using var denied = await client.PostAsJsonAsync("/api/agent-tools", invalid, ct);
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+
+        client.DefaultRequestHeaders.Add(TestAuthHandler.AdminHeader, "true");
+        using var response = await client.PostAsJsonAsync("/api/agent-tools", invalid, ct);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
+        var errors = problem.GetProperty("errors");
+        Assert.Equal("显示名称须在 1–128 字之间", problem.GetProperty("message").GetString());
+        Assert.Equal(problem.GetProperty("message").GetString(), errors.GetProperty("displayName")[0].GetString());
+        Assert.Contains("1000", errors.GetProperty("urlTemplate")[0].GetString());
+        Assert.Empty((await client.GetFromJsonAsync<AgentToolDto[]>("/api/agent-tools", ct))!);
+    }
+
+    [Fact]
+    public async Task 工具写入后可跨请求查询且仅写操作记审计()
+    {
+        await using var app = CreateApp(out var writer);
+        var ct = TestContext.Current.CancellationToken;
+        await app.StartAsync(ct);
+        using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+        client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, "admin");
+        client.DefaultRequestHeaders.Add(TestAuthHandler.AdminHeader, "true");
+        var dto = new AgentToolUpsertDto("query_device", "查询设备", "查询设备详情", "GET",
+            "https://erp.internal/api/ping", null, "[]", null, null, null, null, 8, 4000, true, 0);
+        using var response = await client.PostAsJsonAsync("/api/agent-tools", dto, ct);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var created = await response.Content.ReadFromJsonAsync<AgentToolDto>(ct);
+        var tool = await client.GetFromJsonAsync<AgentToolDto>($"/api/agent-tools/{created!.Id}", ct);
+        Assert.Equal(dto.Name, tool!.Name);
+        Assert.Equal("create_tool", Assert.Single(writer.Entries).Action);
+    }
+
     // ---------- 组装最小 host ----------
 
     private static WebApplication CreateApp(out RecordingAuditWriter writer)
@@ -349,7 +399,16 @@ public sealed class MinimalApiEndpointTests
         builder.Services.AddScoped<IDocumentService>(_ => null!);
         builder.Services.AddScoped<IKnowledgeBaseService>(_ => null!);
         builder.Services.AddScoped<IPermissionService>(_ => null!);
-        builder.Services.AddScoped<IAgentToolService>(_ => null!);
+        // 真实调度管线与 Store，共享当前测试的内存库，每次请求各自创建 DbContext。
+        var database = $"tools-{Guid.NewGuid():N}";
+        builder.Services.AddDbContext<SmartKbDbContext>(o => o.UseInMemoryDatabase(database));
+        builder.Services.AddScoped<IAgentToolStore, AgentToolStore>();
+        builder.Services.AddScoped<IUserStore, UserStore>();
+        builder.Services.AddScoped<IRoleStore, RoleStore>();
+        builder.Services.AddSingleton<AgentToolCache>();
+        builder.Services.AddScoped<IAgentToolCacheInvalidator, AgentToolRegistry>();
+        builder.Services.AddScoped<IHttpToolExecutor>(_ => throw new InvalidOperationException("禁止真实上游调用"));
+        builder.Services.AddAgentToolCqrs();
         builder.Services.AddScoped<ISettingsService>(_ => null!);
         builder.Services.AddScoped<EmbeddingRebuildService>(_ => null!);
         builder.Services.AddScoped<SettingsEndpoints>(_ => null!);

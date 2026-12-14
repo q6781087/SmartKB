@@ -21,7 +21,6 @@ public static class DependencyInjection
         services.AddScoped<IEvalService, EvalService>();
         services.AddScoped<IKbAccessGuard, KbAccessGuard>();
         services.AddScoped<IAuditService, AuditService>();
-        services.AddScoped<IAgentToolService, AgentToolService>();
         // 网关鉴权：只做「凭据 → 身份」，Bearer 提取与 JWT 验签留在接入层
         services.AddScoped<IGatewayAuthService, GatewayAuthService>();
 

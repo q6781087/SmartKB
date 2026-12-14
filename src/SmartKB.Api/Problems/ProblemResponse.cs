@@ -36,7 +36,8 @@ public static class ProblemResponse
     /// <c>type</c>（RFC 9110 章节链接）与 <c>traceId</c> 扩展字段。
     /// </summary>
     public static ValueTask WriteAsync(
-        HttpContext http, int statusCode, string title, string? detail, string message)
+        HttpContext http, int statusCode, string title, string? detail, string message,
+        IReadOnlyDictionary<string, string[]>? errors = null)
     {
         http.Response.StatusCode = statusCode;
 
@@ -48,6 +49,7 @@ public static class ProblemResponse
             Instance = http.Request.Path
         };
         problem.Extensions["message"] = message;
+        if (errors is not null) problem.Extensions["errors"] = errors;
 
         var service = http.RequestServices.GetRequiredService<IProblemDetailsService>();
         return service.WriteAsync(new ProblemDetailsContext
