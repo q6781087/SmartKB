@@ -30,7 +30,7 @@ builder.Host.UseSerilog((ctx, cfg) => cfg
 // ---------- 分层注册 ----------
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddApplication();
-builder.Services.AddAgentToolCqrs();
+builder.Services.AddApplicationCqrs();
 builder.Services.AddAiInfrastructure(builder.Configuration);
 
 // 当前用户抽象：让 Application 服务层能自己设防（对象级授权守卫依赖它）

@@ -1,8 +1,21 @@
 using FluentValidation;
+using Microsoft.Extensions.DependencyInjection;
 using SmartKB.Abstractions.Tools;
 using SmartKB.Application.Dtos;
 
 namespace SmartKB.Application.Features.AgentTools;
+
+public static class AgentToolValidators
+{
+    public static IServiceCollection AddAgentToolValidators(this IServiceCollection services)
+    {
+        services.AddScoped<IValidator<AgentToolUpsertDto>, AgentToolUpsertValidator>();
+        services.AddScoped<IValidator<CreateAgentToolCommand>, CreateAgentToolValidator>();
+        services.AddScoped<IValidator<UpdateAgentToolCommand>, UpdateAgentToolValidator>();
+        services.AddScoped<IValidator<TestAgentToolCommand>, TestAgentToolValidator>();
+        return services;
+    }
+}
 
 public sealed class AgentToolUpsertValidator : AbstractValidator<AgentToolUpsertDto>
 {

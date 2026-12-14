@@ -8,9 +8,15 @@ using System.Text.Json;
 using Aspire.Hosting;
 using Aspire.Hosting.Testing;
 using Aspire.Hosting.ApplicationModel;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Pgvector.EntityFrameworkCore;
+using SmartKB.Application.Dtos;
+using SmartKB.Domain.Entities;
+using SmartKB.Domain.Enums;
 using SmartKB.Hosting;
+using SmartKB.Infrastructure;
 
 namespace SmartKB.Hosting.Tests;
 
@@ -122,6 +128,61 @@ public sealed class AppHostFixture : IAsyncLifetime
 [Trait("Category", "Hosting")]
 public sealed class AppHostTests(AppHostFixture fixture)
 {
+    [Fact]
+    public async Task 删除文档同时清理分块台账授权和物理文件()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var client = fixture.App.CreateHttpClient("api", "http");
+        using var login = await client.PostAsJsonAsync("/api/auth/login",
+            new { username = "admin", password = AppHostFixture.AdminPassword }, ct);
+        login.EnsureSuccessStatusCode();
+        var auth = await login.Content.ReadFromJsonAsync<LoginResponse>(ct);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auth!.Token);
+
+        // EF InMemory 不支持 ExecuteDelete，在 Aspire 临时数据库中准备已完成入库的文档。
+        var connection = await fixture.App.GetConnectionStringAsync("smartkb", ct);
+        var options = new DbContextOptionsBuilder<SmartKbDbContext>()
+            .UseNpgsql(connection, o => o.UseVector()).Options;
+        await using var db = new SmartKbDbContext(options);
+        var file = Path.GetTempFileName();
+        try
+        {
+            var kb = new KnowledgeBase { Name = $"文档删除-{Guid.NewGuid():N}" };
+            db.KnowledgeBases.Add(kb);
+            await db.SaveChangesAsync(ct);
+            var doc = new KbDocument
+            {
+                KbId = kb.Id, FileName = "sample.txt", FilePath = file,
+                Status = DocumentStatus.Indexed, DocType = DocumentType.Txt
+            };
+            db.Documents.Add(doc);
+            await db.SaveChangesAsync(ct);
+            db.Chunks.Add(new KbChunk { KbId = kb.Id, DocumentId = doc.Id, Content = "样例" });
+            db.LedgerRows.Add(new KbLedgerRow { KbId = kb.Id, SourceDocumentId = doc.Id });
+            await db.SaveChangesAsync(ct);
+
+            var path = $"/api/kbs/{kb.Id}/documents";
+            var listed = await client.GetFromJsonAsync<DocumentDto[]>(path, ct);
+            Assert.Equal(1, Assert.Single(listed!).ChunkCount);
+            var grantsPath = $"{path}/{doc.Id}/grants";
+            var grants = await client.GetFromJsonAsync<DocumentGrantsDto>(grantsPath, ct);
+            var userId = grants!.AvailableUsers.First().Id;
+            using var put = await client.PutAsJsonAsync(grantsPath, new SetDocumentGrantsDto([userId], []), ct);
+            put.EnsureSuccessStatusCode();
+            Assert.True(await db.DocumentGrants.AnyAsync(g => g.DocumentId == doc.Id, ct));
+            using var response = await client.DeleteAsync($"{path}/{doc.Id}", ct);
+            response.EnsureSuccessStatusCode();
+            Assert.False(await db.Documents.AnyAsync(d => d.Id == doc.Id, ct));
+            Assert.False(await db.DocumentGrants.AnyAsync(g => g.DocumentId == doc.Id, ct));
+            Assert.False(await db.Chunks.AnyAsync(c => c.DocumentId == doc.Id, ct));
+            Assert.False(await db.LedgerRows.AnyAsync(r => r.SourceDocumentId == doc.Id, ct));
+            Assert.False(File.Exists(file));
+            using var cleanup = await client.DeleteAsync($"/api/kbs/{kb.Id}", ct);
+            cleanup.EnsureSuccessStatusCode();
+        }
+        finally { File.Delete(file); }
+    }
+
     [Fact]
     public async Task 数据库初始化成功且模型不可用时仍保持就绪()
     {

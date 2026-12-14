@@ -3,12 +3,14 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using SmartKB.AI.Tools;
 using SmartKB.Api;
+using SmartKB.Application;
+using SmartKB.Application.Services;
 using SmartKB.Infrastructure;
 
 namespace SmartKB.Tests;
 
-/// <summary>与 API 共用调度和校验注册，每个测试拥有独立数据库与请求作用域。</summary>
-internal sealed class AgentToolTestScope : IDisposable
+/// <summary>与 API 共用调度和校验注册，每个测试请求独立作用域，可共享同一测试数据库。</summary>
+internal sealed class CqrsTestScope : IDisposable
 {
     private readonly ServiceProvider provider;
     private readonly IServiceScope scope;
@@ -17,14 +19,28 @@ internal sealed class AgentToolTestScope : IDisposable
     public ISender Sender => scope.ServiceProvider.GetRequiredService<ISender>();
     public IAgentToolRegistry Registry => scope.ServiceProvider.GetRequiredService<AgentToolRegistry>();
 
-    public AgentToolTestScope(string? allowedHosts = null)
+    public List<long> Enqueued { get; } = [];
+
+    public CqrsTestScope(string? allowedHosts = null, SmartKbDbContext? db = null,
+        long userId = 1, bool isAdmin = false, string? storagePath = null)
     {
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { ["Tools:AllowedHosts"] = allowedHosts })
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Tools:AllowedHosts"] = allowedHosts,
+                ["SmartKB:FileStoragePath"] = storagePath
+            })
             .Build());
-        services.AddScoped(_ => TestDb.Create());
+        if (db is null) services.AddScoped(_ => TestDb.Create());
+        else services.AddSingleton(db); // 由调用方持有并释放
+        services.AddScoped<ICurrentUser>(_ => new FakeCurrentUser(userId, isAdmin));
+        services.AddScoped<IKbAccessGuard, KbAccessGuard>();
+        services.AddScoped<IPermissionStore, PermissionStore>();
+        services.AddScoped<IKnowledgeBaseStore, KnowledgeBaseStore>();
+        services.AddScoped<IDocumentStore, DocumentStore>();
+        services.AddSingleton<IDocumentQueue>(new RecordingQueue(Enqueued));
         services.AddScoped<IAgentToolStore, AgentToolStore>();
         services.AddScoped<IUserStore, UserStore>();
         services.AddScoped<IRoleStore, RoleStore>();
@@ -32,7 +48,7 @@ internal sealed class AgentToolTestScope : IDisposable
         services.AddScoped<AgentToolRegistry>();
         services.AddScoped<IAgentToolCacheInvalidator>(sp => sp.GetRequiredService<AgentToolRegistry>());
         services.AddSingleton<IHttpToolExecutor, FakeExecutor>();
-        services.AddAgentToolCqrs();
+        services.AddApplicationCqrs();
         provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
         scope = provider.CreateScope();
     }
@@ -41,6 +57,15 @@ internal sealed class AgentToolTestScope : IDisposable
     {
         scope.Dispose();
         provider.Dispose();
+    }
+
+    private sealed class RecordingQueue(List<long> ids) : IDocumentQueue
+    {
+        public ValueTask EnqueueAsync(long documentId)
+        {
+            ids.Add(documentId);
+            return ValueTask.CompletedTask;
+        }
     }
 
     private sealed class FakeExecutor : IHttpToolExecutor

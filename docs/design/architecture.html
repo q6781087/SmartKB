@@ -225,7 +225,7 @@ const VIEWS = {
       {id:'gateway',label:'网关 · 健康 · OpenAPI',sub:'/v1/*（可选）· /health',x:1060,y:206,w:340,h:66,c:'teal',desc:'OpenAI 兼容网关默认关闭，Key 绑定服务账号且权限不因协议放宽；/health 四分项 healthy/degraded/unhealthy，unhealthy 返回 503。',file:'src/SmartKB.Api/Endpoints/GatewayEndpoints.cs',tags:['集成','运维']},
 
       {id:'authsvc',label:'认证 / 用户 / 角色',sub:'AuthService · TokenService',x:80,y:352,w:180,h:68,c:'purple',desc:'登录、密码、用户与角色管理。admin 角色是管理员唯一真相源，IsAdmin 只是派生冗余列并在启动时自愈。',file:'src/SmartKB.Application/Services/AuthService.cs',tags:['业务服务']},
-      {id:'kbsvc',label:'知识库 / 文档',sub:'KbService · DocService',x:290,y:352,w:210,h:68,c:'purple',desc:'知识库 CRUD、字段 schema、库级与文档级授权、上传与重试；针对具体库的写操作一律先过对象级守卫。',file:'src/SmartKB.Application/Services/DocumentService.cs',tags:['业务服务']},
+      {id:'kbsvc',label:'知识库 / 文档',sub:'KbService · 文档 CQRS',x:290,y:352,w:210,h:68,c:'purple',desc:'知识库管理沿用应用服务。文档管理通过 HandlerR 分发命令和查询，应用层校验知识库权限和文档归属。',file:'src/SmartKB.Application/Features/Documents/DocumentCommands.cs',tags:['业务服务','CQRS']},
       {id:'chatsvc',label:'会话 / 消息',sub:'ChatService',x:530,y:352,w:170,h:68,c:'purple',desc:'会话创建与归属校验、历史消息读取、助手消息落库（citations 存 jsonb），未完成的轮次写占位消息。',file:'src/SmartKB.Application/Services/ChatService.cs',tags:['业务服务']},
       {id:'guard',label:'IKbAccessGuard',sub:'对象级授权 403',x:730,y:352,w:200,h:68,c:'coral',desc:'AssertManage/AssertRead：用户直接授权 ∪ 角色授权，管理员短路；越权直接抛 ForbiddenException，不依赖前端隐藏。',file:'src/SmartKB.Application/Services/KbAccessGuard.cs:24',tags:['权限','守卫']},
       {id:'settings',label:'配置中心',sub:'SettingsCache · 热更新',x:960,y:352,w:200,h:68,c:'purple',desc:'sys_settings 覆盖 rag.*/llm.*；缓存 Singleton、服务 Scoped，保存后对新请求生效，模型切换由独立后台服务应用。',file:'src/SmartKB.Application/Services/SettingsService.cs',tags:['配置']},
@@ -368,7 +368,7 @@ const VIEWS = {
     ],
     nodes: [
       {id:'e1',label:'POST /kbs/{id}/documents',sub:'multipart · 50MB 限制',x:80,y:66,w:250,h:66,c:'blue',desc:'上传前做 Manage 权限校验；Minimal API 下需手动设置 IHttpMaxRequestBodySizeFeature，否则会受 Kestrel 默认 30MB 限制。',file:'src/SmartKB.Api/Endpoints/DocumentEndpoints.cs',tags:['入口']},
-      {id:'e2',label:'落盘 + 状态 Uploaded',sub:'/app/storage',x:370,y:66,w:230,h:66,c:'blue',desc:'文件写入持久卷，数据库记录文档元数据、字段 schema 与状态 Uploaded；队列只传 documentId。',file:'src/SmartKB.Application/Services/DocumentService.cs',tags:['存储']},
+      {id:'e2',label:'落盘 + 状态 Uploaded',sub:'/app/storage',x:370,y:66,w:230,h:66,c:'blue',desc:'上传命令将文件写入持久卷，保存文档元数据、上传人和 Uploaded 状态，再将 documentId 入队。',file:'src/SmartKB.Application/Features/Documents/UploadDocumentCommand.cs',tags:['存储']},
       {id:'e3',label:'IKbAccessGuard',sub:'AssertManageAsync',x:640,y:66,w:210,h:66,c:'coral',desc:'上传、重试、删除、授权全部先过对象级守卫；documentId 与 kbId 强制绑定查询，杜绝跨库删改。',file:'src/SmartKB.Application/Services/KbAccessGuard.cs:33',tags:['权限']},
       {id:'e4',label:'字段 schema',sub:'jsonb · filterable 标记',x:890,y:66,w:240,h:66,c:'green',desc:'知识库的自定义元数据字段定义，filterable 字段进入检索白名单并在工具描述中暴露给模型。',file:'src/SmartKB.Domain/Entities/KnowledgeBase.cs',tags:['配置']},
       {id:'e5',label:'返回列表',sub:'前端轮询状态',x:1170,y:66,w:230,h:66,c:'blue',desc:'管理面板展示 Uploaded/Parsing/Indexed/Failed 状态，失败可点重试；列表本身也按权限过滤。',file:'web/src/components/KbPanel.vue',tags:['前端']},

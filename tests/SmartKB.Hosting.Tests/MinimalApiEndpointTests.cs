@@ -15,8 +15,10 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using SmartKB.Abstractions.Auth;
 using SmartKB.Abstractions.Configuration;
+using SmartKB.Abstractions.Ingestion;
 using SmartKB.Abstractions.Persistence;
 using SmartKB.Abstractions.Tools;
+using SmartKB.AI.Ingestion;
 using SmartKB.AI.Tools;
 using SmartKB.Api;
 using SmartKB.Api.Audit;
@@ -27,6 +29,7 @@ using SmartKB.Application;
 using SmartKB.Application.Dtos;
 using SmartKB.Application.Services;
 using SmartKB.Domain.Entities;
+using SmartKB.Domain.Enums;
 using SmartKB.Infrastructure;
 using SmartKB.Infrastructure.Persistence;
 
@@ -361,6 +364,88 @@ public sealed class MinimalApiEndpointTests
         Assert.Equal("create_tool", Assert.Single(writer.Entries).Action);
     }
 
+    [Theory]
+    [InlineData("[1]")]
+    [InlineData("[null]")]
+    public async Task 工具参数数组包含非对象时返回400且不落库(string parametersJson)
+    {
+        await using var app = CreateApp(out _);
+        var ct = TestContext.Current.CancellationToken;
+        await app.StartAsync(ct);
+        using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+        client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, "admin");
+        client.DefaultRequestHeaders.Add(TestAuthHandler.AdminHeader, "true");
+        var dto = new AgentToolUpsertDto("query_device", "查询设备", "设备详情", "GET",
+            "https://erp.internal/api/ping", null, parametersJson, null, null, null, null, 8, 4000, true, 0);
+        using var response = await client.PostAsJsonAsync("/api/agent-tools", dto, ct);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
+        Assert.Equal("参数定义第 1 项必须是 JSON 对象", problem.GetProperty("message").GetString());
+        Assert.Empty((await client.GetFromJsonAsync<AgentToolDto[]>("/api/agent-tools", ct))!);
+    }
+
+    [Fact]
+    public async Task 文档上传和重试沿用表单与审计契约()
+    {
+        await using var app = CreateApp(out var writer);
+        var ct = TestContext.Current.CancellationToken;
+        var temp = Directory.CreateTempSubdirectory("smartkb-http-");
+        try
+        {
+            app.Configuration["SmartKB:FileStoragePath"] = temp.FullName;
+            await app.StartAsync(ct);
+            using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+            client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, "admin");
+            client.DefaultRequestHeaders.Add(TestAuthHandler.AdminHeader, "true");
+            await using var scope = app.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<SmartKbDbContext>();
+            db.KnowledgeBases.Add(new KnowledgeBase { Id = 10, Name = "上传测试" });
+            await db.SaveChangesAsync(ct);
+
+            const string path = "/api/kbs/10/documents";
+            using var form = new MultipartFormDataContent();
+            form.Add(new StringContent("hello"), "file", "sample.txt");
+            form.Add(new StringContent("""{"year":2026}"""), "metadata");
+            using var upload = await client.PostAsync(path, form, ct);
+            upload.EnsureSuccessStatusCode();
+            var result = await upload.Content.ReadFromJsonAsync<DocumentDto>(ct);
+            var saved = await db.Documents.SingleAsync(d => d.Id == result!.Id, ct);
+            Assert.Equal(7, saved.UploadedBy);
+            Assert.Equal("""{"year":2026}""", saved.MetadataJson);
+            Assert.Equal("hello", await File.ReadAllTextAsync(saved.FilePath, ct));
+
+            saved.Status = DocumentStatus.Failed;
+            await db.SaveChangesAsync(ct);
+            using var retry = await client.PostAsync($"{path}/{saved.Id}/retry", null, ct);
+            retry.EnsureSuccessStatusCode();
+            var response = await retry.Content.ReadFromJsonAsync<JsonElement>(ct);
+            Assert.Equal("已重新排队处理", response.GetProperty("message").GetString());
+            Assert.Equal(["upload_document", "retry_document"], writer.Entries.Select(e => e.Action));
+        }
+        finally { temp.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public async Task 文档管理角色不足或缺少库授权时优先拒绝()
+    {
+        await using var app = CreateApp(out _);
+        var ct = TestContext.Current.CancellationToken;
+        await app.StartAsync(ct);
+        using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+        client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, "reader");
+        const string path = "/api/kbs/10/documents/5/grants";
+        using var read = await client.GetAsync(path, ct);
+        Assert.Equal(HttpStatusCode.Forbidden, read.StatusCode);
+        using var write = await client.PutAsJsonAsync(path, new SetDocumentGrantsDto([], []), ct);
+        Assert.Equal(HttpStatusCode.Forbidden, write.StatusCode);
+
+        client.DefaultRequestHeaders.Add(TestAuthHandler.ManagerHeader, "true");
+        using var manager = await client.PutAsJsonAsync(path, new SetDocumentGrantsDto([999], []), ct);
+        Assert.Equal(HttpStatusCode.Forbidden, manager.StatusCode);
+        var problem = await manager.Content.ReadFromJsonAsync<JsonElement>(ct);
+        Assert.Equal("无权管理知识库 10", problem.GetProperty("message").GetString());
+    }
+
     // ---------- 组装最小 host ----------
 
     private static WebApplication CreateApp(out RecordingAuditWriter writer)
@@ -392,23 +477,29 @@ public sealed class MinimalApiEndpointTests
         // 未注册的接口参数会被当成 body 并对第二个 body 参数报错。
         // 本文件的 401 用例在授权阶段就被拦下、不会进入 handler，因此这里注册 null 实例即可，
         // 不必为十个接口各造一个桩。
+        builder.Services.AddScoped<IEvalService>(_ => new EvalService(null!, null!, null!));
         builder.Services.AddScoped<IChatService>(_ => null!);
         builder.Services.AddScoped<IRoleService>(_ => null!);
         builder.Services.AddScoped<IAiUsageService>(_ => null!);
-        builder.Services.AddScoped<IEvalService>(_ => new EvalService(null!, null!, null!));
-        builder.Services.AddScoped<IDocumentService>(_ => null!);
         builder.Services.AddScoped<IKnowledgeBaseService>(_ => null!);
         builder.Services.AddScoped<IPermissionService>(_ => null!);
         // 真实调度管线与 Store，共享当前测试的内存库，每次请求各自创建 DbContext。
-        var database = $"tools-{Guid.NewGuid():N}";
+        var database = $"cqrs-{Guid.NewGuid():N}";
         builder.Services.AddDbContext<SmartKbDbContext>(o => o.UseInMemoryDatabase(database));
+        builder.Services.AddHttpContextAccessor();
+        builder.Services.AddScoped<ICurrentUser, CurrentUser>();
+        builder.Services.AddScoped<IKbAccessGuard, KbAccessGuard>();
+        builder.Services.AddScoped<IPermissionStore, PermissionStore>();
+        builder.Services.AddScoped<IKnowledgeBaseStore, KnowledgeBaseStore>();
+        builder.Services.AddScoped<IDocumentStore, DocumentStore>();
+        builder.Services.AddSingleton<IDocumentQueue, DocumentQueue>();
         builder.Services.AddScoped<IAgentToolStore, AgentToolStore>();
         builder.Services.AddScoped<IUserStore, UserStore>();
         builder.Services.AddScoped<IRoleStore, RoleStore>();
         builder.Services.AddSingleton<AgentToolCache>();
         builder.Services.AddScoped<IAgentToolCacheInvalidator, AgentToolRegistry>();
         builder.Services.AddScoped<IHttpToolExecutor>(_ => throw new InvalidOperationException("禁止真实上游调用"));
-        builder.Services.AddAgentToolCqrs();
+        builder.Services.AddApplicationCqrs();
         builder.Services.AddScoped<ISettingsService>(_ => null!);
         builder.Services.AddScoped<EmbeddingRebuildService>(_ => null!);
         builder.Services.AddScoped<SettingsEndpoints>(_ => null!);
@@ -461,6 +552,7 @@ public sealed class MinimalApiEndpointTests
         public const string SchemeName = "Test";
         public const string UserHeader = "X-Test-User";
         public const string AdminHeader = "X-Test-Admin";
+        public const string ManagerHeader = "X-Test-Manager";
 
         protected override Task<AuthenticateResult> HandleAuthenticateAsync()
         {
@@ -474,6 +566,8 @@ public sealed class MinimalApiEndpointTests
             };
             if (Request.Headers[AdminHeader].ToString() == "true")
                 claims.Add(new Claim(ClaimTypes.Role, SystemRoles.Admin));
+            if (Request.Headers[ManagerHeader].ToString() == "true")
+                claims.Add(new Claim(ClaimTypes.Role, SystemRoles.KbManager));
 
             var identity = new ClaimsIdentity(claims, SchemeName);
             return Task.FromResult(AuthenticateResult.Success(

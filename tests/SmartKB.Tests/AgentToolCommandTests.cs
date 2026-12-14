@@ -21,7 +21,7 @@ public class AgentToolCommandTests
     [Fact]
     public async Task 创建和更新共用字段校验且失败不写入()
     {
-        using var scope = new AgentToolTestScope();
+        using var scope = new CqrsTestScope();
         var ct = TestContext.Current.CancellationToken;
         var invalid = Dto() with { DisplayName = " ", ParametersJson = new string('x', 8001), AllowedKbIds = [0] };
         var create = await Assert.ThrowsAsync<RequestValidationException>(async () =>
@@ -43,7 +43,7 @@ public class AgentToolCommandTests
     [Fact]
     public async Task 试运行拒绝缺失参数并复核数据库中的工具定义()
     {
-        using var scope = new AgentToolTestScope();
+        using var scope = new CqrsTestScope();
         var ct = TestContext.Current.CancellationToken;
         var created = await scope.Sender.SendAsync(new CreateAgentToolCommand(Dto()), ct);
         var error = await Assert.ThrowsAsync<RequestValidationException>(async () =>
@@ -60,7 +60,7 @@ public class AgentToolCommandTests
     [Fact]
     public async Task 非法配置在保存时被拦住()
     {
-        using var scope = new AgentToolTestScope();
+        using var scope = new CqrsTestScope();
         var ct = TestContext.Current.CancellationToken;
         await Assert.ThrowsAsync<BusinessRuleException>(async () =>
             await scope.Sender.SendAsync(new CreateAgentToolCommand(Dto(url: "/relative/api/{device_no}")), ct));
@@ -78,7 +78,7 @@ public class AgentToolCommandTests
     [Fact]
     public async Task 主机白名单由部署配置强制()
     {
-        using var scope = new AgentToolTestScope("erp.internal");
+        using var scope = new CqrsTestScope("erp.internal");
         var ct = TestContext.Current.CancellationToken;
         var ok = await scope.Sender.SendAsync(new CreateAgentToolCommand(Dto()), ct);
         Assert.Equal("query_device", ok.Name);
@@ -90,7 +90,7 @@ public class AgentToolCommandTests
     [Fact]
     public async Task 同名工具不可重复()
     {
-        using var scope = new AgentToolTestScope();
+        using var scope = new CqrsTestScope();
         var ct = TestContext.Current.CancellationToken;
         await scope.Sender.SendAsync(new CreateAgentToolCommand(Dto()), ct);
         await Assert.ThrowsAsync<BusinessRuleException>(async () =>
@@ -100,7 +100,7 @@ public class AgentToolCommandTests
     [Fact]
     public async Task 保存后注册表立即生效_停用删除均失效缓存()
     {
-        using var scope = new AgentToolTestScope();
+        using var scope = new CqrsTestScope();
         var ct = TestContext.Current.CancellationToken;
         var created = await scope.Sender.SendAsync(new CreateAgentToolCommand(Dto()), ct);
 
@@ -121,13 +121,19 @@ public class AgentToolCommandTests
     [Fact]
     public async Task 坏配置直接改库也只跳过该工具_不影响其他工具()
     {
-        using var scope = new AgentToolTestScope();
+        using var scope = new CqrsTestScope();
         var ct = TestContext.Current.CancellationToken;
         scope.Db.AgentTools.Add(new AgentTool
         {
             Name = "bad_tool", DisplayName = "坏的", Description = "坏配置",
             HttpMethod = "GET", UrlTemplate = "https://erp.internal/api/{missing}",
             ParametersJson = "[]", Enabled = true
+        });
+        scope.Db.AgentTools.Add(new AgentTool
+        {
+            Name = "bad_parameters", DisplayName = "坏参数", Description = "数组元素不是对象",
+            HttpMethod = "GET", UrlTemplate = "https://erp.internal/api/ping",
+            ParametersJson = "[null]", Enabled = true
         });
         scope.Db.AgentTools.Add(new AgentTool
         {
@@ -145,7 +151,7 @@ public class AgentToolCommandTests
     [Fact]
     public async Task 启用数量有上限()
     {
-        using var scope = new AgentToolTestScope();
+        using var scope = new CqrsTestScope();
         var ct = TestContext.Current.CancellationToken;
         for (var i = 0; i < ToolPolicy.MaxEnabledTools; i++)
             await scope.Sender.SendAsync(new CreateAgentToolCommand(Dto(name: $"tool_{i}")), ct);
@@ -157,7 +163,7 @@ public class AgentToolCommandTests
     [Fact]
     public async Task 试运行返回上游结果且能回读编辑()
     {
-        using var scope = new AgentToolTestScope();
+        using var scope = new CqrsTestScope();
         var ct = TestContext.Current.CancellationToken;
         var created = await scope.Sender.SendAsync(new CreateAgentToolCommand(Dto()), ct);
 
@@ -185,7 +191,7 @@ public class AgentToolCommandTests
         Environment.SetEnvironmentVariable(env, marker);
         try
         {
-            using var scope = new AgentToolTestScope();
+            using var scope = new CqrsTestScope();
             var ct = TestContext.Current.CancellationToken;
             var dto = Dto() with { AuthHeaderName = "X-Api-Key", AuthEnvVar = env };
             var created = await scope.Sender.SendAsync(new CreateAgentToolCommand(dto), ct);

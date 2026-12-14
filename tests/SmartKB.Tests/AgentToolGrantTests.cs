@@ -33,7 +33,7 @@ public class AgentToolGrantTests
     [Fact]
     public async Task 未设限工具公开_设限工具仅用户白名单可见_管理员不受限()
     {
-        using var scope = new AgentToolTestScope();
+        using var scope = new CqrsTestScope();
         var ct = TestContext.Current.CancellationToken;
         var p = SeedPrincipals(scope.Db);
         await scope.Sender.SendAsync(new CreateAgentToolCommand(Dto("open_tool")), ct);
@@ -55,7 +55,7 @@ public class AgentToolGrantTests
     [Fact]
     public async Task 角色白名单对用户所属角色生效()
     {
-        using var scope = new AgentToolTestScope();
+        using var scope = new CqrsTestScope();
         var ct = TestContext.Current.CancellationToken;
         var p = SeedPrincipals(scope.Db);
         await scope.Sender.SendAsync(new CreateAgentToolCommand(Dto("open_tool")), ct);
@@ -72,7 +72,7 @@ public class AgentToolGrantTests
     [Fact]
     public async Task 授权变更立即失效注册表缓存()
     {
-        using var scope = new AgentToolTestScope();
+        using var scope = new CqrsTestScope();
         var ct = TestContext.Current.CancellationToken;
         var p = SeedPrincipals(scope.Db);
         await scope.Sender.SendAsync(new CreateAgentToolCommand(Dto("open_tool")), ct);
@@ -88,7 +88,7 @@ public class AgentToolGrantTests
     [Fact]
     public async Task 授权管理闭环_覆盖_恢复公开_受限标记()
     {
-        using var scope = new AgentToolTestScope();
+        using var scope = new CqrsTestScope();
         var ct = TestContext.Current.CancellationToken;
         var p = SeedPrincipals(scope.Db);
         var tool = await scope.Sender.SendAsync(new CreateAgentToolCommand(Dto("open_tool")), ct);
@@ -115,7 +115,7 @@ public class AgentToolGrantTests
     [Fact]
     public async Task 授权到不存在的用户或角色直接拒绝()
     {
-        using var scope = new AgentToolTestScope();
+        using var scope = new CqrsTestScope();
         var ct = TestContext.Current.CancellationToken;
         var tool = await scope.Sender.SendAsync(new CreateAgentToolCommand(Dto("open_tool")), ct);
 
