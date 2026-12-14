@@ -12,6 +12,7 @@
           <el-menu-item v-if="auth.isAdmin" index="settings">RAG 配置</el-menu-item>
           <el-menu-item v-if="auth.isAdmin" index="audit">审计日志</el-menu-item>
           <el-menu-item v-if="auth.isAdmin" index="approvals">工具审批记录</el-menu-item>
+          <el-menu-item v-if="auth.isAdmin" index="eval">检索评测</el-menu-item>
         </el-menu>
       </el-aside>
       <el-main class="admin-content">
@@ -22,6 +23,7 @@
         <SettingsPanel v-else-if="tab === 'settings' && auth.isAdmin" />
         <AuditPanel v-else-if="tab === 'audit' && auth.isAdmin" />
         <ApprovalPanel v-else-if="tab === 'approvals' && auth.isAdmin" />
+        <EvalPanel v-else-if="tab === 'eval' && auth.isAdmin" />
         <KbPanel v-else />
       </el-main>
     </el-container>
@@ -40,6 +42,7 @@ import UsagePanel from '../components/UsagePanel.vue'
 import SettingsPanel from '../components/SettingsPanel.vue'
 import AuditPanel from '../components/AuditPanel.vue'
 import ApprovalPanel from '../components/ApprovalPanel.vue'
+import EvalPanel from '../components/EvalPanel.vue'
 
 const sidebarStorageKey = 'smartkb.admin.sidebar'
 

@@ -104,6 +104,10 @@ public static class DependencyInjection
         // 追问改写：依赖单例 IChatClient，无状态
         services.AddSingleton<Agent.IQueryRewriter, Agent.QueryRewriter>();
 
+        // ---------- 评测 ----------
+        // 评测跑检索层指标（HitRate@K、MRR），不走 LLM——确定性判分不花钱也不抖动
+        services.AddScoped<Evaluation.EvalRunner>();
+
         return services;
     }
 }
