@@ -225,7 +225,7 @@ const VIEWS = {
       {id:'gateway',label:'网关 · 健康 · OpenAPI',sub:'/v1/*（可选）· /health',x:1060,y:206,w:340,h:66,c:'teal',desc:'OpenAI 兼容网关默认关闭，Key 绑定服务账号且权限不因协议放宽；/health 四分项 healthy/degraded/unhealthy，unhealthy 返回 503。',file:'src/SmartKB.Api/Endpoints/GatewayEndpoints.cs',tags:['集成','运维']},
 
       {id:'authsvc',label:'认证 / 用户 / 角色',sub:'AuthService · TokenService',x:80,y:352,w:180,h:68,c:'purple',desc:'登录、密码、用户与角色管理。admin 角色是管理员唯一真相源，IsAdmin 只是派生冗余列并在启动时自愈。',file:'src/SmartKB.Application/Services/AuthService.cs',tags:['业务服务']},
-      {id:'kbsvc',label:'知识库 / 文档',sub:'KbService · 文档 CQRS',x:290,y:352,w:210,h:68,c:'purple',desc:'知识库管理沿用应用服务。文档管理通过 HandlerR 分发命令和查询，应用层校验知识库权限和文档归属。',file:'src/SmartKB.Application/Features/Documents/DocumentCommands.cs',tags:['业务服务','CQRS']},
+      {id:'kbsvc',label:'知识库 / 文档',sub:'HandlerR · CQRS',x:290,y:352,w:210,h:68,c:'purple',desc:'知识库、授权和文档管理通过 HandlerR 分发命令和查询。建库和创建者管理权一起提交，删库前按 KbId 检查文档。',file:'src/SmartKB.Application/Features/KnowledgeBases/KnowledgeBaseCommands.cs',tags:['业务服务','CQRS']},
       {id:'chatsvc',label:'会话 / 消息',sub:'ChatService',x:530,y:352,w:170,h:68,c:'purple',desc:'会话创建与归属校验、历史消息读取、助手消息落库（citations 存 jsonb），未完成的轮次写占位消息。',file:'src/SmartKB.Application/Services/ChatService.cs',tags:['业务服务']},
       {id:'guard',label:'IKbAccessGuard',sub:'对象级授权 403',x:730,y:352,w:200,h:68,c:'coral',desc:'AssertManage/AssertRead：用户直接授权 ∪ 角色授权，管理员短路；越权直接抛 ForbiddenException，不依赖前端隐藏。',file:'src/SmartKB.Application/Services/KbAccessGuard.cs:24',tags:['权限','守卫']},
       {id:'settings',label:'配置中心',sub:'SettingsCache · 热更新',x:960,y:352,w:200,h:68,c:'purple',desc:'sys_settings 覆盖 rag.*/llm.*；缓存 Singleton、服务 Scoped，保存后对新请求生效，模型切换由独立后台服务应用。',file:'src/SmartKB.Application/Services/SettingsService.cs',tags:['配置']},
@@ -311,7 +311,7 @@ const VIEWS = {
       {id:'a1',label:'SignalR Ask',sub:'sessionId / kbIds / question',x:80,y:66,w:200,h:82,c:'blue',desc:'客户端调用 Ask。sessionId 为 null 自动建会话，kbIds 为空数组表示检索全部有权限的库。',file:'src/SmartKB.Api/Hubs/ChatHub.cs:33',tags:['入口']},
       {id:'a2',label:'会话归属校验',sub:'GetOwnedSessionAsync',x:310,y:66,w:200,h:82,c:'blue',desc:'复用 sessionId 时先校验归属，防止跨用户读取历史；JWT 中的 userId 是唯一依据。',file:'src/SmartKB.Api/Hubs/ChatHub.cs:49',tags:['安全']},
       {id:'a3',label:'历史加载',sub:'HistoryMessages 条',x:540,y:66,w:200,h:82,c:'blue',desc:'在写入本轮用户消息之前读取历史，避免重复；条数来自配置中心，可在后台调整。',file:'src/SmartKB.Api/Hubs/ChatHub.cs:60',tags:['多轮']},
-      {id:'a4',label:'权限解析',sub:'GetAccessibleKbIdsAsync',x:770,y:66,w:210,h:82,c:'coral',desc:'解析可访问知识库集合。null 表示管理员不过滤；该范围随后传给编排器与所有工具，LLM 无法越权。',file:'src/SmartKB.Application/Services/PermissionService.cs',tags:['权限']},
+      {id:'a4',label:'权限解析',sub:'GetAccessibleKbIdsQuery',x:770,y:66,w:210,h:82,c:'coral',desc:'聊天和网关按已认证用户查询直接授权与角色授权的并集。管理员返回 null，普通用户无授权时返回空列表。',file:'src/SmartKB.Application/Features/Permissions/PermissionQueries.cs',tags:['权限','CQRS']},
       {id:'a5',label:'用户消息落库',sub:'push session 事件',x:1010,y:66,w:200,h:82,c:'blue',desc:'用户消息先落库，再推送 session（会话 ID）给客户端，之后才开始生成，便于前端关联流式片段。',file:'src/SmartKB.Api/Hubs/ChatHub.cs:67',tags:['会话']},
       {id:'a6',label:'追问改写 + 预检索',sub:'失败回退原问题',x:1240,y:66,w:170,h:82,c:'amber',desc:'有历史时先把追问改写为独立检索问题，改写失败回退原句；预检索结果注入消息上下文，省掉一次工具往返。',file:'src/SmartKB.AI/Agent/ChatOrchestrator.cs:306',tags:['RAG','降级']},
 

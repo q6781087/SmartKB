@@ -163,7 +163,7 @@ SignalR Ask(sessionId, kbIds, question)
 
 - 角色粗筛在接入层；**对象级写权限必须在 Application 服务层通过 `IKbAccessGuard.AssertManageAsync` 强制**，端点只做粗筛。
 - `Read = 1`、`Manage = 2`，`Manage` 隐含 `Read`；用户直接授权 ∪ 角色授权。
-- `admin` 是管理员唯一真相源：`GetAccessibleKbIdsAsync` 对 admin 返回 `null` 表示不过滤；`IsAdmin` 是角色派生的冗余列，启动时自愈。
+- `admin` 是管理员唯一真相源：聊天与网关共用 `GetAccessibleKbIdsQuery`，对 admin 返回 `null` 表示不过滤，无授权的普通用户返回空列表。`IsAdmin` 是角色派生的冗余列，启动时自愈。
 - 文档级白名单 `kb_document_grants`：无记录 = 跟随库权限；有记录 = 仅白名单用户/角色 + 库管理员可检索。过滤在向量路、关键词路、台账、文档列表同源下推。
 - JWT `ExpireMinutes = 720`；撤销角色后已签发令牌仍可能有效，需要重新登录或等待过期。
 
@@ -217,11 +217,11 @@ Llm:Embedding { Mode, BaseUrl, EmbeddingModel, EmbeddingDims, ApiKey }
 | 需求 | 优先修改 | 不要遗漏 |
 |---|---|---|
 | 新增/修改 API | `src/SmartKB.Api/Endpoints/<X>Endpoints.cs`，`Program.cs` 的 `Map*Endpoints()` | 鉴权策略、审计过滤器、`ProblemDetails` 错误信封、Application Service 与 Abstractions 接口、测试 |
-| 改权限 | `KbAccessGuard.cs`、`PermissionService.cs`、`KnowledgeBaseService.cs` | `RetrievalStore` / `DocumentStore` / `LedgerStore` 同源过滤；`KbPanel.vue` 授权 UI；回归测试 |
+| 改权限 | `KbAccessGuard.cs`、`Application/Features/Permissions/*`、`Application/Features/KnowledgeBases/*` | `RetrievalStore` / `DocumentStore` / `LedgerStore` 同源过滤；`KbPanel.vue` 授权 UI；建库和创建者 Manage 授权原子提交，文档计数按 `KbId` |
 | 改 LLM 配置 | `Abstractions/Configuration/LlmSettings.cs`、`AI/Chat/*`、`AI/Embedding/*` | `SettingsService.cs`、`SettingsPanel.vue`、`.env.example`、`docker-compose.yaml`；密钥不入库 |
 | 改切分/解析 | `AI/Chunking/TextChunker.cs`、`AI/Parsing/*` | `HistoryAndParsingTests.cs`、`TextChunkerTests.cs`、文档状态流转 |
 | 改向量/重建 | `EmbeddingRebuildService.cs`、`EmbeddingModelLock.cs`、相关 Store/迁移 | 1024 维约束、引用与授权不变、失败保留旧向量、进程重启恢复 |
-| 改 CQRS 注册 | `Api/ApplicationCqrsRegistration.cs` 统一注册 HandlerR 与 FluentValidation，处理器位于 `Application/Features/*` | 工具和文档共用同一管线，测试使用相同的 `AddApplicationCqrs()` |
+| 改 CQRS 注册 | `Api/ApplicationCqrsRegistration.cs` 统一注册 HandlerR 与 FluentValidation，处理器位于 `Application/Features/*` | 工具、文档、知识库和权限共用同一管线，测试使用相同的 `AddApplicationCqrs()` |
 | 改文档管理 | `Api/Endpoints/DocumentEndpoints.cs`、`Application/Features/Documents/*` | 先校验库权限与文档归属，再处理授权名单；上传和重试先建档或更新状态再入队，删除需持有模型独占锁 |
 | 改工具注册/执行 | `AI/Tools/*`、`Application/Features/AgentTools/*`（HandlerR 命令、查询与校验）、`Abstractions/Tools/AgentToolDefinition.cs` | host 白名单、密钥变量名、响应截断、审批日志、`ToolsPanel.vue` |
 | 改 NuGet 版本 | `Directory.Packages.props` | CPM 下 `csproj` 禁止写 `Version`（NU1008）；测试工程如出现 EF Core 程序集混用，显式引用 EF Core 三件套 |

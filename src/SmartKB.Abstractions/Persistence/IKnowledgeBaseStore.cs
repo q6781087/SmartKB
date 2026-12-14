@@ -21,8 +21,11 @@ public interface IKnowledgeBaseStore : IStore
     /// <summary>按主键取知识库（跟踪实体）</summary>
     Task<KnowledgeBase?> FindAsync(long id, CancellationToken ct = default);
 
-    /// <summary>按主键取知识库并加载文档集合（更新回显文档数、删库前校验）</summary>
-    Task<KnowledgeBase?> FindWithDocumentsAsync(long id, CancellationToken ct = default);
+    /// <summary>按文档业务归属 KbId 统计，供更新回显和非空库删除检查使用。</summary>
+    Task<int> CountDocumentsAsync(long kbId, CancellationToken ct = default);
+
+    /// <summary>开启事务并锁定目标库，串行化同一库的管理写操作。非关系型测试返回 null。</summary>
+    Task<ITransactionScope?> BeginWriteAsync(long kbId, CancellationToken ct = default);
 
     Task<bool> ExistsAsync(long id, CancellationToken ct = default);
 
@@ -80,7 +83,10 @@ public interface IPermissionStore : IStore
     Task<List<long>> ListAccessibleKbIdsAsync(
         long userId, IReadOnlyCollection<long> roleIds, CancellationToken ct = default);
 
-    Task<KbPermission?> FindAsync(long id, CancellationToken ct = default);
+    /// <summary>回收授权时从数据库解析所属库，锁定后再读取该库内的记录。</summary>
+    Task<long?> FindKbIdAsync(long id, CancellationToken ct = default);
+
+    Task<KbPermission?> FindOwnedAsync(long kbId, long id, CancellationToken ct = default);
 
     void Add(KbPermission permission);
 

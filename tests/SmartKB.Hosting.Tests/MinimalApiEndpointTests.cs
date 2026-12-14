@@ -446,6 +446,47 @@ public sealed class MinimalApiEndpointTests
         Assert.Equal("无权管理知识库 10", problem.GetProperty("message").GetString());
     }
 
+    [Fact]
+    public async Task 知识库角色粗筛和对象级授权分别生效_管理者只能操作自己管理的库()
+    {
+        await using var app = CreateApp(out var audit);
+        var ct = TestContext.Current.CancellationToken;
+        await app.StartAsync(ct);
+        using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+        client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, "builder");
+        await using var scope = app.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SmartKbDbContext>();
+        db.Users.AddRange(new User { Id = 7, Username = "builder" }, new User { Id = 8, Username = "reader" });
+        db.KnowledgeBases.Add(new KnowledgeBase { Id = 10, Name = "其他库" });
+        db.Permissions.Add(new KbPermission { Id = 15, KbId = 10, UserId = 8, Level = PermissionLevel.Manage });
+        await db.SaveChangesAsync(ct);
+
+        var input = new SaveKnowledgeBaseRequest("我的库", null, "[]", false);
+        using var denied = await client.PostAsJsonAsync("/api/kbs", input, ct);
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        client.DefaultRequestHeaders.Add(TestAuthHandler.ManagerHeader, "true");
+        using var create = await client.PostAsJsonAsync("/api/kbs", input, ct);
+        create.EnsureSuccessStatusCode();
+        var kb = await create.Content.ReadFromJsonAsync<KnowledgeBaseDto>(ct);
+        Assert.Equal(kb!.Id, Assert.Single((await client.GetFromJsonAsync<KnowledgeBaseDto[]>("/api/kbs", ct))!).Id);
+        using var update = await client.PutAsJsonAsync($"/api/kbs/{kb.Id}", input with { Name = "改名" }, ct);
+        update.EnsureSuccessStatusCode();
+        using var delete = await client.DeleteAsync($"/api/kbs/{kb.Id}", ct);
+        Assert.Equal(HttpStatusCode.Forbidden, delete.StatusCode);
+
+        using var foreign = await client.PutAsJsonAsync("/api/kbs/10", input with { FieldSchemaJson = "{" }, ct);
+        Assert.Equal(HttpStatusCode.Forbidden, foreign.StatusCode);
+        using var list = await client.GetAsync("/api/kbs/10/permissions", ct);
+        Assert.Equal(HttpStatusCode.Forbidden, list.StatusCode);
+        using var self = await client.PostAsJsonAsync("/api/kbs/permissions",
+            new GrantPermissionRequest(10, 7, null, PermissionLevel.Manage), ct);
+        Assert.Equal(HttpStatusCode.Forbidden, self.StatusCode);
+        using var revoke = await client.DeleteAsync("/api/kbs/permissions/15", ct);
+        Assert.Equal(HttpStatusCode.Forbidden, revoke.StatusCode);
+        Assert.Equal(8, (await db.Permissions.AsNoTracking().SingleAsync(p => p.KbId == 10, ct)).UserId);
+        Assert.Equal(["create_kb", "update_kb"], audit.Entries.Select(e => e.Action));
+    }
+
     // ---------- 组装最小 host ----------
 
     private static WebApplication CreateApp(out RecordingAuditWriter writer)
@@ -481,8 +522,6 @@ public sealed class MinimalApiEndpointTests
         builder.Services.AddScoped<IChatService>(_ => null!);
         builder.Services.AddScoped<IRoleService>(_ => null!);
         builder.Services.AddScoped<IAiUsageService>(_ => null!);
-        builder.Services.AddScoped<IKnowledgeBaseService>(_ => null!);
-        builder.Services.AddScoped<IPermissionService>(_ => null!);
         // 真实调度管线与 Store，共享当前测试的内存库，每次请求各自创建 DbContext。
         var database = $"cqrs-{Guid.NewGuid():N}";
         builder.Services.AddDbContext<SmartKbDbContext>(o => o.UseInMemoryDatabase(database));

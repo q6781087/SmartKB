@@ -104,6 +104,38 @@ public class DocumentOwnershipTests
     }
 
     [Fact]
+    public async Task 文件复制期间撤销管理权_建档前重新鉴权并清理文件()
+    {
+        var temp = Directory.CreateTempSubdirectory("smartkb-revoke-");
+        try
+        {
+            using var scope = await SetupAsync(storagePath: temp.FullName);
+            var ct = TestContext.Current.CancellationToken;
+            using var stream = new AfterCopyStream(async () =>
+            {
+                var grant = await scope.Db.Permissions.SingleAsync(p => p.KbId == 10, ct);
+                scope.Db.Permissions.Remove(grant);
+                await scope.Db.SaveChangesAsync(ct);
+            });
+            await Assert.ThrowsAsync<ForbiddenException>(async () =>
+                await scope.Sender.SendAsync(new UploadDocumentCommand(10, stream, "doc.txt", null), ct));
+            Assert.Empty(temp.EnumerateFiles("*", SearchOption.AllDirectories));
+            Assert.Empty(scope.Enqueued);
+            Assert.Equal(1, await scope.Db.Documents.CountAsync(ct));
+        }
+        finally { temp.Delete(recursive: true); }
+    }
+
+    private sealed class AfterCopyStream(Func<Task> afterCopy) : MemoryStream([1, 2, 3])
+    {
+        public override async Task CopyToAsync(Stream destination, int bufferSize, CancellationToken cancellationToken)
+        {
+            await base.CopyToAsync(destination, bufferSize, cancellationToken);
+            await afterCopy();
+        }
+    }
+
+    [Fact]
     public async Task 上传中断不保留半个文件也不入队()
     {
         var temp = Directory.CreateTempSubdirectory("smartkb-interrupted-");

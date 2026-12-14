@@ -1,91 +1,77 @@
 using SmartKB.Application;
-using SmartKB.Application.Dtos;
-using SmartKB.Application.Services;
+using SmartKB.Application.Features.KnowledgeBases;
+using SmartKB.Application.Features.Permissions;
 using SmartKB.Domain.Entities;
 using SmartKB.Domain.Enums;
-using SmartKB.Infrastructure;
 
 namespace SmartKB.Tests;
 
-/// <summary>建库授权闭环：非管理员建库后自动获得 Manage，避免新守卫造成"能建不能管"</summary>
 public class CreateKnowledgeBaseTests
 {
-    [Fact]
-    public async Task 非管理员建库_自动获得_Manage_且列表可见()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task 建库为创建者写入直接管理权_降级后仍可见并管理(bool admin)
     {
-        await using var db = TestDb.Create();
-        db.Users.Add(new User
-        {
-            Id = 3, Username = "builder", DisplayName = "建库者", PasswordHash = "x"
-        });
-        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
-
-        var current = new FakeCurrentUser(3);
-        var guard = new KbAccessGuard(new UserStore(db), new PermissionStore(db), current);
-        var svc = new KnowledgeBaseService(
-            new KnowledgeBaseStore(db), new PermissionStore(db), new UserStore(db), guard, current);
-
-        var created = await svc.CreateAsync(
-            new SaveKnowledgeBaseRequest("新库", null, "[]", false));
-
+        var ct = TestContext.Current.CancellationToken;
+        using var creator = new CqrsTestScope(userId: 3, isAdmin: admin);
+        creator.Db.Users.Add(new User { Id = 3, Username = "builder", DisplayName = "建库者" });
+        await creator.Db.SaveChangesAsync(ct);
+        var created = await creator.Sender.SendAsync(new CreateKnowledgeBaseCommand(new("新库", null, "[]", false)), ct);
         Assert.True(created.Id > 0);
-        await guard.AssertManageAsync(created.Id, TestContext.Current.CancellationToken); // 不抛即通过
-        var list = await svc.GetListAsync(3, isAdmin: false);
-        Assert.Contains(list, k => k.Id == created.Id);
-    }
-
-    [Fact]
-    public async Task 管理员建库_同样写入创建者授权()
-    {
-        await using var db = TestDb.Create();
-        var current = new FakeCurrentUser(1, isAdmin: true);
-        var svc = new KnowledgeBaseService(
-            new KnowledgeBaseStore(db), new PermissionStore(db), new UserStore(db),
-            new KbAccessGuard(new UserStore(db), new PermissionStore(db), current), current);
-
-        await svc.CreateAsync(new SaveKnowledgeBaseRequest("管理员库", null, "[]", false));
-
-        Assert.Single(db.KnowledgeBases);
-        var grant = Assert.Single(db.Permissions);
-        Assert.Equal(1, grant.UserId);
+        var grant = Assert.Single(creator.Db.Permissions);
+        Assert.Equal(created.Id, grant.KbId);
+        Assert.Equal(3, grant.UserId);
         Assert.Equal(PermissionLevel.Manage, grant.Level);
+
+        using var user = new CqrsTestScope(db: creator.Db, userId: 3);
+        Assert.Equal(created.Id, Assert.Single(await user.Sender.SendAsync(new ListKnowledgeBasesQuery(), ct)).Id);
+        Assert.Single(await user.Sender.SendAsync(new ListKbPermissionsQuery(created.Id), ct));
+        var updated = await user.Sender.SendAsync(
+            new UpdateKnowledgeBaseCommand(created.Id, new("改名", null, "[]", true)), ct);
+        Assert.Equal("改名", updated.Name);
+        await Assert.ThrowsAsync<ForbiddenException>(async () =>
+            await user.Sender.SendAsync(new DeleteKnowledgeBaseCommand(created.Id), ct));
     }
 
-    /// <summary>
-    /// 回归：账号建库时是管理员、之后被降级为普通用户，仍应能看到自己建的库。
-    /// 旧实现（管理员建库不写授权）在这种情况下列表为空。
-    /// </summary>
     [Fact]
-    public async Task 管理员建的库_账号降级后仍可见()
+    public async Task 知识库名称按数据库字符数校验_补充平面汉字只计一次()
     {
-        await using var db = TestDb.Create();
-        var current = new FakeCurrentUser(1, isAdmin: true);
-        var svc = new KnowledgeBaseService(
-            new KnowledgeBaseStore(db), new PermissionStore(db), new UserStore(db),
-            new KbAccessGuard(new UserStore(db), new PermissionStore(db), current), current);
-
-        var created = await svc.CreateAsync(new SaveKnowledgeBaseRequest("降级验证库", null, "[]", false));
-
-        // 列表按"普通用户"身份查询（等价于后续登录拿到的 isadmin=false）
-        var list = await svc.GetListAsync(1, isAdmin: false);
-        Assert.Contains(list, k => k.Id == created.Id);
+        using var scope = new CqrsTestScope();
+        var ct = TestContext.Current.CancellationToken;
+        var name = new string('库', 127) + "𠮷";
+        var created = await scope.Sender.SendAsync(new CreateKnowledgeBaseCommand(new(name, null, "[]", false)), ct);
+        Assert.Equal(name, created.Name);
+        await Assert.ThrowsAsync<BusinessRuleException>(async () =>
+            await scope.Sender.SendAsync(new UpdateKnowledgeBaseCommand(created.Id, new(name + "库", null, "[]", false)), ct));
+        Assert.Equal(name, Assert.Single(scope.Db.KnowledgeBases).Name);
     }
 
     [Fact]
     public async Task 重名建库_不产生库与授权()
     {
-        await using var db = TestDb.Create();
-        var current = new FakeCurrentUser(3);
-        var svc = new KnowledgeBaseService(
-            new KnowledgeBaseStore(db), new PermissionStore(db), new UserStore(db),
-            new KbAccessGuard(new UserStore(db), new PermissionStore(db), current), current);
+        using var scope = new CqrsTestScope();
+        var ct = TestContext.Current.CancellationToken;
+        var command = new CreateKnowledgeBaseCommand(new("同名库", null, "[]", false));
+        await scope.Sender.SendAsync(command, ct);
+        await Assert.ThrowsAsync<BusinessRuleException>(async () => await scope.Sender.SendAsync(command, ct));
+        Assert.Single(scope.Db.KnowledgeBases);
+        Assert.Single(scope.Db.Permissions);
+    }
 
-        await svc.CreateAsync(new SaveKnowledgeBaseRequest("同名库", null, "[]", false));
-
-        await Assert.ThrowsAsync<BusinessRuleException>(() =>
-            svc.CreateAsync(new SaveKnowledgeBaseRequest("同名库", null, "[]", false)));
-
-        Assert.Single(db.KnowledgeBases);
-        Assert.Single(db.Permissions);
+    [Theory]
+    [InlineData("null")]
+    [InlineData("[1]")]
+    [InlineData("[{\"name\":1,\"label\":\"标题\"}]")]
+    [InlineData("[{\"name\":\"n\",\"label\":\"标题\",\"type\":false}]")]
+    [InlineData("[{\"name\":\"n\",\"label\":\"标题\"},{\"name\":\"n\",\"label\":\"重复\"}]")]
+    public async Task 字段定义不合法时拒绝建库且不产生授权(string schema)
+    {
+        using var scope = new CqrsTestScope();
+        await Assert.ThrowsAsync<BusinessRuleException>(async () =>
+            await scope.Sender.SendAsync(new CreateKnowledgeBaseCommand(new("新库", null, schema, false)),
+                TestContext.Current.CancellationToken));
+        Assert.Empty(scope.Db.KnowledgeBases);
+        Assert.Empty(scope.Db.Permissions);
     }
 }

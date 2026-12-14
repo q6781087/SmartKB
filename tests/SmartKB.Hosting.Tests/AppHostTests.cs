@@ -11,12 +11,16 @@ using Aspire.Hosting.ApplicationModel;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Npgsql;
 using Pgvector.EntityFrameworkCore;
+using SmartKB.Application;
 using SmartKB.Application.Dtos;
+using SmartKB.Application.Features.KnowledgeBases;
 using SmartKB.Domain.Entities;
 using SmartKB.Domain.Enums;
 using SmartKB.Hosting;
 using SmartKB.Infrastructure;
+using SmartKB.Infrastructure.Persistence;
 
 namespace SmartKB.Hosting.Tests;
 
@@ -128,6 +132,82 @@ public sealed class AppHostFixture : IAsyncLifetime
 [Trait("Category", "Hosting")]
 public sealed class AppHostTests(AppHostFixture fixture)
 {
+    private sealed class MissingCreator : ICurrentUser
+    {
+        public long UserId => -1;
+        public bool IsAuthenticated => true;
+        public bool IsAdmin => false;
+    }
+
+    [Fact]
+    public async Task 创建者授权外键失败时建库一并回滚()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var connection = await fixture.App.GetConnectionStringAsync("smartkb", ct);
+        var options = new DbContextOptionsBuilder<SmartKbDbContext>()
+            .UseNpgsql(connection, o => o.UseVector()).Options;
+        var name = $"回滚-{Guid.NewGuid():N}";
+        var creator = new MissingCreator();
+        await using (var db = new SmartKbDbContext(options))
+        {
+            var handler = new CreateKnowledgeBaseHandler(new KnowledgeBaseStore(db), creator);
+            var error = await Assert.ThrowsAsync<DbUpdateException>(async () =>
+                await handler.HandleAsync(new CreateKnowledgeBaseCommand(new(name, null, "[]", false)), ct));
+            var pg = Assert.IsType<PostgresException>(error.InnerException);
+            Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, pg.SqlState);
+            Assert.Equal("FK_kb_permissions_sys_users_UserId", pg.ConstraintName);
+        }
+
+        // 使用独立工作单元检查真实提交结果，避免从写入方跟踪器读取实体。
+        await using var verify = new SmartKbDbContext(options);
+        Assert.False(await verify.KnowledgeBases.AnyAsync(k => k.Name == name, ct));
+        Assert.False(await verify.Permissions.AnyAsync(p => p.UserId == creator.UserId, ct));
+    }
+
+    [Fact]
+    public async Task 建库写入创建者权限_并发授权仅成功一次_撤权和删库清理正确()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var client = fixture.App.CreateHttpClient("api", "http");
+        using var login = await client.PostAsJsonAsync("/api/auth/login",
+            new { username = "admin", password = AppHostFixture.AdminPassword }, ct);
+        login.EnsureSuccessStatusCode();
+        var auth = await login.Content.ReadFromJsonAsync<LoginResponse>(ct);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auth!.Token);
+        var connection = await fixture.App.GetConnectionStringAsync("smartkb", ct);
+        var options = new DbContextOptionsBuilder<SmartKbDbContext>()
+            .UseNpgsql(connection, o => o.UseVector()).Options;
+        await using var db = new SmartKbDbContext(options);
+        var roleId = await db.Roles.Where(r => r.Name == SystemRoles.NormalUser).Select(r => r.Id).SingleAsync(ct);
+        using var create = await client.PostAsJsonAsync("/api/kbs",
+            new SaveKnowledgeBaseRequest($"并发授权-{Guid.NewGuid():N}", null, "[]", false), ct);
+        create.EnsureSuccessStatusCode();
+        var kb = (await create.Content.ReadFromJsonAsync<KnowledgeBaseDto>(ct))!;
+        var path = $"/api/kbs/{kb.Id}";
+        var original = await db.Permissions.AsNoTracking().SingleAsync(p => p.KbId == kb.Id, ct);
+        Assert.Equal(auth.User.Id, original.UserId);
+        Assert.Equal(PermissionLevel.Manage, original.Level);
+
+        var grant = new GrantPermissionRequest(kb.Id, null, roleId, PermissionLevel.Read);
+        var responses = await Task.WhenAll(client.PostAsJsonAsync("/api/kbs/permissions", grant, ct),
+            client.PostAsJsonAsync("/api/kbs/permissions", grant, ct));
+        using var first = responses[0];
+        using var second = responses[1];
+        Assert.Single(responses, r => r.StatusCode == HttpStatusCode.OK);
+        var duplicate = Assert.Single(responses, r => r.StatusCode == HttpStatusCode.BadRequest);
+        var problem = await duplicate.Content.ReadFromJsonAsync<JsonElement>(ct);
+        Assert.Contains("该授权已存在", problem.GetProperty("message").GetString());
+        var grants = await client.GetFromJsonAsync<PermissionDto[]>($"{path}/permissions", ct);
+        var permission = Assert.Single(grants!, p => p.RoleId == roleId);
+        using var revoke = await client.DeleteAsync($"/api/kbs/permissions/{permission.Id}", ct);
+        revoke.EnsureSuccessStatusCode();
+        Assert.Equal(original.Id, await db.Permissions.Where(p => p.KbId == kb.Id).Select(p => p.Id).SingleAsync(ct));
+        using var delete = await client.DeleteAsync(path, ct);
+        delete.EnsureSuccessStatusCode();
+        Assert.False(await db.Permissions.AnyAsync(p => p.KbId == kb.Id, ct));
+        Assert.False(await db.KnowledgeBases.AnyAsync(k => k.Id == kb.Id, ct));
+    }
+
     [Fact]
     public async Task 删除文档同时清理分块台账授权和物理文件()
     {
@@ -162,6 +242,16 @@ public sealed class AppHostTests(AppHostFixture fixture)
             await db.SaveChangesAsync(ct);
 
             var path = $"/api/kbs/{kb.Id}/documents";
+            // 生产上传只设置 KbDocument.KbId，列表、更新回显和删除保护必须使用相同归属。
+            var libraries = await client.GetFromJsonAsync<KnowledgeBaseDto[]>("/api/kbs", ct);
+            Assert.Equal(1, Assert.Single(libraries!, k => k.Id == kb.Id).DocumentCount);
+            using var update = await client.PutAsJsonAsync($"/api/kbs/{kb.Id}",
+                new SaveKnowledgeBaseRequest(kb.Name, "有文档", "[]", false), ct);
+            update.EnsureSuccessStatusCode();
+            Assert.Equal(1, (await update.Content.ReadFromJsonAsync<KnowledgeBaseDto>(ct))!.DocumentCount);
+            using var denied = await client.DeleteAsync($"/api/kbs/{kb.Id}", ct);
+            Assert.Equal(HttpStatusCode.BadRequest, denied.StatusCode);
+            Assert.True(await db.KnowledgeBases.AnyAsync(k => k.Id == kb.Id, ct));
             var listed = await client.GetFromJsonAsync<DocumentDto[]>(path, ct);
             Assert.Equal(1, Assert.Single(listed!).ChunkCount);
             var grantsPath = $"{path}/{doc.Id}/grants";

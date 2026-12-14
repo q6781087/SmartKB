@@ -60,8 +60,14 @@ public sealed class UploadDocumentHandler(
             await using (var output = File.Create(filePath))
                 await content.CopyToAsync(output, ct);
 
+            // 仅建档时锁定知识库，避免文件复制期间长时间占锁或删库后写入孤立文档。
+            await using var tx = await kbs.BeginWriteAsync(kbId, ct);
+            await guard.AssertManageAsync(kbId, ct);
+            if (!await kbs.ExistsAsync(kbId, ct))
+                throw new BusinessRuleException("知识库不存在");
             documents.Add(doc);
             await documents.SaveChangesAsync(ct);
+            if (tx is not null) await tx.CommitAsync(ct);
         }
         catch
         {

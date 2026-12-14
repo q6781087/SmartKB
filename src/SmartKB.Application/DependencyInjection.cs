@@ -13,8 +13,6 @@ public static class DependencyInjection
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IUserService, UserService>();
         services.AddScoped<IRoleService, RoleService>();
-        services.AddScoped<IKnowledgeBaseService, KnowledgeBaseService>();
-        services.AddScoped<IPermissionService, PermissionService>();
         services.AddScoped<IChatService, ChatService>();
         services.AddScoped<IAiUsageService, AiUsageService>();
         services.AddScoped<IEvalService, EvalService>();

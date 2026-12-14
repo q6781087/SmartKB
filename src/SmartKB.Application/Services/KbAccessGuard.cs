@@ -4,7 +4,7 @@ namespace SmartKB.Application.Services;
 
 /// <summary>
 /// 知识库对象级授权守卫（服务端强制，不依赖前端隐藏，也不依赖控制器 Attribute）。
-/// 所有针对具体知识库的读写操作，必须先过这里；LLM 检索侧另有 GetAccessibleKbIdsAsync 兜底。
+/// 所有针对具体知识库的读写操作，必须先过这里。检索侧另有 GetAccessibleKbIdsQuery 限定范围。
 /// </summary>
 public interface IKbAccessGuard
 {
