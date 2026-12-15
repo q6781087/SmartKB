@@ -157,6 +157,7 @@ app.MapChatEndpoints();
 app.MapUserEndpoints();
 app.MapRoleEndpoints();
 app.MapAiUsageEndpoints();
+app.MapEvalEndpoints();
 app.MapDocumentEndpoints();
 app.MapKnowledgeBaseEndpoints();
 app.MapAgentToolEndpoints();

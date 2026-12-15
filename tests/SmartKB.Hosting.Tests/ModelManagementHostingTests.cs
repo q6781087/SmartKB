@@ -204,9 +204,56 @@ public class ModelManagementHostingTests(AppHostFixture fixture)
             Assert.Empty(await db.EmbeddingRebuildVectors.ToListAsync(ct));
             using var applied = await client.GetFromJsonAsync<JsonDocument>("/api/settings", ct);
             Assert.Equal("new-model", applied!.RootElement.GetProperty("llm").GetProperty("embeddingModel").GetString());
+
+            // 用刚切换完成的真实索引和本地模拟的向量服务验证评测闭环。
+            await VerifyEvaluationAsync(client, kb.Id, document.Id, ct);
         }
         finally { release.TrySetResult(); }
         // 测试容器与数据库由 Aspire fixture 销毁，不接触本机开发卷。
+    }
+
+    private static async Task VerifyEvaluationAsync(HttpClient client, long kbId, long docId, CancellationToken ct)
+    {
+        const string cases = "/api/eval/cases";
+        const string runs = "/api/eval/runs";
+        using var invalid = await client.PostAsJsonAsync(cases, new { knowledgeBaseId = kbId, question = "q" }, ct);
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+
+        using var create = await client.PostAsJsonAsync(cases, new
+        {
+            knowledgeBaseId = kbId, question = "题目", expectedDocIds = new[] { docId, docId }
+        }, ct);
+        create.EnsureSuccessStatusCode();
+        using var saved = await create.Content.ReadFromJsonAsync<JsonDocument>(ct);
+        var id = saved!.RootElement.GetProperty("id").GetInt64();
+        using var update = await client.PostAsJsonAsync(cases, new
+        {
+            id, knowledgeBaseId = kbId, question = " 分块 ", expectedDocIds = new[] { docId, docId }
+        }, ct);
+        update.EnsureSuccessStatusCode();
+        var items = await client.GetFromJsonAsync<JsonElement[]>($"{cases}?kbId={kbId}", ct);
+        var item = Assert.Single(items!);
+        Assert.Equal("分块", item.GetProperty("question").GetString());
+        Assert.Equal(1, item.GetProperty("expectedDocIds").GetArrayLength());
+
+        using var run = await client.PostAsJsonAsync(runs, new { caseIds = new[] { id } }, ct);
+        run.EnsureSuccessStatusCode();
+        using var result = await run.Content.ReadFromJsonAsync<JsonDocument>(ct);
+        Assert.Equal(1, result!.RootElement.GetProperty("caseCount").GetInt32());
+        Assert.Equal(1d, result.RootElement.GetProperty("hitRate").GetDouble());
+        Assert.Equal(1d, result.RootElement.GetProperty("mrr").GetDouble());
+        using var history = await client.GetFromJsonAsync<JsonDocument>(runs + "?page=1&pageSize=1", ct);
+        var latest = history!.RootElement.GetProperty("items")[0];
+        Assert.Equal(result.RootElement.GetProperty("id").GetInt64(), latest.GetProperty("id").GetInt64());
+        var detail = latest.GetProperty("details")[0];
+        Assert.Equal(id, detail.GetProperty("caseId").GetInt64());
+        Assert.True(detail.GetProperty("hit").GetBoolean());
+        Assert.Equal(docId, detail.GetProperty("hitDocId").GetInt64());
+
+        using var deleted = await client.DeleteAsync($"{cases}/{id}", ct);
+        deleted.EnsureSuccessStatusCode();
+        using var missing = await client.DeleteAsync($"{cases}/{id}", ct);
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
     }
 
     private async Task<DbContextOptions<SmartKbDbContext>> DbOptions(CancellationToken ct)

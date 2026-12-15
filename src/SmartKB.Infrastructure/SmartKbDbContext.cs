@@ -35,6 +35,8 @@ public class SmartKbDbContext(DbContextOptions<SmartKbDbContext> options) : DbCo
     public DbSet<ToolApprovalLog> ApprovalLogs => Set<ToolApprovalLog>();
     public DbSet<EmbeddingRebuildJob> EmbeddingRebuildJobs => Set<EmbeddingRebuildJob>();
     public DbSet<EmbeddingRebuildVector> EmbeddingRebuildVectors => Set<EmbeddingRebuildVector>();
+    public DbSet<EvalCase> EvalCases => Set<EvalCase>();
+    public DbSet<EvalRun> EvalRuns => Set<EvalRun>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -240,6 +242,26 @@ public class SmartKbDbContext(DbContextOptions<SmartKbDbContext> options) : DbCo
             e.Property(x => x.ToolName).HasMaxLength(128).IsRequired();
             e.Property(x => x.Summary).HasMaxLength(500).IsRequired();
             e.Property(x => x.Decision).HasMaxLength(32).IsRequired();
+        });
+
+        // 评测集：按库分组检索；ExpectedDocIdsJson/ExpectedKeywordsJson 是 jsonb 数组
+        modelBuilder.Entity<EvalCase>(e =>
+        {
+            e.ToTable("sys_eval_cases");
+            e.HasIndex(x => x.KnowledgeBaseId);
+            e.Property(x => x.Question).HasMaxLength(500).IsRequired();
+            e.Property(x => x.ExpectedDocIdsJson).HasColumnType("jsonb").IsRequired();
+            e.Property(x => x.ExpectedKeywordsJson).HasColumnType("jsonb").IsRequired();
+            e.Property(x => x.Note).HasMaxLength(500);
+        });
+
+        // 评测运行历史：每次跑一轮记一条，DetailsJson 是 jsonb 明细
+        modelBuilder.Entity<EvalRun>(e =>
+        {
+            e.ToTable("sys_eval_runs");
+            e.HasIndex(x => x.CreatedAt);
+            e.Property(x => x.DetailsJson).HasColumnType("jsonb").IsRequired();
+            e.Property(x => x.TriggeredBy).HasMaxLength(64).IsRequired();
         });
     }
 }

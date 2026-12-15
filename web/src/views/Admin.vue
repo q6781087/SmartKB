@@ -73,6 +73,10 @@
                 <el-icon><Histogram /></el-icon>
                 <template #title>AI 观测</template>
               </el-menu-item>
+              <el-menu-item index="eval" data-menu-index="eval" data-menu-group="system" aria-label="检索评测" @keydown.capture="onMenuKeydown">
+                <el-icon><List /></el-icon>
+                <template #title>检索评测</template>
+              </el-menu-item>
               <el-menu-item index="settings" data-menu-index="settings" data-menu-group="system" aria-label="RAG 配置" @keydown.capture="onMenuKeydown">
                 <el-icon><Setting /></el-icon>
                 <template #title>RAG 配置</template>
@@ -106,6 +110,7 @@
         <SettingsPanel v-else-if="tab === 'settings' && auth.isAdmin" />
         <AuditPanel v-else-if="tab === 'audit' && auth.isAdmin" />
         <ApprovalPanel v-else-if="tab === 'approvals' && auth.isAdmin" />
+        <EvalPanel v-else-if="tab === 'eval' && auth.isAdmin" />
         <KbPanel v-else />
       </el-main>
     </el-container>
@@ -114,7 +119,7 @@
 
 <script setup>
 import { nextTick, onMounted, ref } from 'vue'
-import { Back, DArrowLeft, DArrowRight, Document, Grid, Histogram, Key, Operation, Reading, Setting, Share, Stamp, User } from '@element-plus/icons-vue'
+import { Back, DArrowLeft, DArrowRight, Document, Grid, Histogram, Key, List, Operation, Reading, Setting, Share, Stamp, User } from '@element-plus/icons-vue'
 import { useAuthStore } from '../stores/auth'
 import UsersPanel from '../components/UsersPanel.vue'
 import RolesPanel from '../components/RolesPanel.vue'
@@ -124,6 +129,7 @@ import UsagePanel from '../components/UsagePanel.vue'
 import SettingsPanel from '../components/SettingsPanel.vue'
 import AuditPanel from '../components/AuditPanel.vue'
 import ApprovalPanel from '../components/ApprovalPanel.vue'
+import EvalPanel from '../components/EvalPanel.vue'
 
 const sidebarStorageKey = 'smartkb.admin.sidebar'
 

@@ -37,6 +37,9 @@ public static class AuditLogEntryFactory
             ["DELETE /api/kbs/permissions/{id}"] = "revoke_permission",
             ["POST /api/chats"] = "create_session",
             ["DELETE /api/chats/{id}"] = "delete_session",
+            ["POST /api/eval/cases"] = "upsert_eval_case",
+            ["DELETE /api/eval/cases/{id}"] = "delete_eval_case",
+            ["POST /api/eval/runs"] = "run_eval",
             ["PUT /api/settings"] = "update_settings",
             ["POST /api/settings/reset"] = "reset_settings",
             ["POST /api/settings/models/test"] = "test_model",
@@ -146,6 +149,7 @@ public static class AuditLogEntryFactory
         if (path.StartsWith("/api/users", StringComparison.OrdinalIgnoreCase)) return "users";
         if (path.StartsWith("/api/roles", StringComparison.OrdinalIgnoreCase)) return "roles";
         if (path.StartsWith("/api/kbs", StringComparison.OrdinalIgnoreCase)) return "kbs";
+        if (path.StartsWith("/api/eval", StringComparison.OrdinalIgnoreCase)) return "eval";
         if (path.StartsWith("/api/settings", StringComparison.OrdinalIgnoreCase)) return "settings";
         if (path.StartsWith("/api/agent-tools", StringComparison.OrdinalIgnoreCase)) return "tools";
         if (path.StartsWith("/api/chats", StringComparison.OrdinalIgnoreCase)) return "chats";

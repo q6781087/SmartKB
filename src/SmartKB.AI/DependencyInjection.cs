@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using SmartKB.AI.Chunking;
 using SmartKB.Abstractions.Configuration;
 using SmartKB.Abstractions.Embedding;
+using SmartKB.Abstractions.Evaluation;
 using SmartKB.Abstractions.Ingestion;
 using SmartKB.Abstractions.Tools;
 using SmartKB.AI.Embedding;
@@ -110,6 +111,10 @@ public static class DependencyInjection
         services.AddScoped<Agent.IChatOrchestrator, Agent.ChatOrchestrator>();
         // 追问改写：依赖单例 IChatClient，无状态
         services.AddSingleton<Agent.IQueryRewriter, Agent.QueryRewriter>();
+
+        // ---------- 评测 ----------
+        // 评测跑检索层指标（HitRate@K、MRR），不走 LLM——确定性判分不花钱也不抖动
+        services.AddScoped<IEvalRunner, Evaluation.EvalRunner>();
 
         return services;
     }

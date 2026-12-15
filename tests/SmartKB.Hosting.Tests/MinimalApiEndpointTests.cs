@@ -68,6 +68,11 @@ public sealed class MinimalApiEndpointTests
     [InlineData("GET", "/api/ai-usage/summary")]
     [InlineData("GET", "/api/ai-usage/daily")]
     [InlineData("GET", "/api/ai-usage/recent")]
+    [InlineData("GET", "/api/eval/cases")]
+    [InlineData("POST", "/api/eval/cases")]
+    [InlineData("DELETE", "/api/eval/cases/1")]
+    [InlineData("POST", "/api/eval/runs")]
+    [InlineData("GET", "/api/eval/runs")]
     [InlineData("GET", "/api/kbs")]
     [InlineData("POST", "/api/kbs")]
     [InlineData("PUT", "/api/kbs/1")]
@@ -146,6 +151,28 @@ public sealed class MinimalApiEndpointTests
         // 响应体结构必须仍是 AuditLogPageDto：items/total/page/pageSize/todayCount/todayFailures
         Assert.True(doc.RootElement.TryGetProperty("items", out _));
         Assert.True(doc.RootElement.TryGetProperty("todayFailures", out _));
+    }
+
+    [Theory]
+    [InlineData("GET", "/api/eval/cases")]
+    [InlineData("POST", "/api/eval/cases")]
+    [InlineData("DELETE", "/api/eval/cases/1")]
+    [InlineData("POST", "/api/eval/runs")]
+    [InlineData("GET", "/api/eval/runs")]
+    public async Task 评测接口拒绝非管理员且写操作留审计(string method, string path)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var app = CreateApp(out var writer);
+        await app.StartAsync(ct);
+        using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+        using var request = new HttpRequestMessage(new HttpMethod(method), path);
+        request.Headers.Add(TestAuthHandler.UserHeader, "bob");
+        if (method == "POST") request.Content = JsonContent.Create(new { question = "q", expectedDocIds = new[] { 1 } });
+        using var response = await client.SendAsync(request, ct);
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        if (method == "GET") Assert.Empty(writer.Entries);
+        else Assert.Equal("eval", Assert.Single(writer.Entries).Category);
     }
 
     [Fact]
@@ -318,6 +345,7 @@ public sealed class MinimalApiEndpointTests
         builder.Services.AddScoped<IChatService>(_ => null!);
         builder.Services.AddScoped<IRoleService>(_ => null!);
         builder.Services.AddScoped<IAiUsageService>(_ => null!);
+        builder.Services.AddScoped<IEvalService>(_ => new EvalService(null!, null!, null!));
         builder.Services.AddScoped<IDocumentService>(_ => null!);
         builder.Services.AddScoped<IKnowledgeBaseService>(_ => null!);
         builder.Services.AddScoped<IPermissionService>(_ => null!);
@@ -347,6 +375,7 @@ public sealed class MinimalApiEndpointTests
         app.MapUserEndpoints();
         app.MapRoleEndpoints();
         app.MapAiUsageEndpoints();
+        app.MapEvalEndpoints();
         app.MapDocumentEndpoints();
         app.MapKnowledgeBaseEndpoints();
         app.MapAgentToolEndpoints();

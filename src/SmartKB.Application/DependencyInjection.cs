@@ -18,6 +18,7 @@ public static class DependencyInjection
         services.AddScoped<IDocumentService, DocumentService>();
         services.AddScoped<IChatService, ChatService>();
         services.AddScoped<IAiUsageService, AiUsageService>();
+        services.AddScoped<IEvalService, EvalService>();
         services.AddScoped<IKbAccessGuard, KbAccessGuard>();
         services.AddScoped<IAuditService, AuditService>();
         services.AddScoped<IAgentToolService, AgentToolService>();
