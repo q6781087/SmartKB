@@ -48,11 +48,12 @@ public class LdapProvisionTests
                 ["Jwt:SecretKey"] = new string('k', 48),
                 ["Jwt:ExpireMinutes"] = "720"
             }).Build();
-        var svc = new AuthService(db, new TokenService(config), ldap, Options.Create(new LdapOptions
-        {
-            Enabled = true, Server = "ad.corp.local", BaseDn = "DC=corp,DC=local",
-            DefaultRole = defaultRole
-        }));
+        var svc = new AuthService(new UserStore(db), new RoleStore(db),
+            new TokenService(config), ldap, Options.Create(new LdapOptions
+            {
+                Enabled = true, Server = "ad.corp.local", BaseDn = "DC=corp,DC=local",
+                DefaultRole = defaultRole
+            }));
         return (db, svc, ldap);
     }
 

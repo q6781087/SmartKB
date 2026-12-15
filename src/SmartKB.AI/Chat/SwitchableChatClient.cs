@@ -1,6 +1,6 @@
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
-using SmartKB.AI.Configuration;
+using SmartKB.Abstractions.Configuration;
 using SmartKB.AI.Embedding;
 
 namespace SmartKB.AI.Chat;
@@ -29,7 +29,7 @@ public sealed class SwitchableChatClient(
             .GetAsync(ct);
 
         var merged = LlmDefaults.Merge(staticOptions, settings);
-        var key = $"{merged.Mode}|{ModelOf(merged)}|{BaseUrlOf(merged)}";
+        var key = $"{merged.Chat.Mode}|{merged.Chat.ChatModel}|{merged.Chat.BaseUrl}";
 
         var current = _current;
         if (current is not null && current.Key == key) return current;
@@ -44,20 +44,6 @@ public sealed class SwitchableChatClient(
             return current;
         }
     }
-
-    private static string ModelOf(LlmOptions o) => o.Mode switch
-    {
-        var m when m.Equals("Local", StringComparison.OrdinalIgnoreCase) => o.Local.ChatModel,
-        var m when m.Equals("Agnes", StringComparison.OrdinalIgnoreCase) => o.Agnes.ChatModel,
-        _ => o.Cloud.ChatModel
-    };
-
-    private static string BaseUrlOf(LlmOptions o) => o.Mode switch
-    {
-        var m when m.Equals("Local", StringComparison.OrdinalIgnoreCase) => o.Local.BaseUrl,
-        var m when m.Equals("Agnes", StringComparison.OrdinalIgnoreCase) => o.Agnes.BaseUrl,
-        _ => o.Cloud.BaseUrl
-    };
 
     public async Task<ChatResponse> GetResponseAsync(
         IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)

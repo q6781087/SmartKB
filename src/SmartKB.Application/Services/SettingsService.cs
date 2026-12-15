@@ -1,11 +1,10 @@
 using System.Text.Json;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
-using SmartKB.AI.Configuration;
-using SmartKB.AI.Embedding;
+using SmartKB.Abstractions.Configuration;
+using SmartKB.Abstractions.Embedding;
+using SmartKB.Abstractions.Persistence;
 using SmartKB.Application.Dtos;
 using SmartKB.Domain.Entities;
-using SmartKB.Infrastructure;
 
 namespace SmartKB.Application.Services;
 
@@ -26,7 +25,8 @@ public interface ISettingsService : IRagSettingsProvider, ILlmSettingsProvider
 }
 
 public class SettingsService(
-    SmartKbDbContext db,
+    ISettingsStore settings,
+    IEmbeddingRebuildStore rebuild,
     IConfiguration configuration,
     SettingsCache cache,
     LlmOptions? llmOptions = null) : ISettingsService
@@ -77,8 +77,8 @@ public class SettingsService(
     public Task<RagSettings> GetAsync(CancellationToken ct = default) =>
         cache.Get() is { } cached ? Task.FromResult(cached) : LoadAsync(ct);
 
-    public Task<LlmRuntimeSettings> GetLlmAsync(CancellationToken ct = default) =>
-        cache.GetLlm() is { } cached ? Task.FromResult(cached) : LoadLlmAsync(ct);
+    // 嵌入激活必须与数据库向量同步，不使用各实例的 TTL 缓存。
+    public Task<LlmRuntimeSettings> GetLlmAsync(CancellationToken ct = default) => LoadLlmAsync(ct);
 
     // ISettingsService 同时实现 IRagSettingsProvider（RagSettings）与 ILlmSettingsProvider（LlmRuntimeSettings），
     // 两个 GetAsync 返回类型不同，LLM 侧用显式接口实现转发到 GetLlmAsync
@@ -87,36 +87,19 @@ public class SettingsService(
     private async Task<LlmRuntimeSettings> LoadLlmAsync(CancellationToken ct)
     {
         var overrides = await ReadOverridesAsync(ct);
-        var settings = LlmDefaults.Apply(BuildLlmDefaults(), overrides);
-        return cache.SetLlm(settings);
+        var settingsValue = LlmDefaults.Apply(BuildLlmDefaults(), overrides);
+        return cache.SetLlm(settingsValue);
     }
 
     private async Task<RagSettings> LoadAsync(CancellationToken ct)
     {
         var overrides = await ReadOverridesAsync(ct);
-        var settings = Apply(BuildDefaults(), overrides);
-        return cache.Set(settings);
+        var settingsValue = Apply(BuildDefaults(), overrides);
+        return cache.Set(settingsValue);
     }
 
-    private async Task<Dictionary<string, JsonElement>> ReadOverridesAsync(CancellationToken ct)
-    {
-        var rows = await db.Settings.AsNoTracking()
-            .Where(s => s.Key.StartsWith(KeyPrefix) || s.Key.StartsWith(LlmKeyPrefix))
-            .ToListAsync(ct);
-
-        var result = new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase);
-        foreach (var row in rows)
-        {
-            if (!KnownKeys.Contains(row.Key)) continue;
-            try
-            {
-                using var doc = JsonDocument.Parse(row.ValueJson);
-                result[row.Key] = doc.RootElement.Clone();
-            }
-            catch (JsonException) { /* 坏配置忽略，回退默认 */ }
-        }
-        return result;
-    }
+    private async Task<Dictionary<string, JsonElement>> ReadOverridesAsync(CancellationToken ct) =>
+        ToOverrides(await settings.ListRuntimeSettingsAsync(ct));
 
     /// <summary>把 sys_settings 覆盖项应用到默认配置（纯函数，可单测）</summary>
     public static RagSettings Apply(RagSettings defaults, IReadOnlyDictionary<string, JsonElement> overrides)
@@ -149,28 +132,51 @@ public class SettingsService(
 
     public async Task<SettingsResponse> GetAllAsync(CancellationToken ct = default)
     {
-        var overrides = await ReadOverridesAsync(ct);
+        var job = await rebuild.GetLatestJobAsync(ct);
+        var pending = job is { Status: "pending" or "queued" or "running" or "failed" }
+            ? ModelConfiguration.ReadPending(job) : new Dictionary<string, JsonElement>();
+        var runtimeRows = await settings.ListRuntimeSettingsAsync(ct);
+        var overrides = ToOverrides(runtimeRows);
         var defaults = BuildDefaults();
         var effective = Apply(defaults, overrides);
         var llmDefaults = BuildLlmDefaults();
         var llmEffective = LlmDefaults.Apply(llmDefaults, overrides);
 
-        var rows = await db.Settings.AsNoTracking()
-            .Where(s => s.Key.StartsWith(KeyPrefix) || s.Key.StartsWith(LlmKeyPrefix))
-            .ToDictionaryAsync(s => s.Key, ct);
+        var rows = runtimeRows.ToDictionary(s => s.Key, StringComparer.Ordinal);
 
         var items = RagDefaults.Descriptors.Concat(LlmDefaults.Descriptors).Select(d =>
         {
             var hasOverride = overrides.TryGetValue(d.Key, out var value);
             if (!hasOverride)
                 value = DefaultValue(d.Key, defaults, llmEffective);
+            var isPending = pending.TryGetValue(d.Key, out var pendingValue);
+            if (isPending) value = pendingValue;
             return new SettingItemDto(
                 d.Key, d.Label, d.Group, d.Type, d.Description,
-                value, hasOverride ? "database" : "default",
+                value, isPending ? "pending" : hasOverride ? "database" : "default",
                 hasOverride && rows.TryGetValue(d.Key, out var row) ? row.UpdatedAt : null);
         }).ToList();
 
-        return new SettingsResponse(items, effective, llmEffective);
+        return new SettingsResponse(items, effective, llmEffective,
+            job is null ? null : new EmbeddingRebuildDto(job.Id, job.Status, job.Completed, job.Total, job.Error),
+            !string.IsNullOrWhiteSpace(_llmOptions.Chat.ApiKey), !string.IsNullOrWhiteSpace(_llmOptions.Embedding.ApiKey));
+    }
+
+    /// <summary>把 sys_settings 行投影成覆盖字典（坏 JSON 与未知 key 忽略）</summary>
+    private static Dictionary<string, JsonElement> ToOverrides(IEnumerable<SysSetting> rows)
+    {
+        var result = new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase);
+        foreach (var row in rows)
+        {
+            if (!KnownKeys.Contains(row.Key)) continue;
+            try
+            {
+                using var doc = JsonDocument.Parse(row.ValueJson);
+                result[row.Key] = doc.RootElement.Clone();
+            }
+            catch (JsonException) { /* 坏配置忽略，回退默认 */ }
+        }
+        return result;
     }
 
     /// <summary>默认值的 JSON 表示（前端表单用）</summary>
@@ -190,13 +196,13 @@ public class SettingsService(
             "rag.max_output_tokens" => s.MaxOutputTokens,
             "rag.history_messages" => s.HistoryMessages,
             "rag.query_rewrite_enabled" => s.QueryRewriteEnabled,
-            "llm.mode" => llm?.Mode,
-            "llm.agnes.base_url" => llm?.AgnesBaseUrl,
-            "llm.agnes.chat_model" => llm?.AgnesChatModel,
-            "llm.cloud.base_url" => llm?.CloudBaseUrl,
-            "llm.cloud.chat_model" => llm?.CloudChatModel,
-            "llm.local.base_url" => llm?.LocalBaseUrl,
-            "llm.local.chat_model" => llm?.LocalChatModel,
+            "llm.chat.mode" => llm?.ChatMode,
+            "llm.chat.base_url" => llm?.ChatBaseUrl,
+            "llm.chat.model" => llm?.ChatModel,
+            "llm.embedding.mode" => llm?.EmbeddingMode,
+            "llm.embedding.base_url" => llm?.EmbeddingBaseUrl,
+            "llm.embedding.model" => llm?.EmbeddingModel,
+            "llm.embedding.dims" => 1024,
             _ => null
         };
         return JsonSerializer.SerializeToElement(value);
@@ -205,6 +211,7 @@ public class SettingsService(
     public async Task<RagSettings> UpdateAsync(
         Dictionary<string, JsonElement> updates, CancellationToken ct = default)
     {
+        await using var modelLock = await settings.AcquireModelLockAsync(exclusive: true, ct);
         if (updates.Count == 0)
             throw new BusinessRuleException("没有需要更新的配置项");
 
@@ -217,17 +224,22 @@ public class SettingsService(
             ValidateValue(descriptor, value);
         }
 
+        updates = updates.ToDictionary(kv => AllDescriptors.First(d =>
+            string.Equals(d.Key, kv.Key, StringComparison.OrdinalIgnoreCase)).Key, kv => kv.Value);
+        var staged = await StageEmbeddingAsync(updates, ct);
+
         foreach (var (key, value) in updates)
         {
+            if (staged && key.StartsWith("llm.embedding.")) continue;
             var canonicalKey = AllDescriptors
                 .First(d => string.Equals(d.Key, key, StringComparison.OrdinalIgnoreCase)).Key;
             var descriptor = AllDescriptors.First(d => d.Key == canonicalKey);
             var json = JsonSerializer.Serialize(value);
 
-            var existing = await db.Settings.FindAsync(new object?[] { canonicalKey }, ct);
+            var existing = await settings.FindAsync(canonicalKey, ct);
             if (existing is null)
             {
-                db.Settings.Add(new SysSetting
+                settings.Add(new SysSetting
                 {
                     Key = canonicalKey,
                     ValueJson = json,
@@ -242,26 +254,60 @@ public class SettingsService(
             }
         }
 
-        await db.SaveChangesAsync(ct);
+        await settings.SaveChangesAsync(ct);
         Invalidate();
         return await LoadAsync(ct);
     }
 
     public async Task<RagSettings> ResetAsync(CancellationToken ct = default)
     {
-        var rows = await db.Settings
-            .Where(s => s.Key.StartsWith(KeyPrefix) || s.Key.StartsWith(LlmKeyPrefix))
-            .ToListAsync(ct);
+        await using var modelLock = await settings.AcquireModelLockAsync(exclusive: true, ct);
+        var staged = await StageEmbeddingAsync(ModelConfiguration.EmbeddingValues(BuildLlmDefaults()), ct);
+        var rows = await settings.ListRuntimeSettingsForWriteAsync(ct);
+        if (staged) rows = rows.Where(s => !s.Key.StartsWith("llm.embedding.")).ToList();
         if (rows.Count > 0)
         {
-            db.Settings.RemoveRange(rows);
-            await db.SaveChangesAsync(ct);
+            settings.RemoveRange(rows);
         }
+        await settings.SaveChangesAsync(ct);
         Invalidate();
         return await GetAsync(ct);
     }
 
     private void Invalidate() => cache.Invalidate();
+
+    private async Task<bool> StageEmbeddingAsync(Dictionary<string, JsonElement> updates, CancellationToken ct)
+    {
+        if (!updates.Keys.Any(k => k.StartsWith("llm.embedding."))) return false;
+        var current = await GetLlmAsync(ct);
+        var latest = await rebuild.GetLatestJobAsync(ct);
+        if (latest is { Status: "queued" or "running" })
+            throw new BusinessRuleException("嵌入模型正在重建，请等待任务完成后再修改或恢复默认值");
+        var basis = latest is { Status: "pending" or "failed" }
+            ? LlmDefaults.Apply(current, ModelConfiguration.ReadPending(latest)) : current;
+        var proposed = LlmDefaults.Apply(basis, updates);
+        if (latest is { Status: "pending" or "failed" })
+        {
+            latest.Status = "cancelled";
+            latest.Error = null;
+            latest.UpdatedAt = DateTime.UtcNow;
+        }
+        if (ModelConfiguration.SameEmbedding(current, proposed)) return false;
+        if (!await rebuild.HasChunksAsync(ct))
+        {
+            foreach (var (key, value) in ModelConfiguration.EmbeddingValues(proposed)) updates[key] = value;
+            return false;
+        }
+        rebuild.AddJob(new EmbeddingRebuildJob
+        {
+            ConfigurationJson = JsonSerializer.Serialize(ModelConfiguration.EmbeddingValues(proposed)),
+            Total = await rebuild.CountChunksAsync(ct)
+        });
+        return true;
+    }
+
+    public static void ValidateModelValue(string key, JsonElement value) =>
+        ValidateValue(AllDescriptors.First(d => d.Key == key), value);
 
     /// <summary>全部可编辑配置项（RAG 行为 + 模型配置）</summary>
     private static IReadOnlyList<RagSettingDescriptor> AllDescriptors { get; } =
@@ -284,7 +330,24 @@ public class SettingsService(
             };
         if (!ok)
             throw new BusinessRuleException($"配置项 {d.Label} 的值类型不正确（要求 {d.Type}）");
+        if (isNull && d.Key == "llm.embedding.dims")
+            throw new BusinessRuleException("向量维度固定为 1024");
         if (isNull) return;
+
+        if (d.Key.StartsWith("llm."))
+        {
+            if (d.Key.EndsWith(".mode") && !LlmModes.IsValid(v.GetString()))
+                throw new BusinessRuleException("模型模式仅支持 Local / Online");
+            if (d.Key.EndsWith(".base_url") &&
+                (!Uri.TryCreate(v.GetString(), UriKind.Absolute, out var uri) ||
+                 uri.Scheme is not ("http" or "https") || !string.IsNullOrEmpty(uri.UserInfo) ||
+                 !string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment) || v.GetString()!.Length > 500))
+                throw new BusinessRuleException("模型端点必须是有效的 HTTP(S) 地址，不能包含账号、密码、查询参数或片段");
+            if (d.Key.EndsWith(".model") && (string.IsNullOrWhiteSpace(v.GetString()) || v.GetString()!.Length > 200))
+                throw new BusinessRuleException("模型名称长度须在 1–200 字符之间");
+            if (d.Key.EndsWith(".dims") && v.GetInt32() != 1024)
+                throw new BusinessRuleException("向量维度固定为 1024");
+        }
 
         switch (d.Key)
         {
@@ -292,19 +355,6 @@ public class SettingsService(
                 throw new BusinessRuleException("系统提示词长度须在 1–8000 字符之间");
             case "rag.rerank_provider" when v.GetString() is not ("Heuristic" or "Api"):
                 throw new BusinessRuleException("重排实现仅支持 Heuristic 或 Api");
-            case "llm.mode" when v.GetString() is { } m &&
-                    !LlmDefaults.AllowedModes.Contains(m, StringComparer.OrdinalIgnoreCase):
-                throw new BusinessRuleException("模型模式仅支持 Agnes / Cloud / Local");
-            case "llm.agnes.base_url" or "llm.cloud.base_url" or "llm.local.base_url"
-                    when v.GetString() is not (['h', 't', 't', 'p', ':', '/', '/', ..])
-                        and not (['h', 't', 't', 'p', 's', ':', '/', '/', ..]):
-                throw new BusinessRuleException($"{d.Label} 必须以 http:// 或 https:// 开头");
-            case "llm.agnes.base_url" or "llm.cloud.base_url" or "llm.local.base_url"
-                    when string.IsNullOrWhiteSpace(v.GetString()) || v.GetString()!.Length > 500:
-                throw new BusinessRuleException($"{d.Label} 长度须在 1–500 字符之间");
-            case "llm.agnes.chat_model" or "llm.cloud.chat_model" or "llm.local.chat_model"
-                    when v.GetString() is not { Length: > 0 and <= 200 }:
-                throw new BusinessRuleException($"{d.Label} 长度须在 1–200 字符之间");
             case "rag.top_k" when v.GetInt32() is < 1 or > 30:
                 throw new BusinessRuleException("top_k 须在 1–30 之间");
             case "rag.candidate_top_k" when v.GetInt32() is < 1 or > 100:

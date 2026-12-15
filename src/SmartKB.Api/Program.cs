@@ -1,15 +1,17 @@
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Npgsql;
 using OpenTelemetry.Trace;
 using Serilog;
+using SmartKB.Abstractions.Auth;
 using SmartKB.AI;
 using SmartKB.Api;
-using SmartKB.Api.Filters;
+using SmartKB.Api.Audit;
+using SmartKB.Api.Endpoints;
 using SmartKB.Api.Gateway;
 using SmartKB.Api.Health;
+using SmartKB.Api.Problems;
 using SmartKB.Application;
 using SmartKB.Application.Services;
 using SmartKB.Infrastructure;
@@ -40,12 +42,21 @@ builder.Services.AddSingleton<HealthCheckCache>();
 builder.Services.AddScoped<IHealthProbe, HealthProbe>();
 builder.Services.AddHealthChecks().AddCheck<ApiReadinessCheck>("dependencies", tags: ["ready"]);
 
-// OpenAI 兼容网关（/v1/*）：默认关闭；ApiKey 只从环境变量 Gateway__ApiKey 注入
-builder.Services.Configure<GatewayOptions>(builder.Configuration.GetSection("Gateway"));
+// OpenAI 兼容网关（/v1/*）：默认关闭；ApiKey 只从环境变量 Gateway__ApiKey 注入。
+// 同一配置节按职责绑两次：鉴权凭据（契约层，应用服务消费）+ 协议策略（接入层）。
+builder.Services.Configure<GatewayAuthOptions>(builder.Configuration.GetSection("Gateway"));
+builder.Services.Configure<GatewayProtocolOptions>(builder.Configuration.GetSection("Gateway"));
 // LDAP/AD 可选登录：默认关闭；绑定密码走环境变量（如 LDAP_BIND_PASSWORD）
 builder.Services.Configure<LdapOptions>(builder.Configuration.GetSection("Ldap"));
 builder.Services.AddSingleton<ILdapDirectory, LdapDirectoryService>();
+builder.Services.AddSingleton<IBearerTokenReader, AuthorizationHeaderBearerReader>();
 builder.Services.AddScoped<IGatewayAuthenticator, GatewayAuthenticator>();
+builder.Services.AddScoped<GatewayEndpoints>();
+builder.Services.AddScoped<SettingsEndpoints>();
+
+// 审计：字段推导与落库各只有一份，MVC 过滤器与服务未迁移/已迁移的 Minimal API 端点共用
+builder.Services.AddSingleton<IAuditLogWriter, AuditLogWriter>();
+builder.Services.AddSingleton<AuditLogEndpointFilter>();
 
 // ---------- JWT 认证 ----------
 var jwt = builder.Configuration.GetSection("Jwt").Get<JwtSettings>()
@@ -86,10 +97,16 @@ builder.Services
 builder.Services.AddAuthorization();
 
 // ---------- Web ----------
-// 全局审计过滤器：自动记录 /api 下所有写操作，业务服务零侵入
-builder.Services.AddControllers(options => options.Filters.Add<AuditLogFilter>());
+// 全部端点已迁至 Minimal API（见文件末尾 Map*Endpoints），不再注册 MVC 控制器管道。
+// 审计改由 AuditLogEndpointFilter 按端点组统一挂载，字段推导与落库仍是同一份实现。
 builder.Services.AddSignalR();
 builder.Services.AddOpenApi();
+
+// 统一错误信封：异常与端点内主动拒绝都输出 RFC 9110/7807 ProblemDetails。
+// ThrowOnBadRequest 必须开启，否则参数绑定失败时框架会直接短路成 400 空体（不抛异常，
+// 中间件与端点过滤器都够不着），外部拿不到任何诊断信息。
+builder.Services.AddProblemDetails();
+builder.Services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = true);
 
 // CORS：生产由 Nginx 同源反代，默认不开放任何跨域来源；
 // 开发环境（Vite :5173）在 appsettings.Development.json 配白名单。
@@ -111,33 +128,15 @@ using (var scope = app.Services.CreateScope())
     var adminPwd = app.Configuration["SmartKB:AdminInitialPassword"]
         ?? throw new InvalidOperationException("缺少 SmartKB:AdminInitialPassword 配置");
     await scope.ServiceProvider.SeedAsync(adminPwd);
+    await scope.ServiceProvider.GetRequiredService<ModelConfigurationMigration>().RunAsync();
 }
 
 // ---------- 中间件 ----------
 app.UseSerilogRequestLogging();
 app.UseCors();
 
-// 业务异常 → 400 {message}；越权 → 403 {message}；其余 → 500（带 traceId）
-app.Use(async (ctx, next) =>
-{
-    try { await next(); }
-    catch (ForbiddenException ex)
-    {
-        ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
-        await ctx.Response.WriteAsJsonAsync(new { message = ex.Message });
-    }
-    catch (BusinessRuleException ex)
-    {
-        ctx.Response.StatusCode = StatusCodes.Status400BadRequest;
-        await ctx.Response.WriteAsJsonAsync(new { message = ex.Message });
-    }
-    catch (Exception ex)
-    {
-        Log.Error(ex, "未处理异常 {TraceId}", ctx.TraceIdentifier);
-        ctx.Response.StatusCode = StatusCodes.Status500InternalServerError;
-        await ctx.Response.WriteAsJsonAsync(new { message = "服务器内部错误", traceId = ctx.TraceIdentifier });
-    }
-});
+// 统一错误信封：异常 → ProblemDetails（detail / message 的取值见 ExceptionProblemMiddleware 注释）
+app.UseMiddleware<ExceptionProblemMiddleware>();
 
 app.UseAuthentication();
 app.UseAuthorization();
@@ -147,8 +146,22 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi(); // /openapi/v1.json
 }
 
-app.MapControllers();
 app.MapDefaultEndpoints();
+
+// ---------- Minimal API 端点 ----------
+// 路由、鉴权策略、审计过滤器均在各 Map*Endpoints 内声明；此处只做装配顺序。
+app.MapAuditLogEndpoints();
+app.MapAuthEndpoints();
+app.MapGatewayEndpoints();
+app.MapChatEndpoints();
+app.MapUserEndpoints();
+app.MapRoleEndpoints();
+app.MapAiUsageEndpoints();
+app.MapEvalEndpoints();
+app.MapDocumentEndpoints();
+app.MapKnowledgeBaseEndpoints();
+app.MapAgentToolEndpoints();
+app.MapSettingsEndpoints();
 
 // 问答流式 Hub（SignalR 打字机输出）
 app.MapHub<SmartKB.Api.Hubs.ChatHub>("/hubs/chat");

@@ -65,7 +65,7 @@
               <div><strong>检索到：</strong>{{ d.retrievedDocIds.join(', ') || '（无）' }}</div>
             </div>
           </el-popover>
-          <el-tag v-if="row.details.every(x => x.hit)" size="small" type="success" effect="plain">全部命中</el-tag>
+          <el-tag v-if="row.details.length && row.details.every(x => x.hit)" size="small" type="success" effect="plain">全部命中</el-tag>
         </template>
       </el-table-column>
     </el-table>
@@ -74,7 +74,7 @@
     <el-dialog v-model="editing" :title="form.id ? '编辑用例' : '新增用例'" width="560px">
       <el-form label-width="100px">
         <el-form-item label="知识库">
-          <el-select v-model="form.knowledgeBaseId" filterable style="width: 100%">
+          <el-select v-model="form.knowledgeBaseId" @change="changeKb" filterable style="width: 100%">
             <el-option v-for="k in kbOptions" :key="k.id" :label="k.name" :value="k.id" />
           </el-select>
         </el-form-item>
@@ -126,20 +126,27 @@ async function load() {
     runs.value = rs?.items || []
     kbOptions.value = kbs || []
   } catch (e) {
-    ElMessage.error(e?.response?.data || '加载失败')
+    ElMessage.error(e.message || '加载失败')
   } finally {
     loading.value = false
   }
 }
 
 // 选定知识库后拉该库文档清单，供"应命中文档"选择
+function changeKb(kbId) {
+  form.expectedDocIds = []
+  loadDocs(kbId)
+}
+
 async function loadDocs(kbId) {
   docOptions.value = []
   if (!kbId) return
   try {
     const docs = await api.docs.list(kbId)
-    docOptions.value = docs || []
-  } catch { /* 列表拉不到时选择框为空，不阻塞编辑 */ }
+    if (kbId === form.knowledgeBaseId) docOptions.value = docs || []
+  } catch (e) {
+    if (kbId === form.knowledgeBaseId) ElMessage.error(e.message || '文档加载失败')
+  }
 }
 
 function openEdit(row) {
@@ -147,6 +154,7 @@ function openEdit(row) {
   form.knowledgeBaseId = row?.knowledgeBaseId ?? null
   form.question = row?.question ?? ''
   form.expectedDocIds = row ? [...row.expectedDocIds] : []
+  form.expectedKeywords = row?.expectedKeywords ?? []
   form.note = row?.note ?? ''
   editing.value = true
   loadDocs(form.knowledgeBaseId)
@@ -160,21 +168,26 @@ async function save() {
   try {
     await api.eval.upsertCase({
       id: form.id, knowledgeBaseId: form.knowledgeBaseId,
-      question: form.question.trim(), expectedDocIds: form.expectedDocIds, note: form.note || null
+      question: form.question.trim(), expectedDocIds: form.expectedDocIds,
+      expectedKeywords: form.expectedKeywords, note: form.note || null
     })
     editing.value = false
     await load()
     ElMessage.success('已保存')
   } catch (e) {
-    ElMessage.error(e?.response?.data || '保存失败')
+    ElMessage.error(e.message || '保存失败')
   } finally {
     saving.value = false
   }
 }
 
 async function removeCase(id) {
-  await api.eval.deleteCase(id)
-  await load()
+  try {
+    await api.eval.deleteCase(id)
+    await load()
+  } catch (e) {
+    ElMessage.error(e.message || '删除失败')
+  }
 }
 
 async function runAll() {
@@ -185,7 +198,7 @@ async function runAll() {
     await load()
     ElMessage.success('评测完成')
   } catch (e) {
-    ElMessage.error(e?.response?.data || '评测失败')
+    ElMessage.error(e.message || '评测失败')
   } finally {
     running.value = false
   }

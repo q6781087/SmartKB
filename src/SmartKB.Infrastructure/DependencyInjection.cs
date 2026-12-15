@@ -1,7 +1,10 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using SmartKB.Abstractions.Persistence;
 using SmartKB.Domain.Entities;
+using SmartKB.Infrastructure.Persistence;
+using Npgsql;
 
 namespace SmartKB.Infrastructure;
 
@@ -20,6 +23,26 @@ public static class DependencyInjection
                 npgsql.UseVector();
             }));
 
+        // 数据访问端口实现：全部 Scoped，与 DbContext 同生命周期，
+        // 因此同一作用域内多个 Store 共享同一工作单元。
+        services.AddScoped<IUserStore, UserStore>();
+        services.AddScoped<IRoleStore, RoleStore>();
+        services.AddScoped<IKnowledgeBaseStore, KnowledgeBaseStore>();
+        services.AddScoped<IDocumentStore, DocumentStore>();
+        services.AddScoped<IPermissionStore, PermissionStore>();
+        services.AddScoped<IChatStore, ChatStore>();
+        services.AddScoped<ISettingsStore, SettingsStore>();
+        services.AddScoped<IAgentToolStore, AgentToolStore>();
+        services.AddScoped<IAuditStore, AuditStore>();
+        services.AddScoped<IAiUsageStore, AiUsageStore>();
+        services.AddScoped<IEvalStore, EvalStore>();
+        services.AddScoped<IEmbeddingRebuildStore, EmbeddingRebuildStore>();
+        services.AddScoped<IDbHealthProbe, DbHealthProbe>();
+        services.AddScoped<IDocumentQueueStore, DocumentQueueStore>();
+        services.AddScoped<IIngestionStore, IngestionStore>();
+        services.AddScoped<IRetrievalStore, RetrievalStore>();
+        services.AddScoped<ILedgerStore, LedgerStore>();
+
         return services;
     }
 
@@ -33,6 +56,14 @@ public static class DependencyInjection
         var db = scope.ServiceProvider.GetRequiredService<SmartKbDbContext>();
 
         await db.Database.MigrateAsync();
+        // 空库迁移刚创建 vector 扩展时，连接池可能仍缓存迁移前的类型列表。
+        // 在任何文档入库/重建使用 Pgvector 参数之前刷新类型元数据。
+        if (db.Database.IsNpgsql())
+        {
+            await db.Database.OpenConnectionAsync();
+            try { await ((NpgsqlConnection)db.Database.GetDbConnection()).ReloadTypesAsync(); }
+            finally { await db.Database.CloseConnectionAsync(); }
+        }
 
         if (!await db.Roles.AnyAsync())
         {

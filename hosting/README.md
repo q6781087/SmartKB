@@ -5,11 +5,11 @@
 ## 环境要求
 
 - .NET 10 SDK 与运行时。
-- Aspire CLI `17.0.0`，运行 `aspire --version` 检查版本。
+- Aspire CLI `17.0.1`，运行 `aspire --version` 检查版本。
 - 已启动的 Docker Desktop（Linux 容器）。
-- Node.js 22 或 24，以及 PATH 中的 pnpm `12.23.0`。
+- Node.js 22 或 24，以及 PATH 中的 pnpm `12.29.0`。
 
-AppHost 使用普通 `Microsoft.NET.Sdk` 和五个 `17.0.0` 的 Aspire 包：`Aspire.Hosting.AppHost`、`Aspire.Hosting.Dotnet`、`Aspire.Hosting.JavaScript`、`Aspire.Hosting.PostgreSQL`、`Aspire.Hosting.Docker`。宿主测试单独引用同版本的 `Aspire.Hosting.Testing`。无需已弃用的 `Aspire.AppHost.Sdk`。
+AppHost 使用普通 `Microsoft.NET.Sdk` 和五个 `17.0.1` 的 Aspire 包：`Aspire.Hosting.AppHost`、`Aspire.Hosting.Dotnet`、`Aspire.Hosting.JavaScript`、`Aspire.Hosting.PostgreSQL`、`Aspire.Hosting.Docker`。宿主测试同样引用 `17.0.1` 的 `Aspire.Hosting.Testing`。无需已弃用的 `Aspire.AppHost.Sdk`。
 
 ## 启动
 
@@ -20,9 +20,9 @@ dotnet user-secrets set --project hosting/SmartKB.AppHost 'Parameters:jwt-secret
 dotnet user-secrets set --project hosting/SmartKB.AppHost 'Parameters:admin-password' '<管理员初始强密码>'
 dotnet user-secrets set --project hosting/SmartKB.AppHost 'Parameters:postgres-password' '<数据库强密码>'
 
-# 默认 Agnes 模式：对话与向量化使用不同的密钥，两者均需配置
-dotnet user-secrets set --project hosting/SmartKB.AppHost 'Parameters:agnes-api-key' '<Agnes 对话密钥>'
-dotnet user-secrets set --project hosting/SmartKB.AppHost 'Parameters:cloud-api-key' '<智谱向量化密钥>'
+# 只配置所用在线服务的密钥；模式、地址、模型名称由页面管理
+aspire secret set 'Parameters:chat-api-key' '<对话服务密钥>'
+aspire secret set 'Parameters:embedding-api-key' '<向量服务密钥>'
 
 aspire run
 ```
@@ -33,22 +33,11 @@ AppHost 自动执行 `pnpm install --frozen-lockfile` 后启动 Vite，并注入
 
 JWT 和管理员密码未设置时会生成随机值并持久化到 AppHost 的本机 User Secrets；数据库密码同样应保持稳定。修改管理员初始密码只影响空库初始化，不会重置已有账号。
 
-模型参数：
+登录管理后台 → RAG 配置 → 模型，分别配置对话和嵌入的 Local/Online、服务地址、模型名称。向量维度固定为 1024；页面只显示密钥是否已配置，不存储或回显密钥。Aspire 不再提供 `chat-mode`、`chat-base-url`、`chat-model`、`embedding-mode`、`embedding-base-url`、`embedding-model`、`embedding-dims` 七个参数资源。
 
-| 参数 | 默认值 | 说明 |
-|---|---|---|
-| `Parameters:llm-mode` | `Agnes` | `Agnes` / `Cloud` / `Local` |
-| `Parameters:agnes-api-key` | 未设置 | Agnes 对话密钥；Local/Cloud 模式可省略 |
-| `Parameters:cloud-api-key` | 未设置 | Agnes/Cloud 模式向量化需要；Local 模式可省略 |
-| `Parameters:ollama-url` | `http://localhost:11434` | Local 模式的 Ollama 地址 |
+升级时不要先删除旧持久参数。AppHost 仍读取这些旧 `Parameters:*` 值，作为一次性迁移输入传给 API；首次启动只导入数据库中缺失的模型字段，已有页面配置优先。迁移标记写入后，后续启动不再覆盖数据库配置。旧的直接 API 环境变量和 Compose 环境文件也只作为首次迁移输入。完成后可移除旧的七个持久参数，保留密钥。
 
-切换 Local 模式示例：
-
-```powershell
-dotnet user-secrets set --project hosting/SmartKB.AppHost 'Parameters:llm-mode' 'Local'
-dotnet user-secrets set --project hosting/SmartKB.AppHost 'Parameters:ollama-url' 'http://localhost:11434'
-aspire run
-```
+已有向量时，修改嵌入配置先保存为“待应用”，点击“重建并应用”后后台按批生成暂存向量，完成后通过事务统一替换向量并激活模型；旧分块 ID、引用、授权不变。失败保留旧模型与向量，可从已完成批次重试；进程重启自动恢复 queued/running 任务。重建期间上传和删除会在最终切换前核对，正在进行的查询/入库与切换通过 PostgreSQL 锁协调。恢复默认值同样走重建检查。不要让旧版本 API 与新版本 API 混合运行。
 
 模型密钥未配置时仍能启动管理界面和健康检查，调用模型或向量化时会失败。可选参数不会因缺少无关模型的密钥而阻断 Local 模式启动。Compose 发布时，Ollama 地址需从容器内可达，例如 Docker Desktop 下的 `http://host.docker.internal:11434`。
 
@@ -66,7 +55,7 @@ aspire run
 | `/health/ready` | 就绪检查，数据库/文件存储故障返回 503，LLM 降级返回 200 |
 | `/alive` | 进程存活检查 |
 
-新增端点在 Development 环境或 `ServiceDefaults__ExposeHealthEndpoints=true` 时映射；AppHost 会显式启用。生产 Nginx 沿用现有 `/api/`、`/hubs/` 反代，诊断端点默认不经前端对外暴露。
+新增端点在 Development 环境或 `ServiceDefaults__ExposeHealthEndpoints=true` 时映射；AppHost 会显式启用。生产 Nginx 反代 `/api/`、`/hubs/`、`/v1/`、`/health` 四类路径；`/health/ready` 与 `/alive` 这两个诊断端点仅在该条件下映射，默认不经前端对外暴露。
 
 ## Docker Compose 发布
 
@@ -84,7 +73,7 @@ aspire publish --output-path artifacts/aspire
 aspire deploy --output-path artifacts/aspire
 ```
 
-也可以自行构建镜像，再填写生成目录 `.env` 中的 `API_IMAGE`、`WEB_IMAGE`、`POSTGRES_PASSWORD`、`JWT_SECRET`、`ADMIN_PASSWORD`、`LLM_MODE` 及所用模型参数：
+也可以自行构建镜像，再填写生成目录 `.env` 中的镜像、数据库、JWT、管理员及模型密钥占位项。模式、端点、模型名称在启动后的 RAG 配置页面管理：
 
 ```powershell
 docker build -f src/SmartKB.Api/Dockerfile -t smartkb-api:local .
@@ -110,4 +99,4 @@ dotnet test SmartKB.slnx --filter 'Category!=Hosting'
 dotnet test tests/SmartKB.Hosting.Tests/SmartKB.Hosting.Tests.csproj
 ```
 
-宿主测试使用随机端口、独立临时目录与无持久卷数据库，结束后释放资源。测试使用不可达的本地 Ollama 地址，验证模型降级时仍可启动，且不调用外部收费模型。覆盖数据库/pgvector 初始化、就绪与存活检查、前端静态入口、代理登录、鉴权接口及 SignalR 协商。
+宿主测试使用随机端口、独立临时目录与无持久卷数据库，结束后释放资源。使用不可达地址验证模型降级，并用本地假模型服务验证 1024 维向量重建，不调用外部收费模型。覆盖数据库/pgvector 初始化、旧参数迁移、模型参数资源移除、失败重试、向量切换与引用/授权保留，以及就绪与存活检查、前端入口、代理登录及 SignalR 协商。

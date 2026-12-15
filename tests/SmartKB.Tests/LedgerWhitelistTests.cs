@@ -18,7 +18,7 @@ public class LedgerWhitelistTests
             RowDataJson = """{"合同编号":"HT-001","金额":"100"}"""
         });
         await db.SaveChangesAsync();
-        return (db, new LedgerQueryService(db));
+        return (db, new LedgerQueryService(new LedgerStore(db), new UserStore(db)));
     }
 
     [Fact]

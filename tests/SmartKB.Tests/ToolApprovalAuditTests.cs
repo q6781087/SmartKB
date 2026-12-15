@@ -34,7 +34,7 @@ public class ToolApprovalAuditTests
 
     private static async Task<ToolApprovalDecision> WaitFirst(Collector audit)
     {
-        await audit.First.WaitAsync(TimeSpan.FromSeconds(3));
+        await audit.First.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
         lock (audit.Records) return audit.Records[0];
     }
 
@@ -121,7 +121,7 @@ public class ToolApprovalAuditTests
         Assert.False(broker.Decide(request.Id, true, "u-2"));
         Assert.True(broker.Decide(request.Id, true, "u-1"));
         await waiting;
-        await Task.Delay(80);
+        await Task.Delay(80, TestContext.Current.CancellationToken);
         broker.Remove(request.Id);
 
         Assert.Single(audit.Records);
@@ -140,7 +140,7 @@ public class ToolApprovalAuditTests
 
         Assert.True(broker.Decide(request.Id, true, "u-1"));
         Assert.True(await waiting);
-        await Task.Delay(50);
+        await Task.Delay(50, TestContext.Current.CancellationToken);
         broker.Remove(request.Id);
     }
 

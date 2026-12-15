@@ -4,6 +4,7 @@
     <Project Path="hosting/SmartKB.ServiceDefaults/SmartKB.ServiceDefaults.csproj" />
   </Folder>
   <Folder Name="/src/">
+    <Project Path="src/SmartKB.Abstractions/SmartKB.Abstractions.csproj" />
     <Project Path="src/SmartKB.AI/SmartKB.AI.csproj" />
     <Project Path="src/SmartKB.Api/SmartKB.Api.csproj" />
     <Project Path="src/SmartKB.Application/SmartKB.Application.csproj" />

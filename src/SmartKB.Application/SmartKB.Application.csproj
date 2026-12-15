@@ -1,18 +1,19 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <ProjectReference Include="..\SmartKB.Abstractions\SmartKB.Abstractions.csproj" />
     <ProjectReference Include="..\SmartKB.Domain\SmartKB.Domain.csproj" />
-    <ProjectReference Include="..\SmartKB.Infrastructure\SmartKB.Infrastructure.csproj" />
-    <ProjectReference Include="..\SmartKB.AI\SmartKB.AI.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="BCrypt.Net-Next" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
+    <!-- 显式引用 CPM 中的修复版本，避免 JWT 依赖链解析到易受攻击的 10.0.2。 -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Binder" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+    <!-- EmbeddingRebuildHost 需要 BackgroundService -->
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
     <PackageReference Include="System.IdentityModel.Tokens.Jwt" />
   </ItemGroup>
 

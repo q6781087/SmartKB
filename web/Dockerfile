@@ -1,6 +1,6 @@
 # ---------- 构建阶段 ----------
 FROM node:22-alpine AS build
-COPY --from=ghcr.io/pnpm/pnpm:12.23.0-alpine /opt/pnpm /opt/pnpm
+COPY --from=ghcr.io/pnpm/pnpm:12.29.0-alpine /opt/pnpm /opt/pnpm
 RUN ln -s /opt/pnpm/pnpm /usr/local/bin/pnpm
 WORKDIR /app
 

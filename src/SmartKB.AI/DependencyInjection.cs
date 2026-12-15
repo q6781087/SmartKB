@@ -3,6 +3,11 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using SmartKB.AI.Chunking;
+using SmartKB.Abstractions.Configuration;
+using SmartKB.Abstractions.Embedding;
+using SmartKB.Abstractions.Evaluation;
+using SmartKB.Abstractions.Ingestion;
+using SmartKB.Abstractions.Tools;
 using SmartKB.AI.Embedding;
 using SmartKB.AI.Ingestion;
 using SmartKB.AI.Parsing;
@@ -11,7 +16,7 @@ namespace SmartKB.AI;
 
 public static class DependencyInjection
 {
-    /// <summary>注册 AI 层：解析器、切分器、Embedding（按 Llm:Mode 切换）、入库流水线与后台服务</summary>
+    /// <summary>注册 AI 层：解析器、切分器、Embedding（按 Llm:Embedding:Mode 切换）、入库流水线与后台服务</summary>
     public static IServiceCollection AddAiInfrastructure(
         this IServiceCollection services, IConfiguration configuration)
     {
@@ -36,9 +41,8 @@ public static class DependencyInjection
                 Math.Clamp(configuration.GetSection("Ocr").Get<Parsing.OcrOptions>()?.TimeoutSeconds ?? 60, 5, 300)));
         services.AddSingleton<Parsing.IOcrClient, Parsing.HttpOcrClient>();
 
-        // HttpClient 工厂
-        services.AddHttpClient("llm-cloud");
-        services.AddHttpClient("llm-local");
+        // HttpClient 工厂（Chat 走 OpenAI SDK 自带客户端；Embedding 统一走这一个）
+        services.AddHttpClient("llm-embedding");
 
         // 配置化 HTTP 工具：禁止自动跟随重定向，避免绕过 Tools:AllowedHosts 白名单
         services.AddHttpClient("agent-tools")
@@ -47,11 +51,9 @@ public static class DependencyInjection
                 AllowAutoRedirect = false
             });
 
-        // Embedding 模式切换：Local 用 Ollama；Agnes 无 Embedding 模型，回退智谱 Cloud embeddings
-        if (llm.Mode.Equals("Local", StringComparison.OrdinalIgnoreCase))
-            services.AddSingleton<IEmbeddingProvider, LocalEmbeddingProvider>();
-        else
-            services.AddSingleton<IEmbeddingProvider, CloudEmbeddingProvider>();
+        // Embedding：Llm:Embedding:Mode 决定 Local / Online，两者统一走 OpenAI 兼容 /embeddings。
+        // 与对话模型完全解耦，允许「在线聊天 + 本地嵌入」等任意组合。
+        services.AddSingleton<IEmbeddingProvider, ConfiguredEmbeddingProvider>();
 
         // 入库流水线：队列模式按 SmartKB:QueueMode 切换（Memory=单实例默认；Database=多实例安全）
         var queueMode = QueueModeOptions.Resolve(configuration["SmartKB:QueueMode"]);
@@ -63,13 +65,13 @@ public static class DependencyInjection
         services.AddScoped<IDocumentIngestionService, DocumentIngestionService>();
         services.AddHostedService<DocumentProcessingHost>();
 
-        // ---------- 运行时配置（依赖倒置：接口在 AI 层，实现在 Application 层） ----------
+        // ---------- 运行时配置（依赖倒置：接口在 Abstractions 层，实现在 Application 层） ----------
         // TryAdd：Application 先注册了 SettingsService（读 sys_settings）时用它，
         // 否则退化为静态默认，保证 AI 层可独立运行/单测。
-        services.TryAddSingleton<Configuration.IRagSettingsProvider>(
-            Configuration.StaticRagSettingsProvider.Default);
-        services.TryAddSingleton<Configuration.ILlmSettingsProvider>(
-            Configuration.StaticLlmSettingsProvider.Empty);
+        services.TryAddSingleton<IRagSettingsProvider>(
+            StaticRagSettingsProvider.Default);
+        services.TryAddSingleton<ILlmSettingsProvider>(
+            StaticLlmSettingsProvider.Empty);
 
         // ---------- 重排（默认关闭；外部 API 失败自动降级启发式） ----------
         var rerankApi = new Retrieval.RerankApiOptions
@@ -87,15 +89,21 @@ public static class DependencyInjection
             sp.GetRequiredService<Retrieval.ApiRerankProvider>());
         services.AddSingleton<Retrieval.IRerankService, Retrieval.RerankService>();
 
+        services.AddSingleton<IEmbeddingProviderFactory, EmbeddingProviderFactory>();
+
         // ---------- 配置化 HTTP 工具（P2） ----------
         services.AddSingleton<Tools.AgentToolCache>();
-        services.AddSingleton<Tools.IHttpToolExecutor, Tools.HttpToolExecutor>();
+        services.AddSingleton<IHttpToolExecutor, Tools.HttpToolExecutor>();
         // 审批请求与等待者：单例，跨 SignalR 方法调用保存状态
         services.AddSingleton<Tools.ApprovalBroker>();
         services.AddScoped<Tools.IAgentToolRegistry, Tools.AgentToolRegistry>();
+        // 业务层只需要「缓存失效」这一最小能力面，复用同一实例避免双份缓存
+        services.AddScoped<IAgentToolCacheInvalidator>(sp =>
+            sp.GetRequiredService<Tools.IAgentToolRegistry>() as IAgentToolCacheInvalidator
+            ?? throw new InvalidOperationException("AgentToolRegistry 必须实现 IAgentToolCacheInvalidator。"));
 
         // ---------- 问答编排 ----------
-        // IChatClient 是可切换包装：按后台 llm.* 运行时配置构建/复用内部客户端（配置中心可热切模型）
+        // IChatClient 是可切换包装：按后台 llm.chat.* 运行时配置构建/复用内部客户端（配置中心可热切模型）
         services.AddSingleton<IChatClient>(sp => new Chat.SwitchableChatClient(
             sp.GetRequiredService<IServiceScopeFactory>(), llm));
         services.AddScoped<Retrieval.IKnowledgeRetrievalService, Retrieval.KnowledgeRetrievalService>();
@@ -106,7 +114,7 @@ public static class DependencyInjection
 
         // ---------- 评测 ----------
         // 评测跑检索层指标（HitRate@K、MRR），不走 LLM——确定性判分不花钱也不抖动
-        services.AddScoped<Evaluation.EvalRunner>();
+        services.AddScoped<IEvalRunner, Evaluation.EvalRunner>();
 
         return services;
     }

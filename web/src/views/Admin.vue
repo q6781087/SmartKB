@@ -1,19 +1,106 @@
 <template>
   <div class="admin-page">
-    <el-container>
-      <el-aside width="200px" class="menu">
-        <div class="menu-brand" @click="$router.push('/chat')">← SmartKB</div>
-        <el-menu :default-active="tab" @select="(t) => (tab = t)">
-          <el-menu-item index="users">用户管理</el-menu-item>
-          <el-menu-item index="roles">角色管理</el-menu-item>
-          <el-menu-item index="kbs">知识库管理</el-menu-item>
-          <el-menu-item v-if="auth.isAdmin" index="tools">工具注册表</el-menu-item>
-          <el-menu-item v-if="auth.isAdmin" index="usage">AI 观测</el-menu-item>
-          <el-menu-item v-if="auth.isAdmin" index="settings">RAG 配置</el-menu-item>
-          <el-menu-item v-if="auth.isAdmin" index="audit">审计日志</el-menu-item>
-          <el-menu-item v-if="auth.isAdmin" index="approvals">工具审批记录</el-menu-item>
-          <el-menu-item v-if="auth.isAdmin" index="eval">检索评测</el-menu-item>
-        </el-menu>
+    <el-container class="admin-layout">
+      <el-aside
+        :width="isCollapsed ? '64px' : '232px'"
+        class="admin-sidebar"
+        :class="{ 'admin-sidebar--collapsed': isCollapsed }"
+      >
+        <header class="sidebar-header">
+          <router-link to="/chat" class="sidebar-brand" aria-label="SmartKB，返回问答">
+            <el-icon class="sidebar-brand-icon"><Reading /></el-icon>
+            <span v-if="!isCollapsed" class="sidebar-brand-copy">
+              <strong>SmartKB</strong>
+              <span>管理后台</span>
+            </span>
+          </router-link>
+          <el-tooltip :content="isCollapsed ? '展开侧栏' : '收起侧栏'" placement="right">
+            <el-button
+              text
+              class="sidebar-toggle"
+              :aria-label="isCollapsed ? '展开侧栏' : '收起侧栏'"
+              :aria-expanded="!isCollapsed"
+              aria-controls="admin-navigation"
+              @click="toggleSidebar"
+            >
+              <el-icon><DArrowRight v-if="isCollapsed" /><DArrowLeft v-else /></el-icon>
+            </el-button>
+          </el-tooltip>
+        </header>
+
+        <nav id="admin-navigation" class="sidebar-navigation" aria-label="管理后台导航">
+          <el-menu
+            ref="menu"
+            :default-active="tab"
+            :default-openeds="openedGroups"
+            :collapse="isCollapsed"
+            :collapse-transition="false"
+            popper-class="admin-submenu-popup"
+            class="admin-menu"
+            @select="selectMenu"
+            @open="rememberOpen"
+            @close="rememberClose"
+            @keydown.capture="onMenuKeydown"
+          >
+            <el-sub-menu index="basic" data-menu-index="basic" aria-label="基础管理" tabindex="0" @click="openCollapsedGroup('basic')">
+              <template #title>
+                <el-icon><Grid /></el-icon>
+                <span>基础管理</span>
+              </template>
+              <el-menu-item index="users" data-menu-index="users" data-menu-group="basic" aria-label="用户管理" @keydown.capture="onMenuKeydown">
+                <el-icon><User /></el-icon>
+                <template #title>用户管理</template>
+              </el-menu-item>
+              <el-menu-item index="roles" data-menu-index="roles" data-menu-group="basic" aria-label="角色管理" @keydown.capture="onMenuKeydown">
+                <el-icon><Key /></el-icon>
+                <template #title>角色管理</template>
+              </el-menu-item>
+              <el-menu-item index="kbs" data-menu-index="kbs" data-menu-group="basic" aria-label="知识库管理" @keydown.capture="onMenuKeydown">
+                <el-icon><Reading /></el-icon>
+                <template #title>知识库管理</template>
+              </el-menu-item>
+            </el-sub-menu>
+            <el-sub-menu v-if="auth.isAdmin" index="system" data-menu-index="system" class="system-menu-group" aria-label="系统管理" tabindex="0" @click="openCollapsedGroup('system')">
+              <template #title>
+                <el-icon><Operation /></el-icon>
+                <span>系统管理</span>
+              </template>
+              <el-menu-item index="tools" data-menu-index="tools" data-menu-group="system" aria-label="工具注册表" @keydown.capture="onMenuKeydown">
+                <el-icon><Share /></el-icon>
+                <template #title>工具注册表</template>
+              </el-menu-item>
+              <el-menu-item index="usage" data-menu-index="usage" data-menu-group="system" aria-label="AI 观测" @keydown.capture="onMenuKeydown">
+                <el-icon><Histogram /></el-icon>
+                <template #title>AI 观测</template>
+              </el-menu-item>
+              <el-menu-item index="eval" data-menu-index="eval" data-menu-group="system" aria-label="检索评测" @keydown.capture="onMenuKeydown">
+                <el-icon><List /></el-icon>
+                <template #title>检索评测</template>
+              </el-menu-item>
+              <el-menu-item index="settings" data-menu-index="settings" data-menu-group="system" aria-label="RAG 配置" @keydown.capture="onMenuKeydown">
+                <el-icon><Setting /></el-icon>
+                <template #title>RAG 配置</template>
+              </el-menu-item>
+              <el-menu-item index="audit" data-menu-index="audit" data-menu-group="system" aria-label="审计日志" @keydown.capture="onMenuKeydown">
+                <el-icon><Document /></el-icon>
+                <template #title>审计日志</template>
+              </el-menu-item>
+              <el-menu-item index="approvals" data-menu-index="approvals" data-menu-group="system" aria-label="工具审批记录" @keydown.capture="onMenuKeydown">
+                <el-icon><Stamp /></el-icon>
+                <template #title>工具审批记录</template>
+              </el-menu-item>
+            </el-sub-menu>
+          </el-menu>
+        </nav>
+
+        <footer class="sidebar-footer">
+          <el-tooltip content="返回问答" placement="right" :disabled="!isCollapsed">
+            <el-button text type="primary" class="sidebar-back" aria-label="返回问答" @click="$router.push('/chat')">
+              <el-icon><Back /></el-icon>
+              <span v-if="!isCollapsed">返回问答</span>
+            </el-button>
+          </el-tooltip>
+        </footer>
       </el-aside>
       <el-main class="admin-content">
         <UsersPanel v-if="tab === 'users'" />
@@ -32,7 +119,7 @@
 
 <script setup>
 import { nextTick, onMounted, ref } from 'vue'
-import { Back, DArrowLeft, DArrowRight, Document, Grid, Histogram, Key, Operation, Reading, Setting, Share, User } from '@element-plus/icons-vue'
+import { Back, DArrowLeft, DArrowRight, Document, Grid, Histogram, Key, List, Operation, Reading, Setting, Share, Stamp, User } from '@element-plus/icons-vue'
 import { useAuthStore } from '../stores/auth'
 import UsersPanel from '../components/UsersPanel.vue'
 import RolesPanel from '../components/RolesPanel.vue'

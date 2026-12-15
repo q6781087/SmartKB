@@ -1,0 +1,108 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.Mvc;
+using SmartKB.Api.Audit;
+using SmartKB.Application;
+using SmartKB.Application.Dtos;
+using SmartKB.Application.Services;
+using SmartKB.Domain.Entities;
+
+namespace SmartKB.Api.Endpoints;
+
+/// <summary>
+/// 文档管理（挂在知识库下）。对应迁移前的 <c>DocumentsController</c>：
+///   POST   /api/kbs/{kbId}/documents                      上传（multipart，admin/kb_manager）
+///   GET    /api/kbs/{kbId}/documents                      列表
+///   POST   /api/kbs/{kbId}/documents/{documentId}/retry   失败重试（admin/kb_manager）
+///   DELETE /api/kbs/{kbId}/documents/{documentId}         删除（admin/kb_manager）
+///   GET    /api/kbs/{kbId}/documents/{documentId}/grants  文档级授权查询
+///   PUT    /api/kbs/{kbId}/documents/{documentId}/grants  全量覆盖授权（admin/kb_manager）
+/// </summary>
+public static class DocumentEndpoints
+{
+    /// <summary>单文件上限，等价于迁移前动作上的 <c>[RequestSizeLimit(50 * 1024 * 1024)]</c></summary>
+    private const long MaxUploadBytes = 50L * 1024 * 1024;
+
+    public static IEndpointRouteBuilder MapDocumentEndpoints(this IEndpointRouteBuilder app)
+    {
+        var group = app.MapGroup("/api/kbs/{kbId:long}/documents")
+            .RequireAuthorization()
+            .AddEndpointFilter<AuditLogEndpointFilter>();
+
+        group.MapPost("", Upload)
+            .RequireAuthorization(policy => policy.RequireRole(SystemRoles.Admin, SystemRoles.KbManager));
+        group.MapGet("", GetList);
+
+        group.MapPost("/{documentId:long}/retry", Retry)
+            .RequireAuthorization(policy => policy.RequireRole(SystemRoles.Admin, SystemRoles.KbManager));
+        group.MapDelete("/{documentId:long}", Delete)
+            .RequireAuthorization(policy => policy.RequireRole(SystemRoles.Admin, SystemRoles.KbManager));
+
+        group.MapGet("/{documentId:long}/grants", GetGrants);
+        group.MapPut("/{documentId:long}/grants", SetGrants)
+            .RequireAuthorization(policy => policy.RequireRole(SystemRoles.Admin, SystemRoles.KbManager));
+
+        return app;
+    }
+
+    /// <summary>
+    /// 上传文档（multipart/form-data），进入异步解析流水线。
+    ///
+    /// 与 MVC 版本的两处必要差异（均为保真，不是行为变化）：
+    /// 1. <c>[RequestSizeLimit]</c> 是 MVC 资源过滤器，Minimal API 不执行，
+    ///    因此必须在读表单之前手动设置 <see cref="IHttpMaxRequestBodySizeFeature"/>，
+    ///    否则 30MB～50MB 的文件会被 Kestrel 默认上限提前拒绝（413），比迁移前更严；
+    /// 2. <c>IFormFile</c> 改为手动读表单，但缺失 <c>file</c> 字段时仍按未处理异常走 500，
+    ///    与迁移前一致（不额外转成 400）。
+    /// </summary>
+    private static async Task<IResult> Upload(
+        HttpContext http, long kbId, ClaimsPrincipal user, IDocumentService documents)
+    {
+        if (http.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit)
+            limit.MaxRequestBodySize = MaxUploadBytes;
+
+        var form = await http.Request.ReadFormAsync(http.RequestAborted);
+        var file = form.Files["file"]!;
+        if (file.Length == 0)
+            throw new BusinessRuleException("文件为空");
+
+        // 表单缺失时 MVC 绑定给 null，这里同样还原成 null 而不是空串
+        var metadataValues = form["metadata"];
+        var metadata = metadataValues.Count > 0 ? metadataValues.ToString() : null;
+
+        await using var stream = file.OpenReadStream();
+        var result = await documents.UploadAsync(
+            kbId, stream, file.FileName, user.GetUserId(), metadata);
+        return Results.Ok(result);
+    }
+
+    /// <summary>文档列表（含解析状态与分块数）；服务层断言该库读权限</summary>
+    private static async Task<IResult> GetList(long kbId, IDocumentService documents)
+        => Results.Ok(await documents.GetListAsync(kbId));
+
+    /// <summary>失败重试（服务层绑定 kbId 与 documentId 归属）</summary>
+    private static async Task<IResult> Retry(long kbId, long documentId, IDocumentService documents)
+    {
+        await documents.RetryAsync(kbId, documentId);
+        return Results.Ok(new { message = "已重新排队处理" });
+    }
+
+    /// <summary>删除文档（含向量与台账数据清理；服务层绑定归属）</summary>
+    private static async Task<IResult> Delete(long kbId, long documentId, IDocumentService documents)
+    {
+        await documents.DeleteAsync(kbId, documentId);
+        return Results.Ok(new { message = "文档已删除" });
+    }
+
+    /// <summary>文档级授权查询（仅 Manage 权限；无记录 = 跟随库权限）</summary>
+    private static async Task<IResult> GetGrants(
+        long kbId, long documentId, IDocumentService documents, CancellationToken ct)
+        => Results.Ok(await documents.GetGrantsAsync(kbId, documentId, ct));
+
+    /// <summary>全量覆盖文档级授权；传空列表即恢复"跟随库权限"</summary>
+    private static async Task<IResult> SetGrants(
+        long kbId, long documentId, [FromBody] SetDocumentGrantsDto dto,
+        IDocumentService documents, CancellationToken ct)
+        => Results.Ok(await documents.SetGrantsAsync(kbId, documentId, dto, ct));
+}

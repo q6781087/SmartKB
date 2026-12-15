@@ -1,5 +1,5 @@
 using System.Text.Json;
-using SmartKB.AI.Configuration;
+using SmartKB.Abstractions.Configuration;
 using SmartKB.Domain.Enums;
 
 namespace SmartKB.Application.Dtos;
@@ -98,7 +98,12 @@ public record SettingItemDto(
     JsonElement Value, string Source, DateTime? UpdatedAt);
 
 public record SettingsResponse(
-    List<SettingItemDto> Items, RagSettings Effective, LlmRuntimeSettings Llm);
+    List<SettingItemDto> Items, RagSettings Effective, LlmRuntimeSettings Llm,
+    EmbeddingRebuildDto? EmbeddingRebuild = null, bool ChatKeyConfigured = false, bool EmbeddingKeyConfigured = false);
+
+public record EmbeddingRebuildDto(Guid Id, string Status, int Completed, int Total, string? Error);
+public record ModelTestRequest(string Kind, string Mode, string BaseUrl, string Model, int Dimensions = 1024);
+public record ModelTestResultDto(string Kind, bool Success, string Code, string Message, long ElapsedMs);
 
 // ---------- 审计日志 ----------
 

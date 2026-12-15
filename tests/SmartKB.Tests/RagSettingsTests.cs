@@ -1,6 +1,6 @@
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
-using SmartKB.AI.Configuration;
+using SmartKB.Abstractions.Configuration;
 using SmartKB.Application;
 using SmartKB.Application.Services;
 
@@ -23,8 +23,12 @@ public class RagSettingsTests
         return result;
     }
 
-    private static SettingsService NewService() =>
-        new(TestDb.Create(), new ConfigurationBuilder().Build(), new SettingsCache());
+    private static SettingsService NewService()
+    {
+        var db = TestDb.Create();
+        return new(new SettingsStore(db), new EmbeddingRebuildStore(db),
+            new ConfigurationBuilder().Build(), new SettingsCache());
+    }
 
     [Fact]
     public void 覆盖值_按类型生效_未覆盖项保持默认()

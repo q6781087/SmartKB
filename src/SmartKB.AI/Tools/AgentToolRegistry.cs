@@ -1,9 +1,9 @@
 using System.Text.Json;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using SmartKB.Abstractions.Persistence;
+using SmartKB.Abstractions.Tools;
 using SmartKB.Domain.Entities;
-using SmartKB.Infrastructure;
 
 namespace SmartKB.AI.Tools;
 
@@ -64,14 +64,12 @@ public sealed class AgentToolCache
 }
 
 public class AgentToolRegistry(
-    SmartKbDbContext db,
+    IAgentToolStore tools,
+    IUserStore users,
     AgentToolCache cache,
     IConfiguration configuration,
-    ILogger<AgentToolRegistry> logger) : IAgentToolRegistry
+    ILogger<AgentToolRegistry> logger) : IAgentToolRegistry, IAgentToolCacheInvalidator
 {
-    /// <summary>注入 prompt 的工具数量上限，防止工具过多挤占上下文</summary>
-    public const int MaxEnabledTools = 20;
-
     public async Task<IReadOnlyList<AgentToolDefinition>> GetEnabledAsync(CancellationToken ct = default) =>
         (await GetCatalogAsync(ct)).Tools;
 
@@ -84,10 +82,8 @@ public class AgentToolRegistry(
         if (catalog.Rules.Count == 0 || caller.IsAdmin) return catalog.Tools;
 
         // 角色 ID 现查库，不信任可能过期的 JWT 角色声明。
-        // 用 Include 显式加载多对多导航（InMemory provider 下导航投影不可靠）
-        var user = await db.Users.AsNoTracking()
-            .Include(u => u.Roles)
-            .FirstOrDefaultAsync(u => u.Id == caller.UserId, ct);
+        // 显式加载多对多导航（InMemory provider 下导航投影不可靠）
+        var user = await users.FindWithRolesAsync(caller.UserId, tracking: false, ct);
         var roleIds = user?.Roles.Select(r => r.Id).ToHashSet() ?? [];
 
         return catalog.Tools
@@ -102,16 +98,10 @@ public class AgentToolRegistry(
 
     private async Task<AgentToolCatalog> LoadAsync(CancellationToken ct)
     {
-        var rows = await db.AgentTools.AsNoTracking()
-            .Where(t => t.Enabled)
-            .OrderBy(t => t.SortOrder)
-            .ThenBy(t => t.Id)
-            .Take(MaxEnabledTools)
-            .ToListAsync(ct);
+        var rows = await tools.ListEnabledAsync(ToolPolicy.MaxEnabledTools, ct);
+        var grants = await tools.ListAllGrantsAsync(ct);
 
-        var grants = await db.AgentToolGrants.AsNoTracking().ToListAsync(ct);
-
-        var hosts = ParseAllowedHosts(configuration["Tools:AllowedHosts"]);
+        var hosts = ToolPolicy.ParseAllowedHosts(configuration["Tools:AllowedHosts"]);
         var list = new List<AgentToolDefinition>(rows.Count);
         foreach (var row in rows)
         {
@@ -147,14 +137,4 @@ public class AgentToolRegistry(
         t.AuthHeaderName, t.AuthEnvVar, t.AuthValuePrefix, t.AuthQueryParam,
         t.TimeoutSeconds, t.MaxResponseChars, allowedHosts,
         AgentToolValidator.ParseAllowedKbIds(t.AllowedKbIdsJson), t.RequiresApproval);
-
-    /// <summary>Tools:AllowedHosts 支持逗号/分号分隔，元素可为 host 或 host:port；留空表示不限制</summary>
-    public static IReadOnlyList<string> ParseAllowedHosts(string? raw)
-    {
-        if (string.IsNullOrWhiteSpace(raw)) return Array.Empty<string>();
-        return raw.Split([';', ',', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Where(x => x.Length <= 253)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-    }
 }

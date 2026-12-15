@@ -1,8 +1,7 @@
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using SmartKB.Abstractions.Persistence;
 using SmartKB.Application.Dtos;
 using SmartKB.Domain.Entities;
-using SmartKB.Infrastructure;
 
 namespace SmartKB.Application.Services;
 
@@ -22,14 +21,14 @@ public interface IAuditService
         ApprovalLogQuery query, CancellationToken ct = default);
 }
 
-public class AuditService(SmartKbDbContext db, ILogger<AuditService> logger) : IAuditService
+public class AuditService(IAuditStore store, ILogger<AuditService> logger) : IAuditService
 {
     public async Task RecordAsync(SysAuditLog log, CancellationToken ct = default)
     {
         try
         {
-            db.AuditLogs.Add(log);
-            await db.SaveChangesAsync(ct);
+            store.AddAuditLog(log);
+            await store.SaveChangesAsync(ct);
         }
         catch (Exception ex)
         {
@@ -43,53 +42,28 @@ public class AuditService(SmartKbDbContext db, ILogger<AuditService> logger) : I
         var page = Math.Max(1, q.Page);
         var pageSize = Math.Clamp(q.PageSize, 1, 100);
 
-        var query = db.AuditLogs.AsNoTracking().AsQueryable();
-        if (!string.IsNullOrWhiteSpace(q.Category))
-            query = query.Where(l => l.Category == q.Category.Trim());
-        if (q.UserId is { } userId)
-            query = query.Where(l => l.UserId == userId);
-        if (q.Success is { } success)
-            query = query.Where(l => l.Success == success);
-        if (q.From is { } from)
-            query = query.Where(l => l.CreatedAt >= from);
-        if (q.To is { } to)
-            query = query.Where(l => l.CreatedAt <= to);
-        if (!string.IsNullOrWhiteSpace(q.Keyword))
-        {
-            var kw = q.Keyword.Trim();
-            query = query.Where(l =>
-                (l.UserName != null && l.UserName.Contains(kw))
-                || l.Path.Contains(kw)
-                || l.Action.Contains(kw));
-        }
+        var result = await store.QueryAsync(new AuditPageQuery(
+            q.Category, q.UserId, q.Success, q.Keyword, q.From, q.To,
+            (page - 1) * pageSize, pageSize), ct);
 
-        var total = await query.CountAsync(ct);
-        var items = await query
-            .OrderByDescending(l => l.Id)
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
+        var items = result.Items
             .Select(l => new AuditLogDto(
                 l.Id, l.UserId, l.UserName, l.Category, l.Action,
                 l.Method, l.Path, l.StatusCode, l.DurationMs,
                 l.IpAddress, l.UserAgent, l.ErrorMessage,
                 l.Success, l.CreatedAt))
-            .ToListAsync(ct);
+            .ToList();
 
-        var today = DateTime.UtcNow.Date;
-        var todayCount = await db.AuditLogs.AsNoTracking()
-            .CountAsync(l => l.CreatedAt >= today, ct);
-        var todayFailures = await db.AuditLogs.AsNoTracking()
-            .CountAsync(l => l.CreatedAt >= today && !l.Success, ct);
-
-        return new AuditLogPageDto(items, total, page, pageSize, todayCount, todayFailures);
+        return new AuditLogPageDto(
+            items, result.Total, page, pageSize, result.TodayCount, result.TodayFailures);
     }
 
     public async Task RecordApprovalAsync(ToolApprovalLog log, CancellationToken ct = default)
     {
         try
         {
-            db.ApprovalLogs.Add(log);
-            await db.SaveChangesAsync(ct);
+            store.AddApprovalLog(log);
+            await store.SaveChangesAsync(ct);
         }
         catch (Exception ex)
         {
@@ -104,42 +78,17 @@ public class AuditService(SmartKbDbContext db, ILogger<AuditService> logger) : I
         var page = Math.Max(1, q.Page);
         var pageSize = Math.Clamp(q.PageSize, 1, 100);
 
-        var query = db.ApprovalLogs.AsNoTracking().AsQueryable();
-        if (!string.IsNullOrWhiteSpace(q.Decision))
-            query = query.Where(l => l.Decision == q.Decision.Trim());
-        if (q.SessionId is { } sid)
-            query = query.Where(l => l.SessionId == sid);
-        if (!string.IsNullOrWhiteSpace(q.UserId))
-            query = query.Where(l => l.UserId == q.UserId.Trim());
-        if (q.From is { } from)
-            query = query.Where(l => l.CreatedAt >= from);
-        if (q.To is { } to)
-            query = query.Where(l => l.CreatedAt <= to);
-        if (!string.IsNullOrWhiteSpace(q.Keyword))
-        {
-            var kw = q.Keyword.Trim();
-            query = query.Where(l =>
-                (l.UserName != null && l.UserName.Contains(kw))
-                || l.ToolName.Contains(kw)
-                || l.Summary.Contains(kw));
-        }
+        var result = await store.QueryApprovalsAsync(new ApprovalPageQuery(
+            q.Decision, q.SessionId, q.UserId, q.Keyword, q.From, q.To,
+            (page - 1) * pageSize, pageSize), ct);
 
-        var total = await query.CountAsync(ct);
-        var items = await query
-            .OrderByDescending(l => l.Id)
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
+        var items = result.Items
             .Select(l => new ApprovalLogDto(
                 l.Id, l.RequestId, l.SessionId, l.UserId, l.UserName,
                 l.ToolName, l.Summary, l.Decision, l.CreatedAt))
-            .ToListAsync(ct);
+            .ToList();
 
-        var today = DateTime.UtcNow.Date;
-        var todayCount = await db.ApprovalLogs.AsNoTracking()
-            .CountAsync(l => l.CreatedAt >= today, ct);
-        var todayDenied = await db.ApprovalLogs.AsNoTracking()
-            .CountAsync(l => l.CreatedAt >= today && l.Decision != "approved", ct);
-
-        return new ApprovalLogPageDto(items, total, page, pageSize, todayCount, todayDenied);
+        return new ApprovalLogPageDto(
+            items, result.Total, page, pageSize, result.TodayCount, result.TodayDenied);
     }
 }

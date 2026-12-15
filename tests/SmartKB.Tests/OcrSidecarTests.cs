@@ -3,7 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using SmartKB.AI.Chunking;
-using SmartKB.AI.Configuration;
+using SmartKB.Abstractions.Configuration;
 using SmartKB.AI.Embedding;
 using SmartKB.AI.Ingestion;
 using SmartKB.AI.Parsing;
@@ -104,10 +104,9 @@ public class OcrSidecarTests
         var options = Microsoft.Extensions.Options.Options.Create(OcrOptions.FromConfiguration(configuration));
 
         var ingest = new DocumentIngestionService(
-            db, [new ShortTextParser(emptyParse)],
+            new IngestionStore(db), [new ShortTextParser(emptyParse)],
             new TextChunker(),
             new FixedEmbedding(),
-            Microsoft.Extensions.Options.Options.Create(new LlmOptions()),
             ocr, configuration, NullLogger<DocumentIngestionService>.Instance);
         return (db, ingest, ocr);
     }

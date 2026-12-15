@@ -1,14 +1,6 @@
-namespace SmartKB.AI.Evaluation;
+using SmartKB.Abstractions.Evaluation;
 
-/// <summary>单个用例的评测结果</summary>
-public record EvalCaseResult(
-    long CaseId,
-    string Question,
-    bool Hit,
-    int? FirstHitRank,
-    long? HitDocId,
-    IReadOnlyList<long> MissingDocIds,
-    IReadOnlyList<long> RetrievedDocIds);
+namespace SmartKB.AI.Evaluation;
 
 /// <summary>
 /// 评测指标计算：纯函数，输入每用例的命中情况，输出可落库的汇总。

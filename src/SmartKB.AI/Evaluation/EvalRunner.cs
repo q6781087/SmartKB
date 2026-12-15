@@ -1,10 +1,9 @@
 using System.Text.Json;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using SmartKB.AI.Configuration;
+using SmartKB.Abstractions.Configuration;
+using SmartKB.Abstractions.Evaluation;
 using SmartKB.AI.Retrieval;
 using SmartKB.Domain.Entities;
-using SmartKB.Infrastructure;
 
 namespace SmartKB.AI.Evaluation;
 
@@ -17,26 +16,21 @@ namespace SmartKB.AI.Evaluation;
 /// - 不带追问改写（评测的是检索，改写是另一层）、不带元数据过滤、不带文档级授权（caller=null）。
 /// </summary>
 public class EvalRunner(
-    SmartKbDbContext db,
     IKnowledgeRetrievalService retrieval,
     IRagSettingsProvider settingsProvider,
-    ILogger<EvalRunner> logger)
+    ILogger<EvalRunner> logger) : IEvalRunner
 {
-    public async Task<EvalRun> RunAsync(IEnumerable<long>? caseIds, string triggeredBy, CancellationToken ct = default)
+    public async Task<EvalRun> RunAsync(IReadOnlyList<EvalCase> cases, string triggeredBy, CancellationToken ct = default)
     {
         var settings = await settingsProvider.GetAsync(ct);
         var topK = settings.TopK;
-
-        var query = db.Set<EvalCase>().AsNoTracking().OrderBy(c => c.Id);
-        if (caseIds is not null)
-            query = (IOrderedQueryable<EvalCase>)query.Where(c => caseIds.Contains(c.Id));
-        var cases = await query.ToListAsync(ct);
 
         var started = DateTime.UtcNow;
         var results = new List<EvalCaseResult>();
 
         foreach (var c in cases)
         {
+            ct.ThrowIfCancellationRequested();
             var expected = ParseIds(c.ExpectedDocIdsJson);
             try
             {
@@ -44,7 +38,7 @@ public class EvalRunner(
                 results.Add(EvalMetrics.Judge(c.Id, c.Question, expected,
                     chunks.Select(x => (x.DocumentId, x.ChunkId)).ToList(), topK));
             }
-            catch (Exception ex)
+            catch (Exception ex) when (!ct.IsCancellationRequested)
             {
                 // 单条失败按未命中计，评测不能因为一条坏用例中断；原因记日志
                 logger.LogWarning(ex, "评测用例 {CaseId} 检索失败，按未命中计", c.Id);
@@ -53,7 +47,7 @@ public class EvalRunner(
         }
 
         var (hitRate, mrr) = EvalMetrics.Aggregate(results);
-        var run = new EvalRun
+        return new EvalRun
         {
             TopK = topK,
             CaseCount = results.Count,
@@ -64,10 +58,6 @@ public class EvalRunner(
             TriggeredBy = triggeredBy,
             CreatedAt = DateTime.UtcNow,
         };
-
-        db.Set<EvalRun>().Add(run);
-        await db.SaveChangesAsync(ct);
-        return run;
     }
 
     private static List<long> ParseIds(string json)

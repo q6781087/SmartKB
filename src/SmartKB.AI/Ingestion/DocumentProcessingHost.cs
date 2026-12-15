@@ -1,10 +1,8 @@
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using SmartKB.Domain.Enums;
-using SmartKB.Infrastructure;
+using SmartKB.Abstractions.Persistence;
 
 namespace SmartKB.AI.Ingestion;
 
@@ -35,11 +33,8 @@ public class DocumentProcessingHost(
         try
         {
             using var scope = scopeFactory.CreateScope();
-            var db = scope.ServiceProvider.GetRequiredService<SmartKbDbContext>();
-            var pending = await db.Documents
-                .Where(d => d.Status == DocumentStatus.Uploaded || d.Status == DocumentStatus.Parsing)
-                .Select(d => d.Id)
-                .ToListAsync(stoppingToken);
+            var queue = scope.ServiceProvider.GetRequiredService<IDocumentQueueStore>();
+            var pending = await queue.ListPendingIdsAsync(stoppingToken);
 
             foreach (var id in pending)
                 await memoryQueue.EnqueueAsync(id);
@@ -71,10 +66,10 @@ public class DocumentProcessingHost(
         try
         {
             using var scope = scopeFactory.CreateScope();
-            var db = scope.ServiceProvider.GetRequiredService<SmartKbDbContext>();
-            if (db.Database.IsRelational())
+            var queue = scope.ServiceProvider.GetRequiredService<IDocumentQueueStore>();
+            if (queue.IsRelational)
             {
-                var recovered = await RecoverStaleParsingAsync(db, stoppingToken);
+                var recovered = await queue.RecoverStaleParsingAsync(stoppingToken);
                 if (recovered > 0)
                     logger.LogInformation("崩溃恢复：{Count} 个 Parsing 文档已放回队列", recovered);
             }
@@ -90,9 +85,9 @@ public class DocumentProcessingHost(
             try
             {
                 using var scope = scopeFactory.CreateScope();
-                var db = scope.ServiceProvider.GetRequiredService<SmartKbDbContext>();
-                if (db.Database.IsRelational())
-                    claimed = await ClaimNextAsync(db, stoppingToken);
+                var queue = scope.ServiceProvider.GetRequiredService<IDocumentQueueStore>();
+                if (queue.IsRelational)
+                    claimed = await queue.ClaimNextAsync(stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -111,57 +106,6 @@ public class DocumentProcessingHost(
             }
 
             await ProcessOneAsync(documentId, stoppingToken);
-        }
-    }
-
-    /// <summary>
-    /// 认领下一条待处理文档。FOR UPDATE SKIP LOCKED 保证多实例各抢各的。
-    /// </summary>
-    internal static async Task<long?> ClaimNextAsync(SmartKbDbContext db, CancellationToken ct)
-    {
-        var conn = db.Database.GetDbConnection();
-        var closeAfter = conn.State != System.Data.ConnectionState.Open;
-        if (closeAfter) await conn.OpenAsync(ct);
-        try
-        {
-            await using var cmd = conn.CreateCommand();
-            cmd.CommandText = """
-                UPDATE kb_documents SET "Status" = 1
-                WHERE "Id" = (
-                    SELECT "Id" FROM kb_documents
-                    WHERE "Status" = 0
-                    ORDER BY "Id"
-                    FOR UPDATE SKIP LOCKED LIMIT 1
-                )
-                RETURNING "Id";
-                """;
-            var result = await cmd.ExecuteScalarAsync(ct);
-            return result is long id ? id : result is int i ? i : null;
-        }
-        finally
-        {
-            if (closeAfter) await conn.CloseAsync();
-        }
-    }
-
-    /// <summary>崩溃恢复：遗留的 Parsing 文档（进程崩溃时状态停在中间态）放回 Uploaded</summary>
-    internal static async Task<int> RecoverStaleParsingAsync(SmartKbDbContext db, CancellationToken ct)
-    {
-        var conn = db.Database.GetDbConnection();
-        var closeAfter = conn.State != System.Data.ConnectionState.Open;
-        if (closeAfter) await conn.OpenAsync(ct);
-        try
-        {
-            await using var cmd = conn.CreateCommand();
-            cmd.CommandText = """
-                UPDATE kb_documents SET "Status" = 0, "ErrorMessage" = NULL
-                WHERE "Status" = 1;
-                """;
-            return await cmd.ExecuteNonQueryAsync(ct);
-        }
-        finally
-        {
-            if (closeAfter) await conn.CloseAsync();
         }
     }
 

@@ -1,25 +1,16 @@
 using Microsoft.Agents.AI;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
-using SmartKB.AI.Configuration;
+using SmartKB.Abstractions.Chat;
+using SmartKB.Abstractions.Configuration;
+using SmartKB.Abstractions.Persistence;
+using SmartKB.Abstractions.Tools;
 using SmartKB.AI.Embedding;
 using SmartKB.AI.Retrieval;
 using SmartKB.AI.Tools;
 using SmartKB.Domain.Enums;
-using SmartKB.Infrastructure;
 
 namespace SmartKB.AI.Agent;
-
-/// <summary>引用出处（落库到 ChatMessage.CitationsJson）</summary>
-public record Citation(
-    long ChunkId,
-    long DocumentId,
-    string FileName,
-    int Seq,
-    string? Title,
-    string Excerpt,
-    float Score);
 
 /// <summary>流式增量类型</summary>
 public enum DeltaKind
@@ -92,6 +83,63 @@ public class InvocationTracker(string model)
     }
 }
 
+/// <summary>
+/// 引用累积器：给检索片段编全局序号，让「答案里的 [n]」与「前端卡片序号」始终一致。
+///
+/// 三条不变量（调用方按位置取号，破坏任一条都会错位或崩）：
+/// 1. 序号一经分配不再变动——重复命中的片段回填既有序号，不重新编号；
+/// 2. 返回值与入参等长——即使整批都是重复命中，也要逐个给号；
+/// 3. 并发安全——多个工具调用同时命中同一片段时只编一个号（见 <see cref="_gate"/>）。
+/// </summary>
+internal sealed class CitationAccumulator
+{
+    private const int ExcerptChars = 200;
+
+    /// <summary>并行工具调用会同时进 <see cref="Add"/>：编号与字典必须成对更新，否则同片段可能拿到两个号。</summary>
+    private readonly object _gate = new();
+
+    private readonly List<Citation> _citations = [];
+    private readonly Dictionary<long, int> _indexByChunk = [];
+
+    /// <summary>引用快照（按编号顺序）。返回副本而非内部 list，避免读的过程中被并发写破坏。</summary>
+    public IReadOnlyList<Citation> Citations
+    {
+        get
+        {
+            lock (_gate) return _citations.ToArray();
+        }
+    }
+
+    /// <summary>累积引用并返回与 <paramref name="chunks"/> 等长的全局序号（1 起）。</summary>
+    public List<int> Add(IEnumerable<RetrievedChunk> chunks)
+    {
+        // 先物化再进锁：入参可能是惰性序列，不在锁内枚举，避免把锁持有时间拖长
+        var incoming = chunks as IReadOnlyList<RetrievedChunk> ?? chunks.ToList();
+        var indexes = new List<int>(incoming.Count);
+
+        lock (_gate)
+        {
+            foreach (var c in incoming)
+            {
+                if (_indexByChunk.TryGetValue(c.ChunkId, out var existing))
+                {
+                    indexes.Add(existing);
+                    continue;
+                }
+
+                _citations.Add(new Citation(
+                    c.ChunkId, c.DocumentId, c.FileName, c.Seq, c.Title,
+                    InvocationTracker.Truncate(c.Content, ExcerptChars),
+                    c.Score));
+                _indexByChunk[c.ChunkId] = _citations.Count; // 1-based，与前端展示一致
+                indexes.Add(_citations.Count);
+            }
+        }
+
+        return indexes;
+    }
+}
+
 /// <summary>单次问答观测统计快照</summary>
 public record InvocationStats(
     string Model,
@@ -131,7 +179,7 @@ public class ChatOrchestrator(
     IChatClient chatClient,
     IKnowledgeRetrievalService retrieval,
     ILedgerQueryService ledger,
-    SmartKbDbContext db,
+    IKnowledgeBaseStore kbs,
     LlmOptions llmOptions,
     IRagSettingsProvider settingsProvider,
     ILlmSettingsProvider llmSettingsProvider,
@@ -150,12 +198,8 @@ public class ChatOrchestrator(
         IToolApprovalGate? approvalGate = null,
         CancellationToken ct = default)
     {
-        var modelName = llmOptions.Mode switch
-        {
-            var m when m.Equals("Local", StringComparison.OrdinalIgnoreCase) => llmOptions.Local.ChatModel,
-            var m when m.Equals("Agnes", StringComparison.OrdinalIgnoreCase) => llmOptions.Agnes.ChatModel,
-            _ => llmOptions.Cloud.ChatModel
-        };
+        // 初始模型名取部署默认；StreamCoreAsync 启动后会用运行时配置覆盖（见 ResolveChatModel）
+        var modelName = llmOptions.Chat.ChatModel;
         var tracker = new InvocationTracker(modelName);
         return new OrchestrationStream(
             StreamCoreAsync(accessibleKbIds, caller, question, requestedKbIds, history,
@@ -204,26 +248,12 @@ public class ChatOrchestrator(
         // ---------- 2. 检索工具（调用即累积引用） ----------
         // 序号即引用编号：检索命中时给片段编全局序号 [n]，模型回答时标注 [n]，
         // 用户就能知道答案的哪句来自哪个片段。模型不守约不标注时，引用列表照常展示，只是没有精确对应——降级安全。
-        var citations = new List<Citation>();
+        var citationAcc = new CitationAccumulator();
         var kbDesc = await DescribeKbScopeAsync(kbScope, ct);
         var fields = await retrieval.GetFilterableFieldsAsync(kbScope, ct);
         var fieldDesc = MetadataFilterEngine.Describe(fields);
 
-        /// <summary>累积引用并返回本次新增片段的全局序号（1 起，与前端展示一致）</summary>
-        List<int> AddCitations(IEnumerable<RetrievedChunk> chunks)
-        {
-            var indexes = new List<int>();
-            foreach (var c in chunks.Where(c => !citations.Any(x => x.ChunkId == c.ChunkId)))
-            {
-                citations.Add(new Citation(
-                    c.ChunkId, c.DocumentId, c.FileName, c.Seq, c.Title,
-                    InvocationTracker.Truncate(c.Content, 200),
-                    c.Score));
-                indexes.Add(citations.Count); // 1-based
-            }
-            return indexes;
-        }
-
+        // indexes 与 chunks 等长（CitationAccumulator 保证），所以可以按下标直接取号
         string FormatResults(List<RetrievedChunk> chunks, List<int> indexes) => chunks.Count == 0
             ? "（知识库中未检索到相关内容）"
             : string.Join("\n\n---\n\n",
@@ -249,7 +279,7 @@ public class ChatOrchestrator(
                     var chunks = await retrieval.SearchAsync(
                         question, kbScope, settings.TopK, parsed, caller, ct);
                     tracker.RetrievedChunks += chunks.Count;
-                    var indexes = AddCitations(chunks);
+                    var indexes = citationAcc.Add(chunks);
                     return FormatResults(chunks, indexes);
                 }
                 catch (ArgumentException ex)
@@ -349,7 +379,7 @@ public class ChatOrchestrator(
 
         var preChunks = await retrieval.SearchAsync(retrievalQuery, kbScope, settings.TopK, null, caller, ct);
         tracker.RetrievedChunks += preChunks.Count;
-        var preIndexes = AddCitations(preChunks);
+        var preIndexes = citationAcc.Add(preChunks);
         messages.Add(new ChatMessage(ChatRole.User, $"[知识库预检索结果]\n{FormatResults(preChunks, preIndexes)}"));
         messages.Add(new ChatMessage(ChatRole.User, question));
 
@@ -412,8 +442,8 @@ public class ChatOrchestrator(
             yield return new StreamDelta(DeltaKind.Token, text);
         }
 
-        if (citations.Count > 0)
-            yield return new StreamDelta(DeltaKind.Citations, string.Empty, citations);
+        if (citationAcc.Citations.Count > 0)
+            yield return new StreamDelta(DeltaKind.Citations, string.Empty, citationAcc.Citations);
 
         yield return new StreamDelta(DeltaKind.Done, answer.ToString());
     }
@@ -456,10 +486,8 @@ public class ChatOrchestrator(
         if (kbScope.Count == 0)
             return "用户尚未被授权任何知识库。";
 
-        var names = await db.KnowledgeBases.AsNoTracking()
-            .Where(k => kbScope.Contains(k.Id))
-            .Select(k => $"{k.Id}={k.Name}")
-            .ToListAsync(ct);
+        var briefs = await kbs.ListBriefAsync(kbScope, ct);
+        var names = briefs.Select(k => $"{k.Id}={k.Name}");
         return $"可检索的知识库：{string.Join("、", names)}。";
     }
 }

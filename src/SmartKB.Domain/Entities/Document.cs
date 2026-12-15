@@ -54,8 +54,11 @@ public class KbChunk
     /// <summary>块级元数据（标题路径、页码等，JSON）</summary>
     public string MetadataJson { get; set; } = "{}";
 
-    /// <summary>1024 维向量，与智谱 embedding-3 (dims=1024) 和 bge-m3 对齐</summary>
-    public Pgvector.Vector? Embedding { get; set; }
+    /// <summary>
+    /// 1024 维向量，与智谱 embedding-3 (dims=1024) 和 bge-m3 对齐。
+    /// 实体层只持有原始浮点数组，pgvector 的列映射与距离运算由 Infrastructure/AI 层负责。
+    /// </summary>
+    public float[]? Embedding { get; set; }
 }
 
 /// <summary>台账结构化行（Excel 逐行导入）</summary>

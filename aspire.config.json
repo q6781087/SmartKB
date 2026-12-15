@@ -1,5 +1,8 @@
 {
   "appHost": {
     "path": "hosting/SmartKB.AppHost/SmartKB.AppHost.csproj"
+  },
+  "sdk": {
+    "version": "17.0.1"
   }
 }

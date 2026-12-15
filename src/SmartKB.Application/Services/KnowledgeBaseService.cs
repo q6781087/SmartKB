@@ -1,10 +1,8 @@
 using System.Text.Json;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
+using SmartKB.Abstractions.Persistence;
 using SmartKB.Application.Dtos;
 using SmartKB.Domain.Entities;
 using SmartKB.Domain.Enums;
-using SmartKB.Infrastructure;
 
 namespace SmartKB.Application.Services;
 
@@ -21,7 +19,9 @@ public interface IKnowledgeBaseService
 /// 变更与删除在服务层强制授权，控制器只保留角色粗筛。
 /// </summary>
 public class KnowledgeBaseService(
-    SmartKbDbContext db,
+    IKnowledgeBaseStore kbs,
+    IPermissionStore permissions,
+    IUserStore users,
     IKbAccessGuard guard,
     ICurrentUser currentUser) : IKnowledgeBaseService
 {
@@ -29,26 +29,19 @@ public class KnowledgeBaseService(
 
     public async Task<List<KnowledgeBaseDto>> GetListAsync(long userId, bool isAdmin)
     {
-        var query = db.KnowledgeBases.AsNoTracking();
-        if (!isAdmin)
-        {
-            // 非管理员只看到被授权的库（用户直授权或角色授权）
-            var roleIds = await db.Users.Where(u => u.Id == userId)
-                .SelectMany(u => u.Roles.Select(r => r.Id)).ToListAsync();
-            query = query.Where(kb => db.Permissions.Any(p =>
-                p.KbId == kb.Id &&
-                (p.UserId == userId || (p.RoleId != null && roleIds.Contains(p.RoleId.Value)))));
-        }
+        // 非管理员只看到被授权的库（用户直授权或角色授权）
+        IReadOnlyCollection<long> roleIds = isAdmin
+            ? []
+            : await users.ListRoleIdsAsync(userId);
 
-        return await query.Select(kb => new KnowledgeBaseDto(
-            kb.Id, kb.Name, kb.Description, kb.FieldSchemaJson, kb.EnableLedger,
-            kb.CreatedAt, kb.Documents.Count)).ToListAsync();
+        var rows = await kbs.ListAsync(userId, roleIds, isAdmin);
+        return rows.Select(r => ToDto(r.Entity, r.DocumentCount)).ToList();
     }
 
     public async Task<KnowledgeBaseDto> CreateAsync(SaveKnowledgeBaseRequest request)
     {
         ValidateSchema(request.FieldSchemaJson);
-        if (await db.KnowledgeBases.AnyAsync(kb => kb.Name == request.Name))
+        if (await kbs.AnyByNameAsync(request.Name))
             throw new BusinessRuleException($"知识库 {request.Name} 已存在");
 
         var kb = new KnowledgeBase
@@ -58,26 +51,24 @@ public class KnowledgeBaseService(
             FieldSchemaJson = request.FieldSchemaJson,
             EnableLedger = request.EnableLedger
         };
-        db.KnowledgeBases.Add(kb);
+        kbs.Add(kb);
 
         // 「库 + 创建者 Manage 授权」必须原子落库，且不再区分是否 IsAdmin。
         // 旧实现只在 !IsAdmin 时补授权、且分两次 SaveChanges：
         //   1) 第二步失败会留下"库存在但没有授权"的孤儿库 —— 非管理员列表恒为空；
         //   2) 管理员建库不留授权，账号后续被降级为普通用户后，连自己建的库都看不见。
         // 管理员本来就不过滤列表，多一条自己的授权记录没有任何副作用。
-        await using IDbContextTransaction? tx = db.Database.IsRelational()
-            ? await db.Database.BeginTransactionAsync()
-            : null; // InMemory（单测）不支持事务
+        await using var tx = await kbs.BeginTransactionAsync(); // InMemory（单测）不支持事务时返回 null
         try
         {
-            await db.SaveChangesAsync(); // 先拿 kb.Id
-            db.Permissions.Add(new KbPermission
+            await kbs.SaveChangesAsync(); // 先拿 kb.Id
+            permissions.Add(new KbPermission
             {
                 KbId = kb.Id,
                 UserId = currentUser.UserId,
                 Level = PermissionLevel.Manage
             });
-            await db.SaveChangesAsync();
+            await kbs.SaveChangesAsync(); // 同一工作单元，提交本次新增的授权
             if (tx is not null) await tx.CommitAsync();
         }
         catch
@@ -94,18 +85,17 @@ public class KnowledgeBaseService(
         await guard.AssertManageAsync(id);
         ValidateSchema(request.FieldSchemaJson);
 
-        var kb = await db.KnowledgeBases.Include(k => k.Documents).FirstOrDefaultAsync(k => k.Id == id)
+        var kb = await kbs.FindWithDocumentsAsync(id)
             ?? throw new BusinessRuleException("知识库不存在");
 
-        if (kb.Name != request.Name &&
-            await db.KnowledgeBases.AnyAsync(k => k.Name == request.Name))
+        if (kb.Name != request.Name && await kbs.AnyByNameAsync(request.Name))
             throw new BusinessRuleException($"知识库 {request.Name} 已存在");
 
         kb.Name = request.Name;
         kb.Description = request.Description;
         kb.FieldSchemaJson = request.FieldSchemaJson;
         kb.EnableLedger = request.EnableLedger;
-        await db.SaveChangesAsync();
+        await kbs.SaveChangesAsync();
         return ToDto(kb, kb.Documents.Count);
     }
 
@@ -118,16 +108,14 @@ public class KnowledgeBaseService(
 
     private async Task DeleteCoreAsync(long id)
     {
-        var kb = await db.KnowledgeBases
-            .Include(k => k.Documents)
-            .FirstOrDefaultAsync(k => k.Id == id)
+        var kb = await kbs.FindWithDocumentsAsync(id)
             ?? throw new BusinessRuleException("知识库不存在");
 
         if (kb.Documents.Count > 0)
             throw new BusinessRuleException($"该库仍有 {kb.Documents.Count} 个文档，请先清空（避免向量孤儿数据）");
 
-        db.KnowledgeBases.Remove(kb);
-        await db.SaveChangesAsync();
+        kbs.Remove(kb);
+        await kbs.SaveChangesAsync();
     }
 
     /// <summary>校验字段 schema：合法 JSON 数组，元素含 name/label/type，name 不重复</summary>

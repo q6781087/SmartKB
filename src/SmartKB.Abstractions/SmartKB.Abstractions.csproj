@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <!-- 契约层只依赖最内层的实体/枚举，不引入任何第三方包 -->
+    <ProjectReference Include="..\SmartKB.Domain\SmartKB.Domain.csproj" />
+  </ItemGroup>
+
+</Project>

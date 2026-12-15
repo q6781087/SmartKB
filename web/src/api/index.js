@@ -99,6 +99,9 @@ export const api = {
 
   // RAG / Agent 运行时配置（仅管理员）
   settings: {
+    testModel: (data) => http.post('/settings/models/test', data),
+    rebuildEmbedding: () => http.post('/settings/models/rebuild'),
+    cancelEmbedding: () => http.post('/settings/models/cancel'),
     list: () => http.get('/settings'),
     update: (d) => http.put('/settings', d),
     reset: () => http.post('/settings/reset')

@@ -53,7 +53,7 @@ public class ToolApprovalTests
         var gate = new FixedGate(true);
         var function = new ConfiguredHttpToolFunction(Definition(true), executor, approvalGate: gate);
 
-        var result = await function.InvokeAsync(new AIFunctionArguments());
+        var result = await function.InvokeAsync(new AIFunctionArguments(), TestContext.Current.CancellationToken);
 
         Assert.Equal("已调用上游", result);
         Assert.Equal(1, executor.Calls);
@@ -67,7 +67,7 @@ public class ToolApprovalTests
         var function = new ConfiguredHttpToolFunction(
             Definition(true), executor, approvalGate: new FixedGate(false));
 
-        var result = await function.InvokeAsync(new AIFunctionArguments());
+        var result = await function.InvokeAsync(new AIFunctionArguments(), TestContext.Current.CancellationToken);
 
         Assert.Contains("未执行", result?.ToString() ?? "");
         Assert.Equal(0, executor.Calls);
@@ -80,7 +80,7 @@ public class ToolApprovalTests
         var function = new ConfiguredHttpToolFunction(
             Definition(true), executor, approvalGate: new ThrowingGate());
 
-        var result = await function.InvokeAsync(new AIFunctionArguments());
+        var result = await function.InvokeAsync(new AIFunctionArguments(), TestContext.Current.CancellationToken);
 
         Assert.Contains("未执行", result?.ToString() ?? "");
         Assert.Equal(0, executor.Calls);
@@ -93,7 +93,7 @@ public class ToolApprovalTests
         var gate = new FixedGate(false);
         var function = new ConfiguredHttpToolFunction(Definition(false), executor, approvalGate: gate);
 
-        await function.InvokeAsync(new AIFunctionArguments());
+        await function.InvokeAsync(new AIFunctionArguments(), TestContext.Current.CancellationToken);
 
         Assert.Equal(1, executor.Calls);
         Assert.Null(gate.LastSummary);
@@ -106,7 +106,7 @@ public class ToolApprovalTests
         var executor = new CountingExecutor();
         var function = new ConfiguredHttpToolFunction(Definition(true), executor);
 
-        var result = await function.InvokeAsync(new AIFunctionArguments());
+        var result = await function.InvokeAsync(new AIFunctionArguments(), TestContext.Current.CancellationToken);
 
         Assert.Contains("未执行", result?.ToString() ?? "");
         Assert.Equal(0, executor.Calls);
@@ -120,7 +120,7 @@ public class ToolApprovalTests
             Definition(true), new CountingExecutor(), approvalGate: gate);
         var args = new AIFunctionArguments { ["device_no"] = "M-03", ["count"] = 2 };
 
-        await function.InvokeAsync(args);
+        await function.InvokeAsync(args, TestContext.Current.CancellationToken);
 
         Assert.Contains("M-03", gate.LastSummary ?? "");
         Assert.Contains("count=2", gate.LastSummary ?? "");
@@ -139,7 +139,7 @@ public class ToolApprovalTests
             ["reason"] = new string('Y', 600)
         };
 
-        await function.InvokeAsync(args);
+        await function.InvokeAsync(args, TestContext.Current.CancellationToken);
 
         var summary = gate.LastSummary ?? "";
         Assert.True(summary.Length <= ConfiguredHttpToolFunction.MaxSummaryChars,
@@ -214,7 +214,7 @@ public class ToolApprovalTests
             return Task.CompletedTask;
         });
 
-        Assert.True(await gate.RequestAsync("下发操作", "device_no=M-03"));
+        Assert.True(await gate.RequestAsync("下发操作", "device_no=M-03", TestContext.Current.CancellationToken));
         Assert.NotNull(seen);
         Assert.Equal("u-1", seen!.UserId);
         Assert.Contains("M-03", seen.Summary);
@@ -231,7 +231,7 @@ public class ToolApprovalTests
             notified.TrySetResult(req);
             return Task.CompletedTask;
         });
-        var call = gate.RequestAsync("下发操作", "摘要");
+        var call = gate.RequestAsync("下发操作", "摘要", TestContext.Current.CancellationToken);
         var request = await notified.Task;
 
         gate.CancelAll();

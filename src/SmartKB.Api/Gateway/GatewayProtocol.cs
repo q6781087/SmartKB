@@ -3,35 +3,6 @@ using System.Text.Json;
 
 namespace SmartKB.Api.Gateway;
 
-/// <summary>
-/// OpenAI 兼容网关的部署级配置。默认关闭；ApiKey 只从环境变量注入（Gateway__ApiKey），
-/// 绝不出现在 appsettings.json、日志或响应里。
-/// </summary>
-public sealed class GatewayOptions
-{
-    /// <summary>总开关：关掉时 /v1/* 一律返回 503，避免意外暴露</summary>
-    public bool Enabled { get; set; }
-
-    /// <summary>服务间调用的静态 Bearer Key（仅环境变量）</summary>
-    public string ApiKey { get; set; } = string.Empty;
-
-    /// <summary>静态 Key 绑定到的真实账号（按该账号计算知识库与工具权限）</summary>
-    public string ServiceUsername { get; set; } = string.Empty;
-
-    /// <summary>是否允许请求里的 system 消息覆盖系统提示词（默认关，统一由配置中心管控）</summary>
-    public bool AllowSystemPrompt { get; set; }
-
-    /// <summary>单次请求最多携带的消息条数</summary>
-    public int MaxMessages { get; set; } = 32;
-
-    /// <summary>单条问题最大字符数</summary>
-    public int MaxQuestionChars { get; set; } = 8000;
-
-    public bool Configured => Enabled
-        && !string.IsNullOrWhiteSpace(ApiKey)
-        && !string.IsNullOrWhiteSpace(ServiceUsername);
-}
-
 public sealed record GatewayMessage(string Role, string Content);
 
 /// <summary>解析后的 /v1/chat/completions 请求（不含身份，身份由服务端强制解析）</summary>

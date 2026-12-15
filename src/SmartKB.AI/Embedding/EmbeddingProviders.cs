@@ -2,53 +2,24 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using SmartKB.Abstractions.Configuration;
+using SmartKB.Abstractions.Embedding;
 
 namespace SmartKB.AI.Embedding;
 
-/// <summary>LLM 部署配置（与 appsettings Llm 节对应；ApiKey 仅环境变量注入）</summary>
-public class LlmOptions
+/// <summary>可分类的向量响应错误，不携带第三方响应正文或凭据。</summary>
+public sealed class EmbeddingResponseException(string code, string message) : InvalidOperationException(message)
 {
-    /// <summary>Agnes（默认）/ Cloud（智谱）/ Local（Ollama）</summary>
-    public string Mode { get; set; } = "Agnes";
-
-    public AgnesLlmOptions Agnes { get; set; } = new();
-    public CloudLlmOptions Cloud { get; set; } = new();
-    public LocalLlmOptions Local { get; set; } = new();
+    public string Code { get; } = code;
 }
 
-/// <summary>Agnes AI（OpenAI 兼容协议；仅 Chat，无 Embedding，向量化回退 Cloud 智谱）</summary>
-public class AgnesLlmOptions
-{
-    public string BaseUrl { get; set; } = "https://apihub.agnes-ai.com/v1";
-    public string ChatModel { get; set; } = "agnes-3.0-flash";
-    public string ApiKey { get; set; } = string.Empty;
-}
-
-public class CloudLlmOptions
-{
-    public string BaseUrl { get; set; } = "https://open.bigmodel.cn/api/paas/v4";
-    public string ChatModel { get; set; } = "glm-4.7";
-    public string EmbeddingModel { get; set; } = "embedding-3";
-    public int EmbeddingDims { get; set; } = 1024;
-    public string ApiKey { get; set; } = string.Empty;
-}
-
-public class LocalLlmOptions
-{
-    public string BaseUrl { get; set; } = "http://localhost:11434";
-    public string ChatModel { get; set; } = "qwen3:14b";
-    public string EmbeddingModel { get; set; } = "bge-m3";
-}
-
-/// <summary>Embedding 服务抽象：云 API（智谱）与本地推理（Ollama）双实现，配置切换</summary>
-public interface IEmbeddingProvider
-{
-    /// <summary>单批向量化（调用方控制批量大小，建议 ≤32）</summary>
-    Task<float[][]> EmbedBatchAsync(IReadOnlyList<string> texts, CancellationToken ct = default);
-}
-
-/// <summary>智谱 / OpenAI 兼容 embeddings 接口</summary>
-public class CloudEmbeddingProvider(IHttpClientFactory factory, LlmOptions options) : IEmbeddingProvider
+/// <summary>
+/// 统一的 OpenAI 兼容 /embeddings 实现。
+/// Mode=Online：ApiKey 必配并发 Bearer 头；Mode=Local：可省略密钥（写了则照发，兼容带鉴权的本地网关）。
+/// Ollama /v1/embeddings、Foundry Local /v1/embeddings 与智谱 /v4/embeddings 请求格式一致，
+/// 均支持 model / input / dimensions，故无需为每家维护单独实现。
+/// </summary>
+public class OpenAiEmbeddingProvider(IHttpClientFactory factory, LlmOptions options) : IEmbeddingProvider
 {
     private static readonly JsonSerializerOptions JsonOpts = new(JsonSerializerDefaults.Web)
     {
@@ -57,22 +28,29 @@ public class CloudEmbeddingProvider(IHttpClientFactory factory, LlmOptions optio
 
     public async Task<float[][]> EmbedBatchAsync(IReadOnlyList<string> texts, CancellationToken ct = default)
     {
-        if (string.IsNullOrEmpty(options.Cloud.ApiKey))
-            throw new InvalidOperationException("Llm:Cloud:ApiKey 未配置（应通过环境变量注入）");
+        var o = options.Embedding;
+        if (o.EmbeddingDims != 1024)
+            throw new InvalidOperationException("向量维度固定为 1024");
+        var online = !LlmModes.IsLocal(o.Mode);
 
-        var client = factory.CreateClient("llm-cloud");
-        // BaseAddress 必须以 / 结尾，否则相对路径拼接会丢弃最后一段（.../v4 + embeddings → .../paas/embeddings 404）
-        client.BaseAddress = new Uri(options.Cloud.BaseUrl.TrimEnd('/') + "/");
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", options.Cloud.ApiKey);
+        if (online && string.IsNullOrWhiteSpace(o.ApiKey))
+            throw new InvalidOperationException(
+                "Llm:Embedding:ApiKey 未配置（应通过环境变量 Llm__Embedding__ApiKey 注入）");
+
+        using var client = factory.CreateClient("llm-embedding");
+        client.BaseAddress = new Uri(OpenAiEndpoint.Normalize(o.BaseUrl));
+        client.DefaultRequestHeaders.Authorization = string.IsNullOrWhiteSpace(o.ApiKey)
+            ? null
+            : new AuthenticationHeaderValue("Bearer", o.ApiKey.Trim());
 
         var body = new
         {
-            model = options.Cloud.EmbeddingModel,
+            model = o.EmbeddingModel,
             input = texts,
-            dimensions = options.Cloud.EmbeddingDims
+            dimensions = o.EmbeddingDims
         };
 
-        // 429/5xx 指数退避重试（智谱低并发档位容易触发限流）
+        // 429/5xx 指数退避（在线服务低并发档位容易触发限流）
         for (var attempt = 1; ; attempt++)
         {
             using var resp = await client.PostAsJsonAsync("embeddings", body, JsonOpts, ct);
@@ -86,13 +64,21 @@ public class CloudEmbeddingProvider(IHttpClientFactory factory, LlmOptions optio
             }
             resp.EnsureSuccessStatusCode();
 
-            var payload = await resp.Content.ReadFromJsonAsync<OpenAiEmbeddingResponse>(JsonOpts, ct)
-                ?? throw new InvalidOperationException("Embedding 响应为空");
+            var payload = await resp.Content.ReadFromJsonAsync<OpenAiEmbeddingResponse>(JsonOpts, ct);
+            if (payload?.Data is null || payload.Data.Any(d => d is null || d.Embedding is null))
+                throw new EmbeddingResponseException("invalid_response", "Embedding 响应为空或缺少向量数据");
 
-            // 按 index 归位，保证与输入顺序一致
+            // 按 index 归位，保证与输入顺序一致（本地与在线服务的返回顺序都不保证稳定）
             var data = payload.Data.OrderBy(d => d.Index).ToArray();
             if (data.Length != texts.Count)
-                throw new InvalidOperationException($"Embedding 返回数量不符：期望 {texts.Count}，实际 {data.Length}");
+                throw new EmbeddingResponseException("invalid_response", $"Embedding 返回数量不符：期望 {texts.Count}，实际 {data.Length}");
+            if (data.Select(d => d.Index).Distinct().Count() != texts.Count ||
+                data.Where((d, i) => d.Index != i).Any())
+                throw new EmbeddingResponseException("invalid_response", "Embedding 返回的 index 不连续或重复");
+            if (data.Any(d => d.Embedding.Length != 1024))
+                throw new EmbeddingResponseException("dimension_mismatch", "Embedding 返回向量必须为 1024 维");
+            if (data.Any(d => d.Embedding.Any(v => !float.IsFinite(v))))
+                throw new EmbeddingResponseException("invalid_response", "Embedding 返回向量必须为有限数值");
 
             return data.Select(d => d.Embedding).ToArray();
         }
@@ -108,37 +94,4 @@ public class CloudEmbeddingProvider(IHttpClientFactory factory, LlmOptions optio
             public float[] Embedding { get; set; } = [];
         }
     }
-}
-
-/// <summary>Ollama /api/embed（本地推理，数据不出内网）</summary>
-public class LocalEmbeddingProvider(IHttpClientFactory factory, LlmOptions options) : IEmbeddingProvider
-{
-    public async Task<float[][]> EmbedBatchAsync(IReadOnlyList<string> texts, CancellationToken ct = default)
-    {
-        var client = factory.CreateClient("llm-local");
-        client.BaseAddress = new Uri(options.Local.BaseUrl.TrimEnd('/') + "/");
-
-        var body = new { model = options.Local.EmbeddingModel, input = texts };
-
-        using var resp = await client.PostAsJsonAsync("api/embed", body, ct);
-        resp.EnsureSuccessStatusCode();
-
-        var payload = await resp.Content.ReadFromJsonAsync<OllamaEmbedResponse>(JsonContext.Opts, ct)
-            ?? throw new InvalidOperationException("Embedding 响应为空");
-
-        if (payload.Embeddings.Count != texts.Count)
-            throw new InvalidOperationException($"Embedding 返回数量不符：期望 {texts.Count}，实际 {payload.Embeddings.Count}");
-
-        return payload.Embeddings.ToArray();
-    }
-
-    private sealed class OllamaEmbedResponse
-    {
-        public List<float[]> Embeddings { get; set; } = [];
-    }
-}
-
-internal static class JsonContext
-{
-    public static readonly JsonSerializerOptions Opts = new(JsonSerializerDefaults.Web);
 }

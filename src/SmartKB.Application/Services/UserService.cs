@@ -1,7 +1,6 @@
-using Microsoft.EntityFrameworkCore;
+using SmartKB.Abstractions.Persistence;
 using SmartKB.Application.Dtos;
 using SmartKB.Domain.Entities;
-using SmartKB.Infrastructure;
 
 namespace SmartKB.Application.Services;
 
@@ -15,30 +14,21 @@ public interface IUserService
 }
 
 /// <summary>用户管理（管理员功能）</summary>
-public class UserService(SmartKbDbContext db) : IUserService
+public class UserService(IUserStore users, IRoleStore roles) : IUserService
 {
     public async Task<(List<UserDto>, int)> GetListAsync(string? keyword, int page, int pageSize)
     {
-        var query = db.Users.Include(u => u.Roles).AsNoTracking();
-        if (!string.IsNullOrWhiteSpace(keyword))
-            query = query.Where(u => u.Username.Contains(keyword) || u.DisplayName.Contains(keyword));
-
-        var total = await query.CountAsync();
-        var items = await query
-            .OrderBy(u => u.Id)
-            .Skip((page - 1) * pageSize).Take(pageSize)
-            .ToListAsync();
-
+        var (items, total) = await users.PageAsync(keyword, (page - 1) * pageSize, pageSize);
         return (items.Select(ToDto).ToList(), total);
     }
 
     public async Task<UserDto> CreateAsync(CreateUserRequest request)
     {
-        if (await db.Users.AnyAsync(u => u.Username == request.Username))
+        if (await users.AnyByUsernameAsync(request.Username))
             throw new BusinessRuleException($"用户名 {request.Username} 已存在");
         ValidatePassword(request.Password);
 
-        var roles = await db.Roles.Where(r => request.RoleIds.Contains(r.Id)).ToListAsync();
+        var rolesOfRequest = await roles.ListByIdsAsync(request.RoleIds);
         var user = new User
         {
             Username = request.Username,
@@ -46,54 +36,54 @@ public class UserService(SmartKbDbContext db) : IUserService
             DisplayName = request.DisplayName,
             Department = request.Department,
             // admin 角色是唯一真相源，忽略请求里的 IsAdmin（保留该字段仅为兼容旧调用方）
-            IsAdmin = roles.HasAdminRole(),
-            Roles = roles
+            IsAdmin = rolesOfRequest.HasAdminRole(),
+            Roles = rolesOfRequest
         };
-        db.Users.Add(user);
-        await db.SaveChangesAsync();
+        users.Add(user);
+        await users.SaveChangesAsync();
         return ToDto(user);
     }
 
     public async Task<UserDto> UpdateAsync(long id, UpdateUserRequest request)
     {
-        var user = await db.Users.Include(u => u.Roles).FirstOrDefaultAsync(u => u.Id == id)
+        var user = await users.FindWithRolesAsync(id)
             ?? throw new BusinessRuleException("用户不存在");
 
         if (!user.IsActive && !request.IsActive && user.IsSystemAdmin())
             throw new BusinessRuleException("不能禁用管理员账号");
 
-        var roles = await db.Roles.Where(r => request.RoleIds.Contains(r.Id)).ToListAsync();
+        var rolesOfRequest = await roles.ListByIdsAsync(request.RoleIds);
 
         user.DisplayName = request.DisplayName;
         user.Department = request.Department;
         user.IsActive = request.IsActive;
-        user.IsAdmin = roles.HasAdminRole(); // 与角色同步，忽略请求里的 IsAdmin
+        user.IsAdmin = rolesOfRequest.HasAdminRole(); // 与角色同步，忽略请求里的 IsAdmin
 
         user.Roles.Clear();
-        foreach (var role in roles) user.Roles.Add(role);
+        foreach (var role in rolesOfRequest) user.Roles.Add(role);
 
-        await db.SaveChangesAsync();
+        await users.SaveChangesAsync();
         return ToDto(user);
     }
 
     public async Task ResetPasswordAsync(long id, string newPassword)
     {
         ValidatePassword(newPassword);
-        var user = await db.Users.FindAsync(id)
+        var user = await users.FindAsync(id)
             ?? throw new BusinessRuleException("用户不存在");
         user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(newPassword);
-        await db.SaveChangesAsync();
+        await users.SaveChangesAsync();
     }
 
     public async Task ChangePasswordAsync(long userId, string oldPassword, string newPassword)
     {
         ValidatePassword(newPassword);
-        var user = await db.Users.FindAsync(userId)
+        var user = await users.FindAsync(userId)
             ?? throw new BusinessRuleException("用户不存在");
         if (!BCrypt.Net.BCrypt.Verify(oldPassword, user.PasswordHash))
             throw new BusinessRuleException("原密码错误");
         user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(newPassword);
-        await db.SaveChangesAsync();
+        await users.SaveChangesAsync();
     }
 
     private static void ValidatePassword(string password)

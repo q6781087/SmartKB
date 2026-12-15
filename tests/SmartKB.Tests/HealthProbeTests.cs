@@ -2,7 +2,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Logging.Abstractions;
-using SmartKB.AI.Configuration;
+using SmartKB.Abstractions.Configuration;
 using SmartKB.Api.Health;
 using SmartKB.Infrastructure;
 
@@ -37,7 +37,7 @@ public class HealthProbeTests
     private static HealthProbe NewProbe(
         SmartKbDbContext db, IConfiguration config, HttpClient? client = null,
         HealthCheckCache? cache = null, ILlmSettingsProvider? llmSettings = null) =>
-        new(db, config, new FakeFactory(client ?? new HttpClient(new NoNetworkHandler())),
+        new(new DbHealthProbe(db), config, new FakeFactory(client ?? new HttpClient(new NoNetworkHandler())),
             cache ?? new HealthCheckCache(), NullLogger<HealthProbe>.Instance, llmSettings);
 
     [Fact]
@@ -127,9 +127,9 @@ public class HealthProbeTests
         try
         {
             var config = Config(
-                ("Llm:Mode", "Agnes"),
-                ("Llm:Agnes:BaseUrl", "https://example.invalid/v1"),
-                ("Llm:Agnes:ApiKey", ""),
+                ("Llm:Chat:Mode", "Online"),
+                ("Llm:Chat:BaseUrl", "https://example.invalid/v1"),
+                ("Llm:Chat:ApiKey", ""),
                 ("SmartKB:FileStoragePath", dir));
 
             var report = await NewProbe(db, config).CheckAsync(TestContext.Current.CancellationToken);
@@ -156,9 +156,9 @@ public class HealthProbeTests
         try
         {
             var config = Config(
-                ("Llm:Mode", "Cloud"),
-                ("Llm:Cloud:BaseUrl", "https://example.invalid/v1"),
-                ("Llm:Cloud:ApiKey", "SuperSecret-Key"),
+                ("Llm:Chat:Mode", "Online"),
+                ("Llm:Chat:BaseUrl", "https://example.invalid/v1"),
+                ("Llm:Chat:ApiKey", "SuperSecret-Key"),
                 ("SmartKB:FileStoragePath", dir));
 
             var report = await NewProbe(db, config, new HttpClient(new NoNetworkHandler())).CheckAsync(TestContext.Current.CancellationToken);
@@ -184,8 +184,8 @@ public class HealthProbeTests
             db.Dispose(); // CanConnectAsync 抛异常
 
             var config = Config(
-                ("Llm:Mode", "Agnes"),
-                ("Llm:Agnes:ApiKey", ""),
+                ("Llm:Chat:Mode", "Online"),
+                ("Llm:Chat:ApiKey", ""),
                 ("SmartKB:FileStoragePath", dir));
 
             var report = await NewProbe(db, config).CheckAsync(TestContext.Current.CancellationToken);
@@ -210,9 +210,9 @@ public class HealthProbeTests
         {
             var handler = new CountingHandler();
             var config = Config(
-                ("Llm:Mode", "Cloud"),
-                ("Llm:Cloud:BaseUrl", "https://example.invalid/v1"),
-                ("Llm:Cloud:ApiKey", "key"),
+                ("Llm:Chat:Mode", "Online"),
+                ("Llm:Chat:BaseUrl", "https://example.invalid/v1"),
+                ("Llm:Chat:ApiKey", "key"),
                 ("SmartKB:FileStoragePath", dir));
             var probe = NewProbe(db, config, new HttpClient(handler), new HealthCheckCache());
 
@@ -220,7 +220,7 @@ public class HealthProbeTests
             var second = await probe.CheckAsync(TestContext.Current.CancellationToken);
 
             Assert.Same(first, second);
-            Assert.Equal(1, handler.Calls);
+            Assert.Equal(2, handler.Calls); // 首次探测 Chat + Embedding 各一次，缓存命中后不再探测
         }
         finally
         {

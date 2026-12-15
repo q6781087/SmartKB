@@ -21,8 +21,9 @@ public class CreateKnowledgeBaseTests
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         var current = new FakeCurrentUser(3);
-        var guard = new KbAccessGuard(db, current);
-        var svc = new KnowledgeBaseService(db, guard, current);
+        var guard = new KbAccessGuard(new UserStore(db), new PermissionStore(db), current);
+        var svc = new KnowledgeBaseService(
+            new KnowledgeBaseStore(db), new PermissionStore(db), new UserStore(db), guard, current);
 
         var created = await svc.CreateAsync(
             new SaveKnowledgeBaseRequest("新库", null, "[]", false));
@@ -38,7 +39,9 @@ public class CreateKnowledgeBaseTests
     {
         await using var db = TestDb.Create();
         var current = new FakeCurrentUser(1, isAdmin: true);
-        var svc = new KnowledgeBaseService(db, new KbAccessGuard(db, current), current);
+        var svc = new KnowledgeBaseService(
+            new KnowledgeBaseStore(db), new PermissionStore(db), new UserStore(db),
+            new KbAccessGuard(new UserStore(db), new PermissionStore(db), current), current);
 
         await svc.CreateAsync(new SaveKnowledgeBaseRequest("管理员库", null, "[]", false));
 
@@ -57,7 +60,9 @@ public class CreateKnowledgeBaseTests
     {
         await using var db = TestDb.Create();
         var current = new FakeCurrentUser(1, isAdmin: true);
-        var svc = new KnowledgeBaseService(db, new KbAccessGuard(db, current), current);
+        var svc = new KnowledgeBaseService(
+            new KnowledgeBaseStore(db), new PermissionStore(db), new UserStore(db),
+            new KbAccessGuard(new UserStore(db), new PermissionStore(db), current), current);
 
         var created = await svc.CreateAsync(new SaveKnowledgeBaseRequest("降级验证库", null, "[]", false));
 
@@ -71,7 +76,9 @@ public class CreateKnowledgeBaseTests
     {
         await using var db = TestDb.Create();
         var current = new FakeCurrentUser(3);
-        var svc = new KnowledgeBaseService(db, new KbAccessGuard(db, current), current);
+        var svc = new KnowledgeBaseService(
+            new KnowledgeBaseStore(db), new PermissionStore(db), new UserStore(db),
+            new KbAccessGuard(new UserStore(db), new PermissionStore(db), current), current);
 
         await svc.CreateAsync(new SaveKnowledgeBaseRequest("同名库", null, "[]", false));
 

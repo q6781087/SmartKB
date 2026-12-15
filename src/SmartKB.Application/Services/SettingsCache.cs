@@ -1,4 +1,4 @@
-using SmartKB.AI.Configuration;
+using SmartKB.Abstractions.Configuration;
 
 namespace SmartKB.Application.Services;
 
@@ -14,7 +14,8 @@ public class SettingsCache
     private readonly object _sync = new();
     private RagSettings? _value;
     private LlmRuntimeSettings? _llm;
-    private DateTime _cachedAt;
+    private DateTime _ragCachedAt;
+    private DateTime _llmCachedAt;
     private int _version;
 
     public int Version { get { lock (_sync) return _version; } }
@@ -22,7 +23,7 @@ public class SettingsCache
     public RagSettings? Get()
     {
         lock (_sync)
-            return _value is not null && DateTime.UtcNow - _cachedAt < Ttl ? _value : null;
+            return _value is not null && DateTime.UtcNow - _ragCachedAt < Ttl ? _value : null;
     }
 
     public RagSettings Set(RagSettings settings)
@@ -30,7 +31,7 @@ public class SettingsCache
         lock (_sync)
         {
             _value = settings with { Version = _version };
-            _cachedAt = DateTime.UtcNow;
+            _ragCachedAt = DateTime.UtcNow;
             return _value;
         }
     }
@@ -38,7 +39,7 @@ public class SettingsCache
     public LlmRuntimeSettings? GetLlm()
     {
         lock (_sync)
-            return _llm is not null && DateTime.UtcNow - _cachedAt < Ttl ? _llm : null;
+            return _llm is not null && DateTime.UtcNow - _llmCachedAt < Ttl ? _llm : null;
     }
 
     public LlmRuntimeSettings SetLlm(LlmRuntimeSettings settings)
@@ -46,7 +47,7 @@ public class SettingsCache
         lock (_sync)
         {
             _llm = settings with { Version = _version };
-            _cachedAt = DateTime.UtcNow;
+            _llmCachedAt = DateTime.UtcNow;
             return _llm;
         }
     }

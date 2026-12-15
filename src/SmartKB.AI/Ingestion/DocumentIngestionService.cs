@@ -1,15 +1,14 @@
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
-using Pgvector;
 using SmartKB.AI.Chunking;
+using SmartKB.Abstractions.Configuration;
+using SmartKB.Abstractions.Embedding;
+using SmartKB.Abstractions.Persistence;
 using SmartKB.AI.Embedding;
 using SmartKB.AI.Parsing;
 using SmartKB.Domain.Entities;
 using SmartKB.Domain.Enums;
-using SmartKB.Infrastructure;
 
 namespace SmartKB.AI.Ingestion;
 
@@ -20,11 +19,10 @@ public interface IDocumentIngestionService
 }
 
 public class DocumentIngestionService(
-    SmartKbDbContext db,
+    IIngestionStore store,
     IEnumerable<IDocumentParser> parsers,
     TextChunker chunker,
     IEmbeddingProvider embedding,
-    IOptions<LlmOptions> llmOptions,
     Parsing.IOcrClient ocrClient,
     IConfiguration configuration,
     ILogger<DocumentIngestionService> logger) : IDocumentIngestionService
@@ -33,13 +31,14 @@ public class DocumentIngestionService(
 
     public async Task IngestAsync(long documentId, CancellationToken ct = default)
     {
-        var doc = await db.Documents.Include(d => d.KnowledgeBase)
-            .FirstOrDefaultAsync(d => d.Id == documentId, ct)
+        await using var modelLock = await store.AcquireModelLockAsync(ct: ct);
+        var embeddingSnapshot = await embedding.SnapshotAsync(ct);
+        var doc = await store.FindWithKnowledgeBaseAsync(documentId, ct)
             ?? throw new InvalidOperationException($"文档不存在：{documentId}");
 
         doc.Status = DocumentStatus.Parsing;
         doc.ErrorMessage = null;
-        await db.SaveChangesAsync(ct);
+        await store.SaveChangesAsync(ct);
 
         try
         {
@@ -52,20 +51,8 @@ public class DocumentIngestionService(
             // 1.5 OCR 补文本（可选，默认关闭）：解析出的文本过少的 PDF 视为疑似扫描件
             parsed = await TryOcrFallbackAsync(parsed, doc, ct);
 
-            // 2. 清理旧分块（重试场景）；InMemory provider 不支持 ExecuteDelete，走通用路径（流水线可单测）
-            if (db.Database.IsRelational())
-            {
-                await db.Chunks.Where(c => c.DocumentId == doc.Id).ExecuteDeleteAsync(ct);
-                await db.LedgerRows.Where(r => r.SourceDocumentId == doc.Id).ExecuteDeleteAsync(ct);
-            }
-            else
-            {
-                var oldChunks = await db.Chunks.Where(c => c.DocumentId == doc.Id).ToListAsync(ct);
-                db.Chunks.RemoveRange(oldChunks);
-                var oldRows = await db.LedgerRows.Where(r => r.SourceDocumentId == doc.Id).ToListAsync(ct);
-                db.LedgerRows.RemoveRange(oldRows);
-                await db.SaveChangesAsync(ct);
-            }
+            // 2. 清理旧分块（重试场景）；非关系型提供程序不支持 ExecuteDelete，由 Store 走通用路径
+            await store.PurgeDerivedAsync(doc.Id, ct);
 
             // 3. 切分
             var chunks = chunker.Split(parsed, new ChunkOptions());
@@ -77,12 +64,13 @@ public class DocumentIngestionService(
             foreach (var batch in chunks.Chunk(EmbedBatchSize))
             {
                 ct.ThrowIfCancellationRequested();
-                var vectors = await embedding.EmbedBatchAsync(
+                var vectors = await embeddingSnapshot.EmbedBatchAsync(
                     batch.Select(b => b.Text).ToArray(), ct);
 
+                var rows = new List<KbChunk>(batch.Length);
                 for (var i = 0; i < batch.Length; i++)
                 {
-                    db.Chunks.Add(new KbChunk
+                    rows.Add(new KbChunk
                     {
                         DocumentId = doc.Id,
                         KbId = doc.KbId,
@@ -95,42 +83,40 @@ public class DocumentIngestionService(
                             title = batch[i].TitlePath,
                             page = batch[i].PageIndex
                         }),
-                        Embedding = new Vector(vectors[i])
+                        Embedding = vectors[i]
                     });
                 }
-                await db.SaveChangesAsync(ct);
+                store.AddChunks(rows);
+                await store.SaveChangesAsync(ct);
             }
 
             // 6. Excel 台账双轨入库
             if (doc.DocType == DocumentType.Xlsx && doc.KnowledgeBase?.EnableLedger == true
                 && parsed.LedgerRows is { Count: > 0 })
             {
-                foreach (var row in parsed.LedgerRows)
-                {
-                    db.LedgerRows.Add(new KbLedgerRow
+                store.AddLedgerRows(parsed.LedgerRows.Select(row =>
+                    new KbLedgerRow
                     {
                         KbId = doc.KbId,
                         SourceDocumentId = doc.Id,
                         RowDataJson = System.Text.Json.JsonSerializer.Serialize(row)
-                    });
-                }
-                await db.SaveChangesAsync(ct);
+                    }));
+                await store.SaveChangesAsync(ct);
                 logger.LogInformation("台账入库完成 {DocId}：{Rows} 行", doc.Id, parsed.LedgerRows.Count);
             }
 
             doc.Status = DocumentStatus.Indexed;
             doc.IndexedAt = DateTime.UtcNow;
             doc.ErrorMessage = null;
-            await db.SaveChangesAsync(ct);
+            await store.SaveChangesAsync(ct);
 
-            logger.LogInformation("文档入库完成 {DocId}：{Chunks} 块（模式 {Mode}）",
-                doc.Id, seq, llmOptions.Value.Mode);
+            logger.LogInformation("文档入库完成 {DocId}：{Chunks} 块", doc.Id, seq);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             doc.Status = DocumentStatus.Failed;
             doc.ErrorMessage = ex.Message.Length > 500 ? ex.Message[..500] : ex.Message;
-            await db.SaveChangesAsync(ct);
+            await store.SaveChangesAsync(ct);
             logger.LogError(ex, "文档入库失败 {DocId}", doc.Id);
             throw;
         }

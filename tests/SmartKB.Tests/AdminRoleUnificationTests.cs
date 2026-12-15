@@ -108,7 +108,7 @@ public class AdminRoleUnificationTests
         await using var db = TestDb.Create();
         db.Roles.Add(AdminRole());
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
-        var svc = new UserService(db);
+        var svc = new UserService(new UserStore(db), new RoleStore(db));
 
         var dto = await svc.CreateAsync(new CreateUserRequest(
             "lee", "password123", "Lee", null, IsAdmin: false, [1]));
@@ -123,7 +123,7 @@ public class AdminRoleUnificationTests
     public async Task 创建用户_请求IsAdmin为true但无admin角色_落库为非管理员()
     {
         await using var db = TestDb.Create();
-        var svc = new UserService(db);
+        var svc = new UserService(new UserStore(db), new RoleStore(db));
 
         var dto = await svc.CreateAsync(new CreateUserRequest(
             "lee", "password123", "Lee", null, IsAdmin: true, []));
@@ -138,7 +138,7 @@ public class AdminRoleUnificationTests
         await using var db = TestDb.Create();
         db.Roles.Add(AdminRole());
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
-        var svc = new UserService(db);
+        var svc = new UserService(new UserStore(db), new RoleStore(db));
         var created = await svc.CreateAsync(new CreateUserRequest(
             "lee", "password123", "Lee", null, false, [1]));
         Assert.True(created.IsAdmin);
@@ -166,7 +166,8 @@ public class AdminRoleUnificationTests
         });
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        var svc = new AuthService(db, new TokenService(JwtConfig()), new NoLdap(),
+        var svc = new AuthService(new UserStore(db), new RoleStore(db),
+            new TokenService(JwtConfig()), new NoLdap(),
             Options.Create(new LdapOptions()));
         var response = await svc.LoginAsync(new LoginRequest("lee", "password123"));
 
@@ -187,7 +188,9 @@ public class AdminRoleUnificationTests
         });
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        var svc = new PermissionService(db, new KbAccessGuard(db, new FakeCurrentUser(1)));
+        var svc = new PermissionService(
+            new KnowledgeBaseStore(db), new PermissionStore(db), new UserStore(db), new RoleStore(db),
+            new KbAccessGuard(new UserStore(db), new PermissionStore(db), new FakeCurrentUser(1)));
         Assert.Null(await svc.GetAccessibleKbIdsAsync(1));
     }
 

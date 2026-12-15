@@ -1,9 +1,7 @@
-using System.IdentityModel.Tokens.Jwt;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using SmartKB.Abstractions.Persistence;
 using SmartKB.Application.Dtos;
 using SmartKB.Domain.Entities;
-using SmartKB.Infrastructure;
 
 namespace SmartKB.Application.Services;
 
@@ -18,7 +16,8 @@ public interface IAuthService
 /// 自动开通的账号密码哈希是随机值——只能走 LDAP 登录，不能被猜本地密码。
 /// </summary>
 public class AuthService(
-    SmartKbDbContext db,
+    IUserStore users,
+    IRoleStore roles,
     ITokenService tokenService,
     ILdapDirectory ldapDirectory,
     IOptions<LdapOptions> ldapOptions) : IAuthService
@@ -26,8 +25,7 @@ public class AuthService(
     public async Task<LoginResponse> LoginAsync(LoginRequest request)
     {
         var username = request.Username.Trim();
-        var user = await db.Users.Include(u => u.Roles)
-            .FirstOrDefaultAsync(u => u.Username == username);
+        var user = await users.FindByUsernameAsync(username, withRoles: true);
 
         // ---------- 本地认证（管理员与既有账号的主路径） ----------
         if (user is not null && !user.IsActive)
@@ -62,8 +60,7 @@ public class AuthService(
     private async Task<User> ProvisionAsync(LdapUserInfo ldapUser)
     {
         // 并发首登防护：唯一索引兜底，撞上就按已存在处理
-        var existing = await db.Users.Include(u => u.Roles)
-            .FirstOrDefaultAsync(u => u.Username == ldapUser.Username);
+        var existing = await users.FindByUsernameAsync(ldapUser.Username, withRoles: true);
         if (existing is not null) return existing;
 
         var user = new User
@@ -78,15 +75,15 @@ public class AuthService(
         var defaultRoleName = ldapOptions.Value.DefaultRole;
         if (!string.IsNullOrWhiteSpace(defaultRoleName))
         {
-            var role = await db.Roles.FirstOrDefaultAsync(r => r.Name == defaultRoleName);
+            var role = await roles.FindByNameAsync(defaultRoleName);
             if (role is not null) user.Roles.Add(role);
         }
 
         // 若 LDAP 默认角色被配成 admin，自动开通的账号也应拿到一致的管理员标志
         user.IsAdmin = user.Roles.HasAdminRole();
-        db.Users.Add(user);
-        await db.SaveChangesAsync();
-        await db.Entry(user).Collection(u => u.Roles).LoadAsync();
+        users.Add(user);
+        await users.SaveChangesAsync();
+        await users.LoadRolesAsync(user);
         return user;
     }
 }

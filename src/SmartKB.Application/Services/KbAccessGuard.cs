@@ -1,6 +1,4 @@
-using Microsoft.EntityFrameworkCore;
-using SmartKB.Domain.Enums;
-using SmartKB.Infrastructure;
+using SmartKB.Abstractions.Persistence;
 
 namespace SmartKB.Application.Services;
 
@@ -23,7 +21,8 @@ public interface IKbAccessGuard
     void AssertAdmin();
 }
 
-public class KbAccessGuard(SmartKbDbContext db, ICurrentUser currentUser) : IKbAccessGuard
+public class KbAccessGuard(
+    IUserStore users, IPermissionStore permissions, ICurrentUser currentUser) : IKbAccessGuard
 {
     public void AssertAdmin()
     {
@@ -52,18 +51,7 @@ public class KbAccessGuard(SmartKbDbContext db, ICurrentUser currentUser) : IKbA
     private async Task<bool> HasGrantAsync(long kbId, bool requireManage, CancellationToken ct)
     {
         var userId = currentUser.UserId;
-        var roleIds = await db.Users.AsNoTracking()
-            .Where(u => u.Id == userId)
-            .SelectMany(u => u.Roles.Select(r => r.Id))
-            .ToListAsync(ct);
-
-        var query = db.Permissions.AsNoTracking().Where(p =>
-            p.KbId == kbId &&
-            (p.UserId == userId || (p.RoleId != null && roleIds.Contains(p.RoleId.Value))));
-
-        if (requireManage)
-            query = query.Where(p => p.Level == PermissionLevel.Manage);
-
-        return await query.AnyAsync(ct);
+        var roleIds = await users.ListRoleIdsAsync(userId, ct);
+        return await permissions.AnyGrantAsync(kbId, userId, roleIds, requireManage, ct);
     }
 }

@@ -93,8 +93,10 @@ public class DocumentAclTests
     private static DocumentService NewService(SmartKbDbContext db, long userId, bool isAdmin)
     {
         var user = new FakeCurrentUser(userId, isAdmin);
-        return new DocumentService(db, new DocumentQueue(),
+        return new DocumentService(
+            new DocumentStore(db), new KnowledgeBaseStore(db), new UserStore(db), new RoleStore(db),
+            new DocumentQueue(),
             new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build(),
-            new KbAccessGuard(db, user), user);
+            new KbAccessGuard(new UserStore(db), new PermissionStore(db), user), user);
     }
 }

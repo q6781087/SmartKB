@@ -1,11 +1,10 @@
 using System.Diagnostics;
 using System.Text.Json;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
-using SmartKB.AI.Tools;
+using SmartKB.Abstractions.Persistence;
+using SmartKB.Abstractions.Tools;
 using SmartKB.Application.Dtos;
 using SmartKB.Domain.Entities;
-using SmartKB.Infrastructure;
 
 namespace SmartKB.Application.Services;
 
@@ -32,8 +31,10 @@ public interface IAgentToolService
 }
 
 public class AgentToolService(
-    SmartKbDbContext db,
-    IAgentToolRegistry registry,
+    IAgentToolStore tools,
+    IUserStore users,
+    IRoleStore roles,
+    IAgentToolCacheInvalidator registry,
     IHttpToolExecutor executor,
     IConfiguration configuration) : IAgentToolService
 {
@@ -42,11 +43,8 @@ public class AgentToolService(
 
     public async Task<List<AgentToolDto>> ListAsync(CancellationToken ct = default)
     {
-        var rows = await db.AgentTools.AsNoTracking()
-            .OrderBy(t => t.SortOrder).ThenBy(t => t.Id)
-            .ToListAsync(ct);
-        var restricted = (await db.AgentToolGrants.AsNoTracking()
-            .Select(g => g.ToolId).Distinct().ToListAsync(ct)).ToHashSet();
+        var rows = await tools.ListAsync(ct);
+        var restricted = (await tools.ListRestrictedToolIdsAsync(ct)).ToHashSet();
         return rows.Select(t => ToDto(t, restricted.Contains(t.Id))).ToList();
     }
 
@@ -61,8 +59,8 @@ public class AgentToolService(
 
         var entity = new AgentTool { CreatedAt = DateTime.UtcNow };
         Apply(dto, entity);
-        db.AgentTools.Add(entity);
-        await db.SaveChangesAsync(ct);
+        tools.Add(entity);
+        await tools.SaveChangesAsync(ct);
         registry.Invalidate();
         return await ToDtoAsync(entity, ct);
     }
@@ -77,7 +75,7 @@ public class AgentToolService(
 
         Apply(dto, entity);
         entity.UpdatedAt = DateTime.UtcNow;
-        await db.SaveChangesAsync(ct);
+        await tools.SaveChangesAsync(ct);
         registry.Invalidate();
         return await ToDtoAsync(entity, ct);
     }
@@ -85,8 +83,8 @@ public class AgentToolService(
     public async Task DeleteAsync(long id, CancellationToken ct = default)
     {
         var entity = await FindAsync(id, ct);
-        db.AgentTools.Remove(entity);
-        await db.SaveChangesAsync(ct);
+        tools.Remove(entity);
+        await tools.SaveChangesAsync(ct);
         registry.Invalidate();
     }
 
@@ -97,7 +95,7 @@ public class AgentToolService(
         await EnsureEnabledQuotaAsync(enabled, id, ct);
         entity.Enabled = enabled;
         entity.UpdatedAt = DateTime.UtcNow;
-        await db.SaveChangesAsync(ct);
+        await tools.SaveChangesAsync(ct);
         registry.Invalidate();
         return await ToDtoAsync(entity, ct);
     }
@@ -121,27 +119,16 @@ public class AgentToolService(
     {
         _ = await FindAsync(id, ct);
 
-        var grants = await db.AgentToolGrants.AsNoTracking()
-            .Where(g => g.ToolId == id)
-            .ToListAsync(ct);
-
-        var users = await db.Users.AsNoTracking()
-            .Where(u => u.IsActive)
-            .OrderBy(u => u.DisplayName).ThenBy(u => u.Id)
-            .Take(500)
-            .Select(u => new ToolGrantOptionDto(u.Id, u.DisplayName + "（" + u.Username + "）"))
-            .ToListAsync(ct);
-
-        var roles = await db.Roles.AsNoTracking()
-            .OrderBy(r => r.Name).ThenBy(r => r.Id)
-            .Select(r => new ToolGrantOptionDto(r.Id, r.Name))
-            .ToListAsync(ct);
+        var grants = await tools.ListGrantsAsync(id, ct: ct);
+        var userOptions = await users.ListGrantOptionsAsync(500, ct);
+        var roleOptions = await roles.ListGrantOptionsAsync(ct);
 
         return new AgentToolGrantsDto(
             id,
             grants.Where(g => g.UserId.HasValue).Select(g => g.UserId!.Value).Distinct().ToList(),
             grants.Where(g => g.RoleId.HasValue).Select(g => g.RoleId!.Value).Distinct().ToList(),
-            users, roles);
+            userOptions.Select(u => new ToolGrantOptionDto(u.Id, u.DisplayName + "（" + u.Username + "）")).ToList(),
+            roleOptions.Select(r => new ToolGrantOptionDto(r.Id, r.Name)).ToList());
     }
 
     public async Task<AgentToolGrantsDto> SetGrantsAsync(
@@ -155,27 +142,25 @@ public class AgentToolService(
             throw new BusinessRuleException("单个工具最多授权 200 个用户 / 100 个角色");
 
         // 防 dangling：目标必须真实存在（不做静默忽略，避免管理员以为授权成功）
-        var validUsers = await db.Users.AsNoTracking()
-            .Where(u => userIds.Contains(u.Id)).Select(u => u.Id).ToListAsync(ct);
+        var validUsers = await users.ListExistingIdsAsync(userIds, ct);
         if (validUsers.Count != userIds.Count)
             throw new BusinessRuleException("授权用户不存在或已删除");
 
-        var validRoles = await db.Roles.AsNoTracking()
-            .Where(r => roleIds.Contains(r.Id)).Select(r => r.Id).ToListAsync(ct);
+        var validRoles = await roles.ListExistingIdsAsync(roleIds, ct);
         if (validRoles.Count != roleIds.Count)
             throw new BusinessRuleException("授权角色不存在或已删除");
 
-        var existing = await db.AgentToolGrants.Where(g => g.ToolId == id).ToListAsync(ct);
-        db.AgentToolGrants.RemoveRange(existing);
-        db.AgentToolGrants.AddRange(userIds.Select(uid => new AgentToolGrant
+        var existing = await tools.ListGrantsAsync(id, tracking: true, ct: ct);
+        tools.RemoveGrants(existing);
+        tools.AddGrants(userIds.Select(uid => new AgentToolGrant
         {
             ToolId = id, UserId = uid, CreatedAt = DateTime.UtcNow
         }));
-        db.AgentToolGrants.AddRange(roleIds.Select(rid => new AgentToolGrant
+        tools.AddGrants(roleIds.Select(rid => new AgentToolGrant
         {
             ToolId = id, RoleId = rid, CreatedAt = DateTime.UtcNow
         }));
-        await db.SaveChangesAsync(ct);
+        await tools.SaveChangesAsync(ct);
         registry.Invalidate();
 
         return await GetGrantsAsync(id, ct);
@@ -184,7 +169,7 @@ public class AgentToolService(
     // ---------- 内部 ----------
 
     private async Task<AgentTool> FindAsync(long id, CancellationToken ct) =>
-        await db.AgentTools.FirstOrDefaultAsync(t => t.Id == id, ct)
+        await tools.FindAsync(id, ct)
         ?? throw new BusinessRuleException($"工具 {id} 不存在");
 
     /// <summary>构造定义并做完整校验；ArgumentException / JsonException 统一转成可读的业务错误</summary>
@@ -223,7 +208,7 @@ public class AgentToolService(
                 NullIfBlank(dto.AuthQueryParam),
                 dto.TimeoutSeconds,
                 dto.MaxResponseChars,
-                AgentToolRegistry.ParseAllowedHosts(configuration["Tools:AllowedHosts"]),
+                ToolPolicy.ParseAllowedHosts(configuration["Tools:AllowedHosts"]),
                 allowedKbIds, dto.RequiresApproval);
             AgentToolValidator.Validate(def);
             return def;
@@ -265,7 +250,7 @@ public class AgentToolService(
         AgentToolValidator.ParseAllowedKbIds(t.AllowedKbIdsJson).ToList(), t.RequiresApproval);
 
     private async Task<AgentToolDto> ToDtoAsync(AgentTool t, CancellationToken ct) =>
-        ToDto(t, await db.AgentToolGrants.AsNoTracking().AnyAsync(g => g.ToolId == t.Id, ct));
+        ToDto(t, await tools.AnyGrantAsync(t.Id, ct));
 
     private static AgentToolDto ToDto(AgentTool t, bool restricted) => new(
         t.Id, t.Name, t.DisplayName, t.Description, t.HttpMethod, t.UrlTemplate,
@@ -279,18 +264,16 @@ public class AgentToolService(
 
     private async Task EnsureNameAvailableAsync(string name, long? excludeId, CancellationToken ct)
     {
-        var exists = await db.AgentTools.AsNoTracking()
-            .AnyAsync(t => t.Name == name && (excludeId == null || t.Id != excludeId), ct);
-        if (exists) throw new BusinessRuleException($"工具名 {name} 已存在");
+        if (await tools.AnyByNameAsync(name, excludeId, ct))
+            throw new BusinessRuleException($"工具名 {name} 已存在");
     }
 
     private async Task EnsureEnabledQuotaAsync(bool enabled, long? excludeId, CancellationToken ct)
     {
         if (!enabled) return;
-        var count = await db.AgentTools.AsNoTracking()
-            .CountAsync(t => t.Enabled && (excludeId == null || t.Id != excludeId), ct);
-        if (count >= AgentToolRegistry.MaxEnabledTools)
+        var count = await tools.CountEnabledAsync(excludeId, ct);
+        if (count >= ToolPolicy.MaxEnabledTools)
             throw new BusinessRuleException(
-                $"同时启用的工具最多 {AgentToolRegistry.MaxEnabledTools} 个，请先停用其他工具");
+                $"同时启用的工具最多 {ToolPolicy.MaxEnabledTools} 个，请先停用其他工具");
     }
 }

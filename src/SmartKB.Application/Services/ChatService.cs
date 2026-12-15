@@ -1,10 +1,9 @@
 using System.Text.Json;
-using Microsoft.EntityFrameworkCore;
-using SmartKB.AI.Agent;
+using SmartKB.Abstractions.Chat;
+using SmartKB.Abstractions.Persistence;
 using SmartKB.Application.Dtos;
 using SmartKB.Domain.Entities;
 using SmartKB.Domain.Enums;
-using SmartKB.Infrastructure;
 
 namespace SmartKB.Application.Services;
 
@@ -32,7 +31,7 @@ public interface IChatService
     string SerializeCitations(IReadOnlyList<Citation> citations);
 }
 
-public class ChatService(SmartKbDbContext db) : IChatService
+public class ChatService(IChatStore store) : IChatService
 {
     private static readonly JsonSerializerOptions JsonOpts = new(JsonSerializerDefaults.Web);
 
@@ -43,35 +42,29 @@ public class ChatService(SmartKbDbContext db) : IChatService
             UserId = userId,
             Title = string.IsNullOrWhiteSpace(request.Title) ? "新会话" : request.Title.Trim()
         };
-        db.ChatSessions.Add(session);
-        await db.SaveChangesAsync();
+        store.AddSession(session);
+        await store.SaveChangesAsync();
         return ToDto(session);
     }
 
     public async Task<List<ChatSessionDto>> GetSessionsAsync(long userId) =>
-        (await db.ChatSessions.AsNoTracking()
-            .Where(s => s.UserId == userId)
-            .OrderByDescending(s => s.LastActiveAt)
-            .ToListAsync())
+        (await store.ListSessionsAsync(userId))
         .Select(ToDto)
         .ToList();
 
     public async Task<List<ChatMessageDto>> GetMessagesAsync(long userId, long sessionId)
     {
         _ = await GetOwnedSessionAsync(userId, sessionId);
-        return await db.ChatMessages.AsNoTracking()
-            .Where(m => m.SessionId == sessionId)
-            .OrderBy(m => m.Id)
-            .Select(m => new ChatMessageDto(
-                m.Id, m.Role, m.Content, m.CitationsJson, m.CreatedAt))
-            .ToListAsync();
+        return (await store.ListMessagesAsync(sessionId))
+            .Select(m => new ChatMessageDto(m.Id, m.Role, m.Content, m.CitationsJson, m.CreatedAt))
+            .ToList();
     }
 
     public async Task DeleteSessionAsync(long userId, long sessionId)
     {
         var session = await GetOwnedSessionAsync(userId, sessionId);
-        db.ChatSessions.Remove(session); // 级联删除消息
-        await db.SaveChangesAsync();
+        store.RemoveSession(session); // 级联删除消息
+        await store.SaveChangesAsync();
     }
 
     public async Task<ChatMessage> AddUserMessageAsync(long userId, long sessionId, string content)
@@ -83,9 +76,9 @@ public class ChatService(SmartKbDbContext db) : IChatService
             Role = ChatMessageRole.User,
             Content = content
         };
-        db.ChatMessages.Add(message);
+        store.AddMessage(message);
         session.LastActiveAt = DateTime.UtcNow;
-        await db.SaveChangesAsync();
+        await store.SaveChangesAsync();
         return message;
     }
 
@@ -95,11 +88,7 @@ public class ChatService(SmartKbDbContext db) : IChatService
         // 条数由配置中心决定（Hub 传入），这里只做范围保护
         var take = Math.Clamp(historyTake, 1, 100);
 
-        var ordered = (await db.ChatMessages.AsNoTracking()
-            .Where(m => m.SessionId == sessionId)
-            .OrderByDescending(m => m.Id)
-            .Take(take)
-            .ToListAsync())
+        var ordered = (await store.ListRecentMessagesAsync(sessionId, take))
             .OrderBy(m => m.Id)
             .ToList();
 
@@ -113,19 +102,18 @@ public class ChatService(SmartKbDbContext db) : IChatService
     public async Task SaveAssistantMessageAsync(
         long sessionId, string answer, IReadOnlyList<Citation>? citations)
     {
-        db.ChatMessages.Add(new ChatMessage
+        store.AddMessage(new ChatMessage
         {
             SessionId = sessionId,
             Role = ChatMessageRole.Assistant,
             Content = answer,
             CitationsJson = citations is { Count: > 0 } ? SerializeCitations(citations) : null
         });
-        await db.SaveChangesAsync();
+        await store.SaveChangesAsync();
     }
 
     public async Task<ChatSession> GetOwnedSessionAsync(long userId, long sessionId) =>
-        await db.ChatSessions
-            .FirstOrDefaultAsync(s => s.Id == sessionId && s.UserId == userId)
+        await store.FindOwnedSessionAsync(userId, sessionId)
         ?? throw new BusinessRuleException("会话不存在或无权访问");
 
     public string SerializeCitations(IReadOnlyList<Citation> citations) =>
