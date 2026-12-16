@@ -7,6 +7,7 @@ using Serilog;
 using SmartKB.Abstractions.Auth;
 using SmartKB.AI;
 using SmartKB.Api;
+using SmartKB.Api.ApiDocs;
 using SmartKB.Api.Audit;
 using SmartKB.Api.Endpoints;
 using SmartKB.Api.Gateway;
@@ -141,10 +142,10 @@ app.UseMiddleware<ExceptionProblemMiddleware>();
 app.UseAuthentication();
 app.UseAuthorization();
 
-if (app.Environment.IsDevelopment())
-{
-    app.MapOpenApi(); // /openapi/v1.json
-}
+// API 文档（Scalar UI + OpenAPI JSON）：默认关闭，由 ApiDocs 配置节控制（不再硬编码环境）；
+// 开启后强制 Basic 鉴权——文档会暴露全部内部路由结构。
+var apiDocs = builder.Configuration.GetSection(ApiDocsOptions.SectionName).Get<ApiDocsOptions>() ?? new ApiDocsOptions();
+app.MapApiDocs(apiDocs);
 
 app.MapDefaultEndpoints();
 

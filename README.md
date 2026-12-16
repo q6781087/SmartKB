@@ -132,7 +132,7 @@ docker compose --env-file .env -f deploy/docker-compose.yaml up -d --build
 
 打开 `http://localhost`（或 `WEB_PORT` 指定端口）登录。空库首次启动会创建默认管理员 `admin`，初始密码为 `.env` 中的 `ADMIN_INITIAL_PASSWORD`；Compose 要求该变量非空，**登录后立即修改**。修改此变量不会重置已有账号密码。
 
-前端镜像使用 pnpm `12.29.0` 执行冻结锁文件安装并构建静态资源，最终由 Nginx 托管。Nginx 反代四类路径：`/api/`、`/hubs/`（WebSocket 升级）、`/v1/`（关闭 `proxy_buffering` 与 gzip、读超时 300s，保证 SSE 逐块下发）、`/health`（精确匹配，避免被 SPA 回退成 index.html）。OpenAI 网关与健康检查因此可直接经前端端口访问。数据库与 API 端口默认不映射到宿主机。
+前端镜像使用 pnpm `12.29.0` 执行冻结锁文件安装并构建静态资源，最终由 Nginx 托管。Nginx 反代四类路径：`/api/`、`/hubs/`（WebSocket 升级）、`/v1/`（关闭 `proxy_buffering` 与 gzip、读超时 300s，保证 SSE 逐块下发）、`/health`（精确匹配，避免被 SPA 回退成 index.html），以及可选的 API 文档前缀 `/openapi/` 与 `/scalar`（默认关闭，开启后强制 Basic 鉴权）。OpenAI 网关、健康检查与 API 文档因此可直接经前端端口访问。数据库与 API 端口默认不映射到宿主机。
 
 ### 本地开发
 
@@ -154,7 +154,8 @@ docker run -d --name smartkb-pg -p 5432:5432 -e POSTGRES_DB=smartkb -e POSTGRES_
 $env:Llm__Chat__ApiKey = '<对话模型密钥>'
 $env:Llm__Embedding__ApiKey = '<嵌入模型密钥>'
 dotnet run --project src/SmartKB.Api --launch-profile http
-# 验证：http://localhost:5219/openapi/v1.json
+# 验证 API 文档：http://localhost:5219/scalar（开发环境已开启，Basic 账号 docs / SmartKB@2026）
+# OpenAPI JSON：http://localhost:5219/openapi/v1.json（同一 Basic 凭据）
 ```
 
 ```powershell
@@ -265,9 +266,10 @@ Key 绑定真实服务账号（权限完全按该账号计算，**切勿绑 admi
 | OpenAI 网关 | `GATEWAY_ENABLED` 等 | 默认关闭；Key 仅环境变量 |
 | LDAP/AD | `LDAP_ENABLED` / `LDAP_SERVER` 等 | 默认关闭；绑定密码仅环境变量 |
 | OCR | `OCR_ENABLED` / `OCR_ENDPOINT` 等 | 默认关闭 |
+| API 文档 | `API_DOCS_ENABLED` / `API_DOCS_USERNAME` / `API_DOCS_PASSWORD` | 默认关闭；开启后 `/scalar` 与 `/openapi/v1.json` 可用，强制 HTTP Basic 鉴权；文档会暴露全部内部路由与 DTO 结构 |
 | 队列模式 | `QUEUE_MODE`（Compose）/ `SmartKB__QueueMode`（直接运行 API） | `Memory`（默认）/ `Database`；api 多实例部署需切 `Database`，并调整固定容器名、共享存储与负载均衡配置 |
 
-表中其他 `LLM_*`、`RERANK_*`、`TOOLS_*`、`GATEWAY_*`、`LDAP_*`、`OCR_*` 变量由 `deploy/docker-compose.yaml` 映射为 .NET 配置键；直接运行 API 时请使用该文件 `api.environment` 左侧的名称。
+表中其他 `LLM_*`、`RERANK_*`、`TOOLS_*`、`GATEWAY_*`、`API_DOCS_*`、`LDAP_*`、`OCR_*` 变量由 `deploy/docker-compose.yaml` 映射为 .NET 配置键；直接运行 API 时请使用该文件 `api.environment` 左侧的名称。
 
 ## API 一览
 
@@ -287,6 +289,7 @@ Key 绑定真实服务账号（权限完全按该账号计算，**切勿绑 admi
 - `GET/POST /api/agent-tools` · `GET/PUT/DELETE /api/agent-tools/{id}` · `PATCH /api/agent-tools/{id}/enabled` · `POST /api/agent-tools/test` · `GET/PUT /api/agent-tools/{id}/grants`（admin）工具管理
 - `GET /v1/models` · `POST /v1/chat/completions` OpenAI 兼容网关（默认关闭）
 - `GET /health`（匿名）分项健康检查；`unhealthy` 503 / `degraded` 200
+- `GET /openapi/v1.json` · `GET /scalar` API 文档（默认关闭；开启后需 Basic 鉴权，`/scalar` 302 到 `/scalar/`）
 
 **SignalR 协议**（`/hubs/chat?access_token=<JWT>`）：客户端调用 `Ask(sessionId, kbIds, question)`（sessionId 传 null 自动建会话，kbIds 传空数组检索全部有权限的库）；服务端事件 `session`（会话 ID，开始生成前推送）、`token`（增量文本）、`citations`（引用数组，按序号顺序）、`done`（`{sessionId, answer}`）、`error`。工具开启「人工确认」时，调用前服务端先推 `approval_request`（`{id, toolName, summary}`），客户端用 `Approve(requestId, approved)` 放行或拒绝；未响应、拒绝、断开一律不执行。复用 sessionId 会加载该会话历史；未正常完成的回答会写入占位消息。
 

@@ -54,6 +54,10 @@ services:
       Gateway__ApiKey: ${GATEWAY_API_KEY:-}
       Gateway__ServiceUsername: ${GATEWAY_SERVICE_USERNAME:-}
       Gateway__AllowSystemPrompt: ${GATEWAY_ALLOW_SYSTEM_PROMPT:-false}
+      # API 文档（Scalar UI + OpenAPI）：默认关闭；开启必须同时设置用户名/密码（Basic 鉴权）
+      ApiDocs__Enabled: ${API_DOCS_ENABLED:-false}
+      ApiDocs__Username: ${API_DOCS_USERNAME:-}
+      ApiDocs__Password: ${API_DOCS_PASSWORD:-}
       # LDAP/AD 可选登录：默认关闭；服务账号绑定密码只走环境变量，绝不写入 appsettings
       Ldap__Enabled: ${LDAP_ENABLED:-false}
       Ldap__Server: ${LDAP_SERVER:-}
