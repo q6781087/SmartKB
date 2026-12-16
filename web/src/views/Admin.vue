@@ -325,6 +325,17 @@ async function onMenuKeydown(event) {
 .admin-sidebar--collapsed .sidebar-back { justify-content: center; padding: 0; }
 .admin-sidebar--collapsed .sidebar-back .el-icon { margin-right: 0; }
 .admin-content { min-width: 0; }
+/* 仅高亮面板标题下的说明，保留弹窗和运行状态提示的原有配色。 */
+.admin-content :deep(.panel-head + .tip.el-alert--info) {
+  --el-alert-bg-color: var(--el-color-primary-light-9);
+  --el-color-info: var(--el-text-color-primary);
+  border: 1px solid var(--el-color-primary-light-7);
+  border-inline-start: 4px solid var(--el-color-primary);
+  line-height: 1.7;
+}
+.admin-content :deep(.panel-head + .tip.el-alert--info .el-alert__icon) {
+  color: var(--el-color-primary-dark-2);
+}
 @media (prefers-reduced-motion: reduce) {
   .admin-sidebar { transition: none; }
 }
