@@ -1,6 +1,11 @@
 <Project>
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <!-- 适配器允许 HandlerR 1.0.0，仅在消费 CQRS 的项目中固定传递版本。 -->
+    <CentralPackageTransitivePinningEnabled Condition="'$(MSBuildProjectName)' == 'SmartKB.Application' Or
+      '$(MSBuildProjectName)' == 'SmartKB.Api' Or
+      '$(MSBuildProjectName)' == 'SmartKB.Tests' Or
+      '$(MSBuildProjectName)' == 'SmartKB.Hosting.Tests'">true</CentralPackageTransitivePinningEnabled>
   </PropertyGroup>
   <ItemGroup>
     <PackageVersion Include="Aspire.Hosting.AppHost" Version="17.0.2" />
@@ -15,7 +20,6 @@
     <PackageVersion Include="ClosedXML" Version="0.105.1" />
     <PackageVersion Include="coverlet.collector" Version="10.1.1" />
     <PackageVersion Include="DocumentFormat.OpenXml" Version="3.5.1" />
-    <PackageVersion Include="FluentValidation" Version="12.2.0" />
     <PackageVersion Include="HandlerR" Version="1.0.1" />
     <PackageVersion Include="HandlerR.FluentValidation" Version="1.0.1" />
     <PackageVersion Include="Microsoft.Agents.AI" Version="1.29.0" />

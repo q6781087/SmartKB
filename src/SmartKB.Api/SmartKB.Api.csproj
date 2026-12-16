@@ -1,7 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <ItemGroup>
-    <PackageReference Include="HandlerR.FluentValidation" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
     <!-- 直接固定修复版本，避免 JwtBearer 传递引入易受攻击的 Microsoft.Bcl.Cryptography 10.0.2。 -->

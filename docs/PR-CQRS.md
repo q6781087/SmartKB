@@ -28,7 +28,7 @@ HTTP 层保留 Minimal API、现有路由、请求与响应 DTO、角色策略�
 
 ### 请求分发和输入校验
 
-- [统一注册入口](../src/SmartKB.Api/ApplicationCqrsRegistration.cs) 由 `Program.cs` 调用，一次扫描 Application 程序集。通过中央包管理固定 HandlerR 和 HandlerR.FluentValidation 为 `1.0.1`，FluentValidation 为 `12.2.0`。
+- [统一注册入口](../src/SmartKB.Api/ApplicationCqrsRegistration.cs) 由 `Program.cs` 调用，一次扫描 Application 程序集。Application 直接引用 HandlerR.FluentValidation `1.0.1`，由它传递引入 HandlerR 和 FluentValidation。适配器允许 HandlerR 从 `1.0.0` 起解析，因此仅在 Application、Api 和两个测试项目启用中央传递版本固定，保持 HandlerR `1.0.1`。FluentValidation 当前解析为 `12.2.0`。
 - 端点通过 `ISender.SendAsync` 传递命令或查询及取消令牌。工具创建、修改、试运行和配置保存注册了请求校验器。依赖数据库状态的校验留在处理器内。
 - [异常中间件](../src/SmartKB.Api/Problems/ExceptionProblemMiddleware.cs) 将请求校验异常映射为 HTTP 400 ProblemDetails，保留 `message`，并在 `errors` 中按字段返回详细信息。
 
