@@ -1,8 +1,13 @@
 <template>
   <div class="login-wrap">
     <el-card class="login-card">
-      <h2 class="title">SmartKB 企业知识库</h2>
-      <p class="subtitle">智能问答 · 私有化部署</p>
+      <header class="login-brand">
+        <img src="/smartkb.svg" width="48" height="48" alt="" />
+        <div>
+          <h2 class="title">SmartKB 企业知识库</h2>
+          <p class="subtitle">智能问答 · 私有化部署</p>
+        </div>
+      </header>
       <el-form :model="form" @keyup.enter="submit">
         <el-form-item>
           <el-input v-model="form.username" placeholder="用户名" size="large">
@@ -63,6 +68,7 @@ async function submit() {
   background: linear-gradient(135deg, #1f3a5f 0%, #2c5f8a 100%);
 }
 .login-card { width: 380px; padding: 12px 8px; }
-.title { text-align: center; margin: 8px 0 4px; color: #1f3a5f; }
-.subtitle { text-align: center; color: #999; margin: 0 0 20px; font-size: 13px; }
+.login-brand { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 8px 0 22px; }
+.title { margin: 0; color: #1f3a5f; }
+.subtitle { color: #999; margin: 4px 0 0; font-size: 13px; }
 </style>
