@@ -23,6 +23,5 @@
     <ProjectReference Include="../../hosting/SmartKB.AppHost/SmartKB.AppHost.csproj" />
     <ProjectReference Include="../../src/SmartKB.Api/SmartKB.Api.csproj" />
     <ProjectReference Include="../../src/SmartKB.Migrations/SmartKB.Migrations.csproj" />
-    <ProjectReference Include="../../src/SmartKB.Infrastructure/SmartKB.Infrastructure.csproj" />
   </ItemGroup>
 </Project>
