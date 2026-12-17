@@ -19,7 +19,7 @@ using SmartKB.Domain.Entities;
 using SmartKB.Domain.Enums;
 using SmartKB.Infrastructure;
 using SmartKB.Abstractions.Configuration;
-using SmartKB.Migrations;
+using SmartKB.DbMigrator;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 

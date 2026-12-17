@@ -4,7 +4,7 @@
     <!-- 适配器允许 HandlerR 1.0.0，仅在消费 CQRS 的项目中固定传递版本。 -->
     <CentralPackageTransitivePinningEnabled Condition="'$(MSBuildProjectName)' == 'SmartKB.Application' Or
       '$(MSBuildProjectName)' == 'SmartKB.Api' Or
-      '$(MSBuildProjectName)' == 'SmartKB.Migrations' Or
+      '$(MSBuildProjectName)' == 'SmartKB.DbMigrator' Or
       '$(MSBuildProjectName)' == 'SmartKB.Tests' Or
       '$(MSBuildProjectName)' == 'SmartKB.Hosting.Tests'">true</CentralPackageTransitivePinningEnabled>
   </PropertyGroup>

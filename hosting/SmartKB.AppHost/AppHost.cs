@@ -50,11 +50,11 @@ if (!ephemeral)
 var database = postgres.AddDatabase("smartkb");
 
 var migrations = builder.AddDotnetProject("migrations",
-        Path.Combine(repositoryRoot, "src/SmartKB.Migrations/SmartKB.Migrations.csproj"))
+        Path.Combine(repositoryRoot, "src/SmartKB.DbMigrator/SmartKB.DbMigrator.csproj"))
     .WithReference(database, connectionName: "Default")
     .WithEnvironment("SmartKB__AdminInitialPassword", adminPassword)
     .WaitFor(database)
-    .PublishAsDockerFile(container => container.WithDockerfile(repositoryRoot, "src/SmartKB.Migrations/Dockerfile"));
+    .PublishAsDockerFile(container => container.WithDockerfile(repositoryRoot, "src/SmartKB.DbMigrator/Dockerfile"));
 
 var api = builder.AddDotnetProject("api", Path.Combine(repositoryRoot, "src/SmartKB.Api/SmartKB.Api.csproj"),
         options => options.LaunchProfileName = "http")

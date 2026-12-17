@@ -1,6 +1,6 @@
 # Aspire 17 开发与部署
 
-`SmartKB.AppHost` 统一编排 PostgreSQL 17（pgvector）、SmartKB.Migrations、SmartKB API 和 Vue/Vite 前端；`SmartKB.ServiceDefaults` 由 API 引用，统一日志、指标、链路、服务发现与基础健康检查。两者均使用 `net10.0`，NuGet 版本由根目录 `Directory.Packages.props` 管理。
+`SmartKB.AppHost` 统一编排 PostgreSQL 17（pgvector）、SmartKB.DbMigrator、SmartKB API 和 Vue/Vite 前端；`SmartKB.ServiceDefaults` 由 API 引用，统一日志、指标、链路、服务发现与基础健康检查。两者均使用 `net10.0`，NuGet 版本由根目录 `Directory.Packages.props` 管理。
 
 ## 环境要求
 
@@ -78,7 +78,7 @@ aspire deploy --output-path artifacts/aspire
 也可以自行构建镜像，再填写生成目录 `.env` 中的镜像、数据库、JWT、管理员及模型密钥占位项。模式、端点、模型名称在启动后的 RAG 配置页面管理：
 
 ```powershell
-docker build -f src/SmartKB.Migrations/Dockerfile -t smartkb-migrations:local .
+docker build -f src/SmartKB.DbMigrator/Dockerfile -t smartkb-migrations:local .
 docker build -f src/SmartKB.Api/Dockerfile -t smartkb-api:local .
 docker build -t smartkb-web:local web
 # 编辑 artifacts/aspire/.env：MIGRATIONS_IMAGE=smartkb-migrations:local，API_IMAGE=smartkb-api:local，WEB_IMAGE=smartkb-web:local 等

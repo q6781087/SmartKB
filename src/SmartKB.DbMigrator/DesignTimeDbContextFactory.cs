@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using SmartKB.Infrastructure;
 
-namespace SmartKB.Migrations;
+namespace SmartKB.DbMigrator;
 
 public sealed class DesignTimeDbContextFactory : IDesignTimeDbContextFactory<SmartKbDbContext>
 {

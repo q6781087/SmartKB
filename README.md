@@ -4,7 +4,7 @@
 
 可私有化交付的企业知识库智能问答系统：上传文档、配置字段与权限，提供带出处的智能问答与 Excel 台账查询。基于 .NET 10 + Microsoft Agent Framework + PostgreSQL（pgvector）构建，前端使用 Vue 3.5.47，包管理统一使用 pnpm 12.29.0。
 
-> 数据库就绪后，Aspire 和 Compose 自动运行 `SmartKB.Migrations`，退出码为 0 才启动 API。部署细节见 [部署文档](deploy/部署文档.md)，更新部署见 [重新发布手册](deploy/重新发布手册.md)；测试结果以当前版本执行 `dotnet test SmartKB.slnx` 的输出为准。
+> 数据库就绪后，Aspire 和 Compose 自动运行 `SmartKB.DbMigrator`，退出码为 0 才启动 API。部署细节见 [部署文档](deploy/部署文档.md)，更新部署见 [重新发布手册](deploy/重新发布手册.md)；测试结果以当前版本执行 `dotnet test SmartKB.slnx` 的输出为准。
 
 ## 功能特性
 
@@ -74,11 +74,11 @@
                               pgvector + 业务表            (可选 Rerank / OCR)
 ```
 
-项目采用简化的 Clean Architecture。`Application`、`Infrastructure` 和 `AI` 互不引用，均依赖 `SmartKB.Abstractions`。`Api` 负责业务服务装配，独立执行项目 `Migrations` 引用 Application 和 Infrastructure，两个入口互不引用。
+项目采用简化的 Clean Architecture。`Application`、`Infrastructure` 和 `AI` 互不引用，均依赖 `SmartKB.Abstractions`。`Api` 负责业务服务装配，独立执行项目 `DbMigrator` 引用 Application 和 Infrastructure，两个入口互不引用。
 
 - `SmartKB.Abstractions/Domain` 存放领域实体和枚举，保留 `SmartKB.Domain.Entities` 与 `SmartKB.Domain.Enums` 命名空间。领域模型只依赖基础库和其他领域类型。此前直接引用 `SmartKB.Domain.dll` 的外部项目需改为引用 `SmartKB.Abstractions` 并重新编译。
 - 端口与配置契约集中在 `Abstractions`：`IRagSettingsProvider` / `ILlmSettingsProvider`、各聚合 Store 接口、`IEmbeddingProvider`、`Citation`。AI 与 Application 都只依赖它，彼此不反向引用。
-- `Infrastructure` 保留数据库映射、Store、原生 SQL 及 pgvector 类型转换。`SmartKB.Migrations` 独立管理 EF 设计时工厂、迁移、模型快照和种子数据。API 启动只读检查首次配置导入标记，数据库升级由部署流程保证。
+- `Infrastructure` 保留数据库映射、Store、原生 SQL 及 pgvector 类型转换。`SmartKB.DbMigrator` 独立管理 EF 设计时工厂、迁移、模型快照和种子数据。API 启动只读检查首次配置导入标记，数据库升级由部署流程保证。
 - 写操作权限在 Application 服务层强制，端点只做角色粗筛；审计与探活属于宿主能力，放在 Api 层，业务服务零侵入。
 
 **问答数据流**：
@@ -156,7 +156,7 @@ Remove-Item Env:POSTGRES_PASSWORD
 # 2. 终端一，数据库就绪后执行。首次运行前通过环境变量提供初始管理员密码。
 $env:ConnectionStrings__Default = Read-Host 'PostgreSQL 连接串' -MaskInput
 $env:SmartKB__AdminInitialPassword = Read-Host '管理员初始密码' -MaskInput
-dotnet run --project src/SmartKB.Migrations
+dotnet run --project src/SmartKB.DbMigrator
 if ($LASTEXITCODE -ne 0) { throw '数据库升级失败' }
 Remove-Item Env:SmartKB__AdminInitialPassword
 
@@ -183,13 +183,13 @@ pnpm -C web run dev
 从仓库根目录执行。设计时优先读取 `ConnectionStrings__Default`，兼容 `SMARTKB_CONNECTION`，未设置时仅支持离线操作。生成新迁移时沿用历史命名空间和目录。
 
 ```powershell
-dotnet ef migrations list --no-connect --project src/SmartKB.Migrations
-dotnet ef migrations has-pending-model-changes --project src/SmartKB.Migrations
-dotnet ef migrations add AddFeature --project src/SmartKB.Migrations --namespace SmartKB.Infrastructure.Migrations --output-dir Migrations
-dotnet ef migrations script --idempotent --project src/SmartKB.Migrations --output artifacts/migration.sql
+dotnet ef migrations list --no-connect --project src/SmartKB.DbMigrator
+dotnet ef migrations has-pending-model-changes --project src/SmartKB.DbMigrator
+dotnet ef migrations add AddFeature --project src/SmartKB.DbMigrator --namespace SmartKB.Infrastructure.Migrations --output-dir Migrations
+dotnet ef migrations script --idempotent --project src/SmartKB.DbMigrator --output artifacts/migration.sql
 ```
 
-SQL 脚本仅覆盖 EF 迁移。即使已由 DBA 应用 SQL，也需运行同版本的 `SmartKB.Migrations` 完成角色、管理员及旧配置初始化。每次升级前先备份数据库。
+SQL 脚本仅覆盖 EF 迁移。即使已由 DBA 应用 SQL，也需运行同版本的 `SmartKB.DbMigrator` 完成角色、管理员及旧配置初始化。每次升级前先备份数据库。
 
 前端生产构建验证：`pnpm -C web run build`，产物位于 `web/dist/`。
 
@@ -330,7 +330,7 @@ SmartKB/
 ├─ src/SmartKB.Abstractions    领域模型、端口与配置契约，零第三方包依赖
 │  └─ Domain/                 Entities（用户、角色、知识库、文档等）与 Enums
 ├─ src/SmartKB.Infrastructure  EF Core + Npgsql + pgvector、数据访问
-├─ src/SmartKB.Migrations      EF 设计时工具、历史迁移与一次性数据库初始化
+├─ src/SmartKB.DbMigrator      EF 设计时工具、历史迁移与一次性数据库初始化
 ├─ src/SmartKB.Application     业务服务（认证/用户/角色/知识库/文档/会话/观测/配置中心/审计/工具管理）
 │                              + IKbAccessGuard 对象级授权守卫 + ILdapDirectory 抽象
 ├─ src/SmartKB.AI              AI 层：解析(docx/pdf/xlsx/txt/md + OCR) / 切分 / Embedding / RAG 检索（元数据过滤、

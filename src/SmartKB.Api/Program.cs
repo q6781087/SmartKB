@@ -129,7 +129,7 @@ await using (var scope = app.Services.CreateAsyncScope())
 {
     var settings = scope.ServiceProvider.GetRequiredService<ISettingsStore>();
     if (!await ModelConfiguration.IsInitializedAsync(settings))
-        throw new InvalidOperationException("数据库尚未初始化，请先运行 SmartKB.Migrations。");
+        throw new InvalidOperationException("数据库尚未初始化，请先运行 SmartKB.DbMigrator。");
 }
 
 // ---------- 中间件 ----------

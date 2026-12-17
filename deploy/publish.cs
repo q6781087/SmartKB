@@ -142,7 +142,7 @@ static class Release
         {
             "SmartKB.slnx", "Directory.Build.props", "Directory.Packages.props", "NuGet.Config",
             "deploy/docker-compose.yaml", "deploy/.env.example",
-            "src/SmartKB.Api/Dockerfile", "src/SmartKB.Migrations/Dockerfile", "web/Dockerfile"
+            "src/SmartKB.Api/Dockerfile", "src/SmartKB.DbMigrator/Dockerfile", "web/Dockerfile"
         })
             if (!File.Exists(Path.Combine(options.ProjectRoot, relative)))
                 throw new ArgumentException($"Required source file not found: {Path.Combine(options.ProjectRoot, relative)}");

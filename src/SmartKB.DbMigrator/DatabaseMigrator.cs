@@ -7,7 +7,7 @@ using SmartKB.Application.Services;
 using SmartKB.Infrastructure;
 using SmartKB.Infrastructure.Persistence;
 
-namespace SmartKB.Migrations;
+namespace SmartKB.DbMigrator;
 
 public sealed class DatabaseMigrator(IConfiguration configuration, ILogger<DatabaseMigrator> logger)
 {
@@ -27,6 +27,7 @@ public sealed class DatabaseMigrator(IConfiguration configuration, ILogger<Datab
             throw new InvalidOperationException("缺少 ConnectionStrings:Default。");
 
         // EF 的迁移锁不覆盖种子和旧配置导入。独立非池化会话关闭时自动释放整段升级锁。
+        // 锁键沿用原值，确保新旧版本共用同一把锁。
         var session = new NpgsqlConnectionStringBuilder(connection) { Pooling = false, Multiplexing = false };
         await using var guard = new NpgsqlConnection(session.ConnectionString);
         await guard.OpenAsync(ct);

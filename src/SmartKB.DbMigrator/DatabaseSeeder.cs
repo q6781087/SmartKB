@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using SmartKB.Domain.Entities;
 using SmartKB.Infrastructure;
 
-namespace SmartKB.Migrations;
+namespace SmartKB.DbMigrator;
 
 internal static class DatabaseSeeder
 {

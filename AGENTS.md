@@ -65,7 +65,7 @@ SmartKB/
 │  │  └─ Domain/                     Entities 与 Enums，保留 SmartKB.Domain.* 命名空间
 │  ├─ SmartKB.Application            业务服务、权限守卫、配置中心、网关鉴权抽象
 │  ├─ SmartKB.Infrastructure         EF Core/Npgsql/pgvector、Store 实现
-│  ├─ SmartKB.Migrations             独立 EF 迁移与种子初始化入口
+│  ├─ SmartKB.DbMigrator             独立 EF 迁移与种子初始化入口
 │  ├─ SmartKB.AI                     解析/切分/Embedding/RAG/追问改写/MAF 编排/工具执行
 │  └─ SmartKB.Api                    宿主：Minimal API 端点、SignalR Hub、JWT、审计、网关、健康
 ├─ tests/
@@ -100,7 +100,7 @@ Api ──► Application ──► Abstractions (含 Domain) ◄── Infrastr
  │                            ▲                           │
  └──► AI ─────────────────────┘                           └──► EF Core / PostgreSQL
           └──► OpenAI 兼容 Chat / Embedding / Rerank / OCR / HTTP 工具
-Migrations ──► Application、Infrastructure
+DbMigrator ──► Application、Infrastructure
 ```
 
 - `SmartKB.Abstractions`：放端口接口与配置契约，例如 `ILlmSettingsProvider`、`IRagSettingsProvider`、`IEmbeddingProvider`、各类 Store 接口。AI 层不反向引用 Application。

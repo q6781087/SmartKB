@@ -2,7 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Npgsql;
-using SmartKB.Migrations;
+using SmartKB.DbMigrator;
 
 var builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddScoped<DatabaseMigrator>();

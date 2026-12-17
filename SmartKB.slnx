@@ -9,7 +9,7 @@
     <Project Path="src/SmartKB.Api/SmartKB.Api.csproj" />
     <Project Path="src/SmartKB.Application/SmartKB.Application.csproj" />
     <Project Path="src/SmartKB.Infrastructure/SmartKB.Infrastructure.csproj" />
-    <Project Path="src/SmartKB.Migrations/SmartKB.Migrations.csproj" />
+    <Project Path="src/SmartKB.DbMigrator/SmartKB.DbMigrator.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/SmartKB.Hosting.Tests/SmartKB.Hosting.Tests.csproj" />
