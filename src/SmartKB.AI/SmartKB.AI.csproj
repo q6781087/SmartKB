@@ -2,7 +2,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\SmartKB.Abstractions\SmartKB.Abstractions.csproj" />
-    <ProjectReference Include="..\SmartKB.Domain\SmartKB.Domain.csproj" />
   </ItemGroup>
 
   <ItemGroup>

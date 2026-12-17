@@ -61,10 +61,11 @@ SmartKB/
 │  ├─ SmartKB.AppHost                Aspire 编排：pgvector / API / Vite / Compose 发布
 │  └─ SmartKB.ServiceDefaults        API 共享日志、指标、链路、服务发现、健康端点
 ├─ src/
-│  ├─ SmartKB.Abstractions           端口、配置契约、DTO 依赖的最小抽象层
-│  ├─ SmartKB.Domain                 实体与枚举（无框架依赖优先）
+│  ├─ SmartKB.Abstractions           领域模型、端口与配置契约
+│  │  └─ Domain/                     Entities 与 Enums，保留 SmartKB.Domain.* 命名空间
 │  ├─ SmartKB.Application            业务服务、权限守卫、配置中心、网关鉴权抽象
-│  ├─ SmartKB.Infrastructure         EF Core/Npgsql/pgvector、Store 实现、迁移、种子
+│  ├─ SmartKB.Infrastructure         EF Core/Npgsql/pgvector、Store 实现
+│  ├─ SmartKB.Migrations             独立 EF 迁移与种子初始化入口
 │  ├─ SmartKB.AI                     解析/切分/Embedding/RAG/追问改写/MAF 编排/工具执行
 │  └─ SmartKB.Api                    宿主：Minimal API 端点、SignalR Hub、JWT、审计、网关、健康
 ├─ tests/
@@ -95,15 +96,15 @@ SmartKB/
 Clean Architecture 简化版：
 
 ```text
-Api ──► Application ──► Abstractions ◄── Infrastructure
- │            │                 ▲             │
- │            └──► Domain       │             └──► EF Core / PostgreSQL
- └──► AI ───────────────────────┘
+Api ──► Application ──► Abstractions (含 Domain) ◄── Infrastructure
+ │                            ▲                           │
+ └──► AI ─────────────────────┘                           └──► EF Core / PostgreSQL
           └──► OpenAI 兼容 Chat / Embedding / Rerank / OCR / HTTP 工具
+Migrations ──► Application、Infrastructure
 ```
 
 - `SmartKB.Abstractions`：放端口接口与配置契约，例如 `ILlmSettingsProvider`、`IRagSettingsProvider`、`IEmbeddingProvider`、各类 Store 接口。AI 层不反向引用 Application。
-- `SmartKB.Domain`：实体与枚举，尽量保持无基础设施依赖。
+- `SmartKB.Abstractions/Domain`：实体与枚举只依赖基础库和领域类型，成员签名由 `DomainBoundaryTests` 检查。
 - `SmartKB.Application`：业务服务与对象级授权（`IKbAccessGuard`），Scoped 生命周期跟随请求。
 - `SmartKB.Infrastructure`：Store 实现全部 Scoped，与 `SmartKbDbContext` 共享同一工作单元。
 - `SmartKB.AI`：算法与外部协议适配，单例/Scoped 混用见 `DependencyInjection.cs`。

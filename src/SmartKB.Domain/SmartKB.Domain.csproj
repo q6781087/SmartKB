@@ -1,6 +1,0 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
-
-  <!-- 领域层保持零第三方依赖：向量以 float[] 表达，
-       pgvector 的列映射（ValueConverter）与距离运算归 Infrastructure / AI 层负责 -->
-
-</Project>

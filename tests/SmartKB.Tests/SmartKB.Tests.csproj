@@ -38,7 +38,6 @@
     <ProjectReference Include="..\..\src\SmartKB.Application\SmartKB.Application.csproj" />
     <ProjectReference Include="..\..\src\SmartKB.Infrastructure\SmartKB.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\SmartKB.AI\SmartKB.AI.csproj" />
-    <ProjectReference Include="..\..\src\SmartKB.Domain\SmartKB.Domain.csproj" />
   </ItemGroup>
 
 </Project>

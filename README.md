@@ -74,8 +74,9 @@
                               pgvector + 业务表            (可选 Rerank / OCR)
 ```
 
-分层原则：Clean Architecture 简化版。真实项目引用只有一个方向（取自各 `*.csproj` 的 `ProjectReference`）：`Domain`（零依赖）← `Abstractions` ← `Application` / `Infrastructure` / `AI`（三者互不引用）；`Api` 负责业务服务装配，独立执行项目 `Migrations` 引用 Application 和 Infrastructure，两个入口互不引用。
+项目采用简化的 Clean Architecture。`Application`、`Infrastructure` 和 `AI` 互不引用，均依赖 `SmartKB.Abstractions`。`Api` 负责业务服务装配，独立执行项目 `Migrations` 引用 Application 和 Infrastructure，两个入口互不引用。
 
+- `SmartKB.Abstractions/Domain` 存放领域实体和枚举，保留 `SmartKB.Domain.Entities` 与 `SmartKB.Domain.Enums` 命名空间。领域模型只依赖基础库和其他领域类型。此前直接引用 `SmartKB.Domain.dll` 的外部项目需改为引用 `SmartKB.Abstractions` 并重新编译。
 - 端口与配置契约集中在 `Abstractions`：`IRagSettingsProvider` / `ILlmSettingsProvider`、各聚合 Store 接口、`IEmbeddingProvider`、`Citation`。AI 与 Application 都只依赖它，彼此不反向引用。
 - `Infrastructure` 保留数据库映射、Store、原生 SQL 及 pgvector 类型转换。`SmartKB.Migrations` 独立管理 EF 设计时工厂、迁移、模型快照和种子数据。API 启动只读检查首次配置导入标记，数据库升级由部署流程保证。
 - 写操作权限在 Application 服务层强制，端点只做角色粗筛；审计与探活属于宿主能力，放在 Api 层，业务服务零侵入。
@@ -326,8 +327,8 @@ SmartKB/
 ├─ aspire.config.json          Aspire CLI 的 AppHost 入口
 ├─ hosting/SmartKB.AppHost     Aspire 17 编排：pgvector / API / Vite 与 Compose 发布
 ├─ hosting/SmartKB.ServiceDefaults  API 共享的日志、指标、链路、服务发现与健康检查配置
-├─ src/SmartKB.Domain          用户/角色/知识库/文档/会话/观测/审计/工具/授权等实体与枚举
-├─ src/SmartKB.Abstractions    端口与配置契约（Store / Embedding / 设置提供者 / Citation），零第三方包依赖
+├─ src/SmartKB.Abstractions    领域模型、端口与配置契约，零第三方包依赖
+│  └─ Domain/                 Entities（用户、角色、知识库、文档等）与 Enums
 ├─ src/SmartKB.Infrastructure  EF Core + Npgsql + pgvector、数据访问
 ├─ src/SmartKB.Migrations      EF 设计时工具、历史迁移与一次性数据库初始化
 ├─ src/SmartKB.Application     业务服务（认证/用户/角色/知识库/文档/会话/观测/配置中心/审计/工具管理）
