@@ -37,6 +37,7 @@
 - OpenAI 兼容网关（`/v1/chat/completions`，非流式 + SSE）：已有 OpenAI SDK 的系统直接接入
 - LDAP/AD 可选登录：search-then-bind 验证，通过自动开通本地账号
 - AI 观测：每次问答落 token 用量、首字延迟（TTFT）、总耗时、工具调用、命中数
+- 检索评测：管理员可维护用例、运行评测并查看历史，通过 HitRate@K 和 MRR 比较检索效果
 - 操作审计：组级端点过滤器自动记录所有 `/api` 写操作（只记元数据，不记请求/响应体）
 - 分项健康检查：`GET /health` 四分项（database / pgvector / storage / llm），healthy / degraded / unhealthy 分级
 
@@ -46,9 +47,10 @@
 |---|---|
 | 运行时 | .NET 10 (LTS) |
 | Agent 框架 | Microsoft Agent Framework（Microsoft.Agents.AI 1.29.0）+ `Microsoft.Extensions.AI` |
-| Web | ASP.NET Core WebApi + SignalR，JWT 认证 |
+| Web | ASP.NET Core Minimal API + SignalR，JWT 认证 |
+| 应用层 | 业务服务与局部 CQRS，使用 HandlerR 和 HandlerR.FluentValidation 1.0.1 |
 | 数据库 | PostgreSQL 17 + pgvector（vector(1024)，HNSW 余弦 + 全文表达式 GIN） |
-| ORM | EF Core + Npgsql.EntityFrameworkCore.PostgreSQL |
+| ORM | EF Core 10.0.16 + Npgsql.EntityFrameworkCore.PostgreSQL 10.0.4 |
 | 文档解析 | OpenXML SDK (docx) / PdfPig (pdf) / ClosedXML (xlsx)，全托管无外部依赖 |
 | 前端 | Vue 3.5.47 + Vite 8.4.2 + Element Plus + SignalR client + Pinia，Markdown 渲染经 DOMPurify 消毒 |
 | 前端包管理 | pnpm 12.29.0，`packageManager` 与安装脚本检查版本，`pnpm-lock.yaml` 锁定依赖 |
@@ -61,27 +63,88 @@
 
 ## 架构
 
+SmartKB 采用 **Clean Architecture 分层**。对外提供业务 REST API、SignalR 问答和 OpenAI 兼容网关。对内按用例选择 HandlerR 命令与查询（CQRS）或直接调用应用服务。两条路径共用同一套数据库和权限规则。
+
+[项目依赖图](#项目依赖图) · [运行与部署图](#运行与部署图) · [交互式架构图](docs/design/architecture.html)（下载后或在本地用浏览器打开）
+
+### 项目依赖图
+
+[解决方案](SmartKB.slnx) 包含 10 个 .NET 项目。箭头从引用方指向被引用方，只画 `.csproj` 中的 17 条直接 `ProjectReference`。例如 `Api` 通过业务项目获得 `Abstractions`，而 `AppHost` 按路径启动服务。
+
+```mermaid
+flowchart TB
+    HT["SmartKB.Hosting.Tests<br/>宿主集成测试"]
+    UT["SmartKB.Tests<br/>单元与回归测试"]
+    Host["SmartKB.AppHost<br/>Aspire 编排"]
+    Migrator["SmartKB.DbMigrator<br/>数据库升级与初始化"]
+    Api["SmartKB.Api<br/>HTTP · SignalR · 网关"]
+    Defaults["SmartKB.ServiceDefaults<br/>可观测性与服务发现"]
+    Infra["SmartKB.Infrastructure<br/>EF Core · Store 实现"]
+    App["SmartKB.Application<br/>业务服务与 CQRS"]
+    AI["SmartKB.AI<br/>文档入库与 RAG"]
+    Abs["SmartKB.Abstractions<br/>领域模型 · 端口 · 配置契约"]
+
+    HT --> Host
+    HT --> Migrator
+    HT --> Api
+    UT --> Api
+    UT --> Infra
+    UT --> App
+    UT --> AI
+    UT --> Abs
+    Migrator --> Infra
+    Migrator --> App
+    Api --> Defaults
+    Api --> Infra
+    Api --> App
+    Api --> AI
+    Infra --> Abs
+    App --> Abs
+    AI --> Abs
+
+    classDef entry fill:#dbeafe,stroke:#2563eb,color:#172554
+    classDef core fill:#dcfce7,stroke:#16a34a,color:#14532d
+    classDef test fill:#f1f5f9,stroke:#64748b,color:#1e293b
+    class Api,Migrator entry
+    class Abs core
+    class HT,UT test
 ```
-浏览器 (Vue3) ──HTTP/WS──► web (Nginx :80) ──反代──► api (ASP.NET Core :8080)
-                                                        │
-                          ┌─────────────────────────────┼──────────────────┐
-                          │ Application 层              │ AI 层             │
-                          │ 业务服务 + IKbAccessGuard    │ ChatOrchestrator  │
-                          │ 配置中心 + 审计 + 观测       │ RAG 检索 + 工具    │
-                          └─────────────┬───────────────┴────────┬─────────┘
-                                        ▼                         ▼
-                              db (PostgreSQL 17)          外部 LLM / Embedding
-                              pgvector + 业务表            (可选 Rerank / OCR)
+
+`Application`、`AI` 和 `Infrastructure` 互不引用。它们都依赖 `Abstractions` 中的契约，由 API 在启动时装配实现。例如，AI 通过 `ILlmSettingsProvider` 读取应用层提供的模型配置，通过存储接口访问基础设施层的数据。
+
+`SmartKB.Abstractions` 没有直接项目引用或 NuGet 包依赖。实体和枚举位于 `SmartKB.Abstractions.Domain.Entities` 和 `SmartKB.Abstractions.Domain.Enums`。原先引用 `SmartKB.Domain.dll` 的外部项目需改用 `SmartKB.Abstractions`，更新命名空间并重新编译。
+
+### 运行与部署图
+
+生产环境由 [Docker Compose](deploy/docker-compose.yaml) 启动。实线表示请求或数据访问，虚线表示启动条件。开发环境由 [Aspire AppHost](hosting/SmartKB.AppHost/AppHost.cs) 编排，前端使用 Vite 开发服务器。
+
+```mermaid
+flowchart TB
+    Client["浏览器 · OpenAI 兼容客户端"] --> Web["web · Nginx :80<br/>Vue 静态资源与反向代理"]
+    Web -->|"REST · WebSocket · SSE"| Api["api · SmartKB.Api :8080<br/>认证 · 授权 · 审计"]
+    Api -->|"管理操作"| CQRS["HandlerR<br/>命令与查询"]
+    Api -->|"用户 · 角色 · 会话 · 评测"| Services["应用服务"]
+    Api -->|"问答与后台入库"| AI["SmartKB.AI<br/>检索 · 工具 · 文档处理"]
+    CQRS --> Store["Store 实现 · EF Core / Npgsql"]
+    Services --> Store
+    AI --> Store
+    AI --> Models["对话与嵌入模型<br/>Ollama · Foundry Local · 在线服务"]
+    AI --> Optional["可选服务<br/>重排 · OCR · HTTP 工具"]
+    Store --> DB[("db · PostgreSQL 17<br/>pgvector · 业务数据")]
+    DB -.->|健康检查通过| Migration["migrations · SmartKB.DbMigrator<br/>迁移 · 种子 · 旧配置导入"]
+    Migration -.->|退出码为 0| Api
+
+    classDef service fill:#dbeafe,stroke:#2563eb,color:#172554
+    classDef data fill:#dcfce7,stroke:#16a34a,color:#14532d
+    class Web,Api,Migration service
+    class DB data
 ```
 
-项目采用简化的 Clean Architecture。`Application`、`Infrastructure` 和 `AI` 互不引用，均依赖 `SmartKB.Abstractions`。`Api` 负责业务服务装配，独立执行项目 `DbMigrator` 引用 Application 和 Infrastructure，两个入口互不引用。
+- **管理接口**通过 [AddApplicationCqrs](src/SmartKB.Api/ApplicationCqrsRegistration.cs) 统一注册 HandlerR 和 FluentValidation。[Features](src/SmartKB.Application/Features) 按工具、文档、知识库、权限和配置分组，模型连通性测试与嵌入重建归入 `Settings`。
+- **业务服务**由认证、用户、角色、会话、检索评测等端点直接调用。端点先检查角色，需要知识库管理权限的写操作还会在应用层通过 `IKbAccessGuard` 校验具体对象。
+- **数据库升级**由 `SmartKB.DbMigrator` 独立执行。它和 API 共用 `SmartKbDbContext` 映射。迁移失败时 API 不启动，API 启动时只读检查配置导入标记。
 
-- `SmartKB.Abstractions/Domain` 存放领域实体和枚举，使用 `SmartKB.Abstractions.Domain.Entities` 与 `SmartKB.Abstractions.Domain.Enums` 命名空间。领域模型只依赖基础库和其他领域类型。此前直接引用 `SmartKB.Domain.dll` 的外部项目需改为引用 `SmartKB.Abstractions` 并重新编译。
-- 端口与配置契约集中在 `Abstractions`：`IRagSettingsProvider` / `ILlmSettingsProvider`、各聚合 Store 接口、`IEmbeddingProvider`、`Citation`。AI 与 Application 都只依赖它，彼此不反向引用。
-- `Infrastructure` 保留数据库映射、Store、原生 SQL 及 pgvector 类型转换。`SmartKB.DbMigrator` 独立管理 EF 设计时工厂、迁移、模型快照和种子数据。API 启动只读检查首次配置导入标记，数据库升级由部署流程保证。
-- 写操作权限在 Application 服务层强制，端点只做角色粗筛；审计与探活属于宿主能力，放在 Api 层，业务服务零侵入。
-
-**问答数据流**：
+### 问答数据流
 
 ```
 SignalR Ask(sessionId, kbIds, question)
@@ -94,7 +157,7 @@ SignalR Ask(sessionId, kbIds, question)
   → 消息落库 + AI 观测落库（token / TTFT / 耗时 / 工具调用）
 ```
 
-**文档入库流水线**：
+### 文档入库流水线
 
 ```
 上传 → Manage 权限校验 → 落盘 + 状态 Uploaded
@@ -267,6 +330,7 @@ Key 绑定真实服务账号（权限完全按该账号计算，**切勿绑 admi
 | `chat_sessions` / `chat_messages` | 会话与消息，messages 含 citations (jsonb) |
 | `sys_settings` | `rag.*` / `llm.*` 运行时配置覆盖 |
 | `ai_invocation_logs` | 每次问答一条：token / TTFT / 耗时 / 工具调用 / 成败 |
+| `sys_eval_cases` / `sys_eval_runs` | 检索评测用例与历史运行结果 |
 | `sys_audit_logs` | 每次 HTTP 写操作一条（只记元数据；SignalR 审批走审批表） |
 | `sys_tool_approval_logs` | 工具调用审批的结算记录（批准 / 拒绝 / 超时 / 断开 / 撤销），摘要不含密钥与接口地址 |
 | `sys_agent_tools` / `sys_agent_tool_grants` | 配置化 HTTP 工具（只存密钥变量名与鉴权方式）与调用白名单 |
@@ -306,6 +370,7 @@ Key 绑定真实服务账号（权限完全按该账号计算，**切勿绑 admi
 - `POST /api/kbs/{kbId}/documents`（multipart）上传 → 异步入库 · `GET` 列表 · `POST {id}/retry` · `DELETE {id}` · `GET/PUT {id}/grants` 文档级授权
 - `GET/POST /api/chats` · `DELETE /api/chats/{id}` · `GET /api/chats/{id}/messages` 会话与历史
 - `GET /api/ai-usage/summary|daily|recent`（admin）AI 观测
+- `GET/POST /api/eval/cases` · `DELETE /api/eval/cases/{id}` · `GET/POST /api/eval/runs`（admin）维护检索用例、查看历史或发起评测
 - `GET/PUT /api/settings` · `POST /api/settings/reset`（admin）RAG 与模型运行时配置
 - `POST /api/settings/models/rebuild|cancel|test`（admin）嵌入模型重建、取消重建、连通性测试
 - `GET /api/audit-logs` · `GET /api/audit-logs/approvals`（admin）审计日志与工具审批记录
@@ -325,22 +390,23 @@ SmartKB/
 ├─ Directory.Packages.props    NuGet 包版本集中管理（CPM）
 ├─ NuGet.Config                仓库级 NuGet 包源
 ├─ aspire.config.json          Aspire CLI 的 AppHost 入口
-├─ hosting/SmartKB.AppHost     Aspire 17 编排：pgvector / API / Vite 与 Compose 发布
+├─ hosting/SmartKB.AppHost     Aspire 17.0.2 编排 pgvector、DbMigrator、API 和 Vite，支持 Compose 发布
 ├─ hosting/SmartKB.ServiceDefaults  API 共享的日志、指标、链路、服务发现与健康检查配置
 ├─ src/SmartKB.Abstractions    领域模型、端口与配置契约，零第三方包依赖
 │  └─ Domain/                 Entities（用户、角色、知识库、文档等）与 Enums
 ├─ src/SmartKB.Infrastructure  EF Core + Npgsql + pgvector、数据访问
 ├─ src/SmartKB.DbMigrator      EF 设计时工具、历史迁移与一次性数据库初始化
-├─ src/SmartKB.Application     业务服务（认证/用户/角色/知识库/文档/会话/观测/配置中心/审计/工具管理）
-│                              + IKbAccessGuard 对象级授权守卫 + ILdapDirectory 抽象
+├─ src/SmartKB.Application     应用层，包含对象级授权守卫 IKbAccessGuard 与 LDAP 契约
+│  ├─ Features/                CQRS 命令、查询、处理器与校验器
+│  └─ Services/                认证、用户、角色、会话、评测、配置与模型重建等服务
 ├─ src/SmartKB.AI              AI 层：解析(docx/pdf/xlsx/txt/md + OCR) / 切分 / Embedding / RAG 检索（元数据过滤、
 │                              RRF 融合、重排）/ 追问改写 / MAF 编排器 / 配置化工具（定义校验、HTTP 执行器、
 │                              动态 AIFunction、注册表）/ 运行时模型切换（SwitchableChatClient）
-├─ src/SmartKB.Api             宿主：JWT、11 组 Minimal API 端点、SignalR Hub、审计端点过滤器（组级挂载）、
+├─ src/SmartKB.Api             宿主：JWT、12 组 Minimal API 业务端点、SignalR Hub、审计端点过滤器（组级挂载）、
 │                              Health/ 分项探活、Gateway/ OpenAI 网关、Ldap/ 目录服务
 ├─ tests/SmartKB.Tests         xUnit v3 单元测试与回归测试
 ├─ tests/SmartKB.Hosting.Tests Aspire 真实服务启动、前端代理及健康检查测试
-├─ web/                        Vue 3.5.47 前端：Chat（问答）/ Admin（管理后台 8 个面板）/ Login
+├─ web/                        Vue 3.5.47 前端：Chat（问答）/ Admin（管理后台 9 个面板）/ Login
 │  ├─ package.json             pnpm 12.29.0 版本声明与安装检查
 │  ├─ pnpm-lock.yaml           前端依赖锁文件
 │  └─ pnpm-workspace.yaml      esbuild / vue-demi 构建脚本白名单 + 双架构原生依赖声明
@@ -350,15 +416,29 @@ SmartKB/
    └─ assets/                  项目横幅 banner.svg
 ```
 
-前端管理后台（`web/src/components/`）：`UsersPanel` 用户 · `RolesPanel` 角色 · `KbPanel` 知识库（文档上传/状态/字段 schema/库授权/文档授权）· `ToolsPanel` 工具注册表（参数/模板/试运行/调用授权/知识库范围）· `SettingsPanel` RAG 与模型配置 · `UsagePanel` AI 观测 · `AuditPanel` 审计日志 · `ApprovalPanel` 工具审批记录（批准/拒绝/超时/断开/撤销的结算结果）。后五个入口仅管理员可见（服务端同样强制）。
+[管理后台](web/src/views/Admin.vue) 按两组组织 [Vue 面板](web/src/components/)。
+
+- **基础管理**包括用户、角色与知识库。知识库面板提供文档上传、处理状态、元数据字段、库授权与文档白名单管理。用户与角色管理接口要求管理员权限。
+- **系统管理**仅管理员可见，包括工具注册表、AI 观测、检索评测、RAG 配置、审计日志和工具审批记录。
 
 ## 测试
+
+[SmartKB.Tests](tests/SmartKB.Tests) 按功能划分目录，命名空间与目录一致。
+
+| 测试范围 | 目录 |
+|---|---|
+| 身份、权限与网关 | `AccessControl`、`Gateway` |
+| 知识库、文档与检索评测 | `Documents`、`Retrieval` |
+| 模型与工具调用 | `Models`、`AgentTools` |
+| 审计、观测与数据库映射 | `Observability`、`Persistence` |
+| 架构边界与公共辅助代码 | `Architecture`、`Support` |
 
 使用 xUnit v3（`xunit.v3.mtp-off`，版本由 CPM 管理），目标框架保持 `net10.0`。选择官方无 MTP 变体以保留 VSTest、Visual Studio 测试发现和 Coverlet 覆盖率采集；测试项目按 v3 要求编译为可执行程序。
 
 ```bash
 dotnet test SmartKB.slnx
 dotnet test SmartKB.slnx --filter 'Category!=Hosting' # 不启动 Docker 与前端的快速回归
+dotnet test tests/SmartKB.Tests --filter 'FullyQualifiedName~SmartKB.Tests.Retrieval.' # 仅运行检索相关测试
 dotnet test SmartKB.slnx --collect:"XPlat Code Coverage"
 ```
 
