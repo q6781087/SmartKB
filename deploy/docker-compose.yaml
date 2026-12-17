@@ -1,5 +1,16 @@
 name: smartkb
 
+# 两个进程共用数据库连接和非密钥模型默认值，模型密钥仅注入 API。
+x-database-model: &database-model
+  ConnectionStrings__Default: "Host=db;Port=5432;GSS Encryption Mode=Disable;Database=${POSTGRES_DB:-smartkb};Username=${POSTGRES_USER:-smartkb};Password=${POSTGRES_PASSWORD}"
+  Llm__Chat__Mode: ${LLM_CHAT_MODE:-Online}
+  Llm__Chat__BaseUrl: ${LLM_CHAT_BASE_URL:-https://open.bigmodel.cn/api/paas/v4}
+  Llm__Chat__ChatModel: ${LLM_CHAT_MODEL:-glm-4.7}
+  Llm__Embedding__Mode: ${LLM_EMBEDDING_MODE:-Local}
+  Llm__Embedding__BaseUrl: ${LLM_EMBEDDING_BASE_URL:-http://host.docker.internal:11434/v1}
+  Llm__Embedding__EmbeddingModel: ${LLM_EMBEDDING_MODEL:-bge-m3}
+  Llm__Embedding__EmbeddingDims: ${LLM_EMBEDDING_DIMS:-1024}
+
 services:
   db:
     image: pgvector/pgvector:pg17
@@ -17,6 +28,18 @@ services:
       retries: 20
     restart: unless-stopped
 
+  migrations:
+    build:
+      context: ..
+      dockerfile: src/SmartKB.Migrations/Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+    environment:
+      <<: *database-model
+      SmartKB__AdminInitialPassword: ${ADMIN_INITIAL_PASSWORD:?请在 .env 中设置 ADMIN_INITIAL_PASSWORD}
+
   api:
     build:
       context: ..
@@ -25,21 +48,14 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      migrations:
+        condition: service_completed_successfully
     environment:
+      <<: *database-model
       ASPNETCORE_ENVIRONMENT: Production
-      ConnectionStrings__Default: "Host=db;Port=5432;Database=${POSTGRES_DB:-smartkb};Username=${POSTGRES_USER:-smartkb};Password=${POSTGRES_PASSWORD}"
       Jwt__SecretKey: ${JWT_SECRET_KEY:?请在 .env 中设置 JWT_SECRET_KEY（≥32字符）}
-      SmartKB__AdminInitialPassword: ${ADMIN_INITIAL_PASSWORD:?请在 .env 中设置 ADMIN_INITIAL_PASSWORD}
       SmartKB__FileStoragePath: /app/storage
-      # 非密钥字段仅兼容旧环境首次导入；运行时统一由 RAG 配置页面管理
-      Llm__Chat__Mode: ${LLM_CHAT_MODE:-Online}
-      Llm__Chat__BaseUrl: ${LLM_CHAT_BASE_URL:-https://open.bigmodel.cn/api/paas/v4}
-      Llm__Chat__ChatModel: ${LLM_CHAT_MODEL:-glm-4.7}
       Llm__Chat__ApiKey: ${LLM_CHAT_API_KEY:-}
-      Llm__Embedding__Mode: ${LLM_EMBEDDING_MODE:-Local}
-      Llm__Embedding__BaseUrl: ${LLM_EMBEDDING_BASE_URL:-http://host.docker.internal:11434/v1}
-      Llm__Embedding__EmbeddingModel: ${LLM_EMBEDDING_MODEL:-bge-m3}
-      Llm__Embedding__EmbeddingDims: ${LLM_EMBEDDING_DIMS:-1024}
       Llm__Embedding__ApiKey: ${LLM_EMBEDDING_API_KEY:-}
       # 外部 Rerank 密钥：只允许环境变量注入，禁止写入 appsettings / 代码库
       RAG__Rerank__Api__ApiKey: ${RERANK_API_KEY:-}

@@ -8,6 +8,11 @@ namespace SmartKB.Application.Services;
 /// <summary>只包含可持久化的非密钥模型字段，绝不序列化 LlmOptions。</summary>
 public static class ModelConfiguration
 {
+    internal const string ImportMarker = "system.model-configuration-migrated-v1";
+
+    public static Task<bool> IsInitializedAsync(ISettingsStore settings, CancellationToken ct = default) =>
+        settings.AnyAsync(ImportMarker, ct);
+
     public static Dictionary<string, JsonElement> Values(LlmRuntimeSettings s) => new()
     {
         ["llm.chat.mode"] = JsonSerializer.SerializeToElement(s.ChatMode),

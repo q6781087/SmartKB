@@ -104,8 +104,11 @@ public class ModelManagementTests
                 ("llm.chat.model", "aspire-chat"), ("llm.embedding.model", "aspire-embed"),
                 ("llm.embedding.api_key", "DO-NOT-IMPORT")))
         }).Build();
-        var migration = new ModelConfigurationMigration(new SettingsStore(db), Baseline(), config);
+        var store = new SettingsStore(db);
+        var migration = new ModelConfigurationMigration(store, Baseline(), config);
+        Assert.False(await ModelConfiguration.IsInitializedAsync(store, Ct));
         await migration.RunAsync(Ct);
+        Assert.True(await ModelConfiguration.IsInitializedAsync(store, Ct));
         await migration.RunAsync(Ct);
         var values = await db.Settings.ToListAsync(Ct);
         Assert.Equal("\"page-chat\"", values.Single(s => s.Key == "llm.chat.model").ValueJson);

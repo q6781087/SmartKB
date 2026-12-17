@@ -19,7 +19,8 @@ using SmartKB.Domain.Entities;
 using SmartKB.Domain.Enums;
 using SmartKB.Infrastructure;
 using SmartKB.Abstractions.Configuration;
-using SmartKB.Application.Services;
+using SmartKB.Migrations;
+using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 
 namespace SmartKB.Hosting.Tests;
@@ -42,8 +43,7 @@ public class ModelManagementHostingTests(AppHostFixture fixture)
         try
         {
             var connection = new NpgsqlConnectionStringBuilder(connectionString) { Database = databaseName, Pooling = false };
-            var options = new DbContextOptionsBuilder<SmartKbDbContext>()
-                .UseNpgsql(connection.ConnectionString, o => o.UseVector()).Options;
+            var options = DatabaseMigrator.Options(connection.ConnectionString);
             await using var db = new SmartKbDbContext(options);
             await db.GetService<IMigrator>().MigrateAsync("20261202205000_AddToolApprovalLogs", ct);
             await db.Database.OpenConnectionAsync(ct);
@@ -57,14 +57,32 @@ public class ModelManagementHostingTests(AppHostFixture fixture)
                 Embedding = Enumerable.Repeat(0.1f, 1024).ToArray() };
             db.Chunks.Add(chunk);
             await db.SaveChangesAsync(ct);
-            await db.Database.MigrateAsync(ct);
-            var baseline = new LlmOptions { Embedding = new() { EmbeddingModel = "before-upgrade", ApiKey = "not-persisted" } };
-            var migration = new ModelConfigurationMigration(
-                new SmartKB.Infrastructure.Persistence.SettingsStore(db), baseline,
-                new ConfigurationBuilder().Build());
+            var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:Default"] = connection.ConnectionString,
+                ["Llm:Embedding:EmbeddingModel"] = "before-upgrade",
+                ["Llm:Embedding:ApiKey"] = "not-persisted"
+            }).Build();
+            var migration = new DatabaseMigrator(config, NullLogger<DatabaseMigrator>.Instance);
+            // 缺少初始密码时失败，不得留下部分种子。修正配置后允许两个迁移进程同时重试。
+            await Assert.ThrowsAsync<InvalidOperationException>(() => migration.RunAsync(ct));
+            Assert.False(await db.Roles.AnyAsync(ct));
+            config["SmartKB:AdminInitialPassword"] = AppHostFixture.AdminPassword;
+            await Task.WhenAll(migration.RunAsync(ct), migration.RunAsync(ct));
+            var adminUser = await db.Users.SingleAsync(ct);
+            var originalHash = adminUser.PasswordHash;
+            Assert.Equal(3, await db.Roles.CountAsync(ct));
+            Assert.True(adminUser.IsAdmin);
+            adminUser.IsAdmin = false;
+            await db.SaveChangesAsync(ct);
+            db.ChangeTracker.Clear();
+            config["Llm:Embedding:EmbeddingModel"] = "changed-deployment-default";
+            config["SmartKB:AdminInitialPassword"] = Guid.NewGuid().ToString();
             await migration.RunAsync(ct);
-            baseline.Embedding.EmbeddingModel = "changed-deployment-default";
-            await migration.RunAsync(ct);
+            var repaired = await db.Users.SingleAsync(ct);
+            Assert.True(repaired.IsAdmin);
+            Assert.Equal(originalHash, repaired.PasswordHash);
+            Assert.Empty(await db.Database.GetPendingMigrationsAsync(ct));
             Assert.Equal("\"page-chat\"", (await db.Settings.FindAsync(["llm.chat.model"], ct))!.ValueJson);
             Assert.Equal("\"before-upgrade\"", (await db.Settings.FindAsync(["llm.embedding.model"], ct))!.ValueJson);
             var preserved = await db.Chunks.AsNoTracking().SingleAsync(ct);

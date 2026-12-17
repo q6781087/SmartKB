@@ -24,7 +24,6 @@ public static class DependencyInjection
         // 运行时配置中心：缓存为 Singleton，服务本身 Scoped（依赖 DbContext）。
         // 先注册 IRagSettingsProvider / ILlmSettingsProvider，AI 层的 TryAddSingleton 不会覆盖它们。
         services.AddSingleton<SettingsCache>();
-        services.AddScoped<ModelConfigurationMigration>();
         services.AddScoped<EmbeddingRebuildService>();
         services.AddHostedService<EmbeddingRebuildHost>();
         services.AddScoped<SettingsService>();

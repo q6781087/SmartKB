@@ -287,12 +287,14 @@ const VIEWS = {
     ]},
     {label:"08   基础设施   /   SmartKB.Infrastructure · 同一请求内共享工作单元", items:[
       {id:"storeports",label:"Scoped Stores",sub:"Scoped 共享同一工作单元",c:"green",file:"src/SmartKB.Infrastructure/DependencyInjection.cs",desc:"同一作用域内所有 Store 复用同一 DbContext，任一 Store 的 SaveChangesAsync 提交全部挂起变更，与改造前语义一致。",tags:["端口","工作单元"]},
-      {id:"ef",label:"SmartKbDbContext",sub:"EF Core · Npgsql · pgvector",c:"gray",file:"src/SmartKB.Infrastructure/SmartKbDbContext.cs",desc:"float[] 到 vector 的 ValueConverter、HNSW 余弦索引、全文表达式 GIN 索引。InMemory 供单测使用且忽略向量列。",tags:["ORM"]},
-      {id:"pg",label:"PostgreSQL 17 + pgvector",sub:"业务表 + 向量 + GIN",c:"teal",file:"deploy/docker-compose.yaml",desc:"kb_documents / kb_chunks / kb_ledger_rows / kb_permissions / kb_document_grants / chat_* / sys_settings / ai_invocation_logs / sys_audit_logs / sys_agent_tools。",tags:["数据层"]},
+      {id:"ef",label:"SmartKbDbContext",sub:"EF Core · Npgsql",c:"gray",file:"src/SmartKB.Infrastructure/SmartKbDbContext.cs",desc:"float[] 到 vector 的 ValueConverter、HNSW 余弦索引、全文表达式 GIN 索引。InMemory 供单测使用且忽略向量列。",tags:["ORM"]},
+      {id:"pg",label:"PostgreSQL 17",sub:"pgvector · HNSW · GIN",c:"teal",file:"deploy/docker-compose.yaml",desc:"kb_documents / kb_chunks / kb_ledger_rows / kb_permissions / kb_document_grants / chat_* / sys_settings / ai_invocation_logs / sys_audit_logs / sys_agent_tools。",tags:["数据层"]},
+      {id:"migrator",label:"SmartKB.Migrations",sub:"EF 迁移 · 初始化",c:"purple",file:"src/SmartKB.Migrations/DatabaseMigrator.cs",desc:"一次性数据库升级入口。与 API 共用 Infrastructure 的映射，启动迁移、默认数据初始化与配置导入。",tags:["运维"]},
       {id:"filestore",label:"文件存储",sub:"/app/storage",c:"teal",file:"deploy/docker-compose.yaml",desc:"上传文档落盘的持久卷，队列记录文档 ID 而非文件内容。Api 不直接对外暴露文件系统。",tags:["存储"]},
-      {id:"observe",label:"ServiceDefaults",sub:"Serilog · OTel · 服务发现",c:"gray",file:"hosting/SmartKB.ServiceDefaults/Extensions.cs",desc:"统一日志、指标、链路与服务发现，暴露 /health/ready 与 /alive。OTLP 端点可选，Npgsql 埋点在 Api 层单独补充。",tags:["可观测性"]}
+      {id:"observe",label:"ServiceDefaults",sub:"Serilog · OTel",c:"gray",file:"hosting/SmartKB.ServiceDefaults/Extensions.cs",desc:"统一日志、指标、链路与服务发现，暴露 /health/ready 与 /alive。OTLP 端点可选，Npgsql 埋点在 Api 层单独补充。",tags:["可观测性"]}
     ]}
   ], [
+    ["upgrade","数据库升级","migrator pg","ef pg"],
     ["manage","修改知识库","vue axios nginx jwt endpoints","kb sender kbsvc guard write","storeports ef pg"],
     ["service","用户管理","vue axios nginx jwt endpoints","users user userstore","storeports ef pg"],
     ["evaluation","检索评测","vue axios nginx jwt endpoints","evalPanel evalApi evalService evalRunner","evalService evalStore","storeports ef pg"],
@@ -450,20 +452,22 @@ const VIEWS = {
 
   deployment: makeView("部署拓扑",
     "生产环境仍由 Nginx 同源反代。HandlerR 在 API 进程内分发请求，沿用原有的数据库、存储卷和部署方式。\n\n开发环境由 Aspire 编排。生产环境的 /health 与开发就绪探针 /health/ready 用途不同。", [
-    {label:"01   开发环境   /   Aspire 17.0.1 · AppHost 编排资源", items:[
-      {id:"d0",label:"AppHost",sub:"编排数据库、API 和 Vite",c:"blue",file:"hosting/SmartKB.AppHost/AppHost.cs",desc:"Aspire 编排 pgvector 数据库、API 与 Vite 前端。支持 User Secrets、参数注入与 Compose 发布。",tags:["开发"]},
+    {label:"01   开发环境   /   Aspire 17.0.2 · AppHost 编排资源", items:[
+      {id:"d0",label:"AppHost",sub:"编排迁移、API 和 Vite",c:"blue",file:"hosting/SmartKB.AppHost/AppHost.cs",desc:"Aspire 启动 pgvector 数据库，迁移完成后启动 API 与 Vite 前端。支持 User Secrets、参数注入与 Compose 发布。",tags:["开发"]},
       {id:"d1",label:"pgvector 容器",sub:"pg17 + 卷 / Ephemeral",c:"teal",file:"hosting/SmartKB.AppHost/AppHost.cs",desc:"WithImage pgvector/pg17，健康检查 pg_isready。非 ephemeral 时挂载 smartkb-aspire-pgdata。",tags:["开发"]},
-      {id:"d3",label:"dotnet api",sub:"http profile · /health/ready",c:"blue",file:"hosting/SmartKB.AppHost/AppHost.cs",desc:"注入连接串、JWT、管理员初始密码与 LLM 密钥。等待数据库就绪后启动，并配置 /health/ready 健康检查。",tags:["开发"]},
+      {id:"d-migrate",label:"SmartKB.Migrations",sub:"WaitForCompletion",c:"purple",file:"src/SmartKB.Migrations/Program.cs",desc:"仅迁移进程接收初始管理员密码和旧模型参数，迁移失败时不启动 API。",tags:["开发"]},
+      {id:"d3",label:"dotnet api",sub:"http profile · /health/ready",c:"blue",file:"hosting/SmartKB.AppHost/AppHost.cs",desc:"注入连接串、JWT 与 LLM 密钥。等待数据库迁移成功后启动，并配置 /health/ready 健康检查。",tags:["开发"]},
       {id:"d2",label:"Vite 8.4.2",sub:"Vue 3.5 · 开发代理",c:"blue",file:"hosting/SmartKB.AppHost/AppHost.cs",desc:"前端资源由 Vite 启动并引用 API 端点，Dashboard 暴露 web 入口。",tags:["开发"]}
     ]},
     {label:"02   生产访问   /   Docker Compose · 仅 web 对外映射端口", items:[
       {id:"p-browser",label:"浏览器",sub:"http://host:${WEB_PORT:-80}",c:"blue",file:"deploy/docker-compose.yaml",desc:"外部唯一入口。生产默认 80 端口，可用 WEB_PORT 覆盖。",tags:["入口"]},
       {id:"p-web",label:"web · Nginx :80",sub:"/api/ · /hubs/ · /v1/ · /health",c:"blue",file:"web/nginx.conf",desc:"托管静态资源。反代 /api/、/hubs/（WebSocket）、/v1/（SSE 不缓冲）和精确路径 /health。",tags:["生产"]},
-      {id:"p-api",label:"api · .NET 10 :8080",sub:"JWT · 迁移 + 种子",c:"purple",file:"src/SmartKB.Api/Program.cs",desc:"容器启动时自动应用 EF Core 迁移并初始化角色与管理员。数据库与 API 端口默认不映射宿主机。",tags:["生产","核心"]},
+      {id:"p-api",label:"api · .NET 10 :8080",sub:"JWT · 只读初始化检查",c:"purple",file:"src/SmartKB.Api/Program.cs",desc:"等待 migrations 成功退出，启动时检查配置导入标记。数据库与 API 端口默认不映射宿主机。",tags:["生产","核心"]},
       {id:"p-db",label:"db · pgvector:pg17",sub:"内部 :5432",c:"teal",file:"deploy/docker-compose.yaml",desc:"pgdata 卷持久化。api 通过 Host=db 连接串访问，健康检查 pg_isready，depends_on 等其 healthy。",tags:["生产","数据"]}
     ]},
     {label:"03   部署与运维   /   api 挂载存储卷，敏感值从环境变量注入", items:[
-      {id:"p-ops",label:"重新发布",sub:"dotnet run --file deploy/publish.cs",c:"gray",file:"deploy/publish.cs",desc:"Release 构建 → 打包 → 上传 → 备份远端 .env 与数据库 → 替换源码 → 重建指定服务。支持 api / web / 全量与 dry-run。",tags:["运维"]},
+      {id:"p-ops",label:"重新发布",sub:"deploy/publish.cs",c:"gray",file:"deploy/publish.cs",desc:"Release 构建 → 打包 → 上传 → 备份远端 .env 与数据库 → 替换源码 → 重建指定服务。支持 api / web / 全量与 dry-run。",tags:["运维"]},
+      {id:"p-migrate",label:"migrations",sub:"成功退出后启动 API",c:"purple",file:"src/SmartKB.Migrations/DatabaseMigrator.cs",desc:"数据库就绪后运行一次。PostgreSQL 会话锁覆盖 EF 迁移、种子和旧模型配置导入。失败时退出码非零。",tags:["生产","运维"]},
       {id:"p-env",label:".env 环境变量",sub:"密钥唯一来源",c:"coral",file:"deploy/.env.example",desc:"POSTGRES_PASSWORD、JWT_SECRET_KEY、ADMIN_INITIAL_PASSWORD 必填。LLM/网关/LDAP/OCR/Rerank 密钥只从环境变量注入。",tags:["配置","安全"]},
       {id:"p-storage",label:"kbstorage 卷",sub:"/app/storage",c:"teal",file:"deploy/docker-compose.yaml",desc:"上传文档的文件持久化卷，挂载到 api 容器。单实例默认，多实例需调整共享存储与容器名。",tags:["存储"]},
       {id:"p-health",label:"分项健康 / 就绪",sub:"/health · /health/ready",c:"green",file:"src/SmartKB.Api/Health/HealthProbe.cs",desc:"/health 检查 database、pgvector、storage、llm 四分项。unhealthy 返回 503，degraded 返回 200 避免误重启。",tags:["运维"]}
@@ -482,8 +486,8 @@ const VIEWS = {
     ]}
   ], [
     ["access","生产请求","p-browser p-web p-api p-db","p-api p-storage"],
-    ["dev","开发资源","d0 d1","d3","d2"],
-    ["ops","部署与运维","p-ops","build","p-net","p-env","p-api p-storage","p-health"],
+    ["dev","开发资源","d0 d1 d-migrate d3 d2"],
+    ["ops","部署与运维","p-ops p-migrate","build","p-net","p-env","p-api p-storage","p-health"],
     ["ext","外部集成","p-api","x-llm","x-rerank","x-tools","x-ldap","otel x-otlp"]
   ], ["otel>x-otlp"])
 };

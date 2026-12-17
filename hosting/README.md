@@ -1,15 +1,15 @@
 # Aspire 17 开发与部署
 
-`SmartKB.AppHost` 统一编排 PostgreSQL 17（pgvector）、SmartKB API 和 Vue/Vite 前端；`SmartKB.ServiceDefaults` 由 API 引用，统一日志、指标、链路、服务发现与基础健康检查。两者均使用 `net10.0`，NuGet 版本由根目录 `Directory.Packages.props` 管理。
+`SmartKB.AppHost` 统一编排 PostgreSQL 17（pgvector）、SmartKB.Migrations、SmartKB API 和 Vue/Vite 前端；`SmartKB.ServiceDefaults` 由 API 引用，统一日志、指标、链路、服务发现与基础健康检查。两者均使用 `net10.0`，NuGet 版本由根目录 `Directory.Packages.props` 管理。
 
 ## 环境要求
 
 - .NET 10 SDK 与运行时。
-- Aspire CLI `17.0.1`，运行 `aspire --version` 检查版本。
+- Aspire CLI `17.0.2`，运行 `aspire --version` 检查版本。
 - 已启动的 Docker Desktop（Linux 容器）。
 - Node.js 22 或 24，以及 PATH 中的 pnpm `12.29.0`。
 
-AppHost 使用普通 `Microsoft.NET.Sdk` 和五个 `17.0.1` 的 Aspire 包：`Aspire.Hosting.AppHost`、`Aspire.Hosting.Dotnet`、`Aspire.Hosting.JavaScript`、`Aspire.Hosting.PostgreSQL`、`Aspire.Hosting.Docker`。宿主测试同样引用 `17.0.1` 的 `Aspire.Hosting.Testing`。无需已弃用的 `Aspire.AppHost.Sdk`。
+AppHost 使用普通 `Microsoft.NET.Sdk` 和五个 `17.0.2` 的 Aspire 包：`Aspire.Hosting.AppHost`、`Aspire.Hosting.Dotnet`、`Aspire.Hosting.JavaScript`、`Aspire.Hosting.PostgreSQL`、`Aspire.Hosting.Docker`。宿主测试同样引用 `17.0.2` 的 `Aspire.Hosting.Testing`。无需已弃用的 `Aspire.AppHost.Sdk`。
 
 ## 启动
 
@@ -31,11 +31,13 @@ aspire run
 
 AppHost 自动执行 `pnpm install --frozen-lockfile` 后启动 Vite，并注入动态 API 地址。直接运行 `pnpm -C web run dev` 仍使用默认的 `localhost:5219`。`/api`、`/hubs`（包含 WebSocket）、`/v1`、`/health` 的开发代理使用同一 API 地址。
 
+数据库健康后启动 `migrations`，成功退出再启动 `api` 和 `web`。若迁移退出码非零，先检查迁移日志及配置，修正后重新启动。管理员初始密码只注入迁移程序，JWT 和模型密钥只注入 API。
+
 JWT 和管理员密码未设置时会生成随机值并持久化到 AppHost 的本机 User Secrets；数据库密码同样应保持稳定。修改管理员初始密码只影响空库初始化，不会重置已有账号。
 
 登录管理后台 → RAG 配置 → 模型，分别配置对话和嵌入的 Local/Online、服务地址、模型名称。向量维度固定为 1024；页面只显示密钥是否已配置，不存储或回显密钥。Aspire 不再提供 `chat-mode`、`chat-base-url`、`chat-model`、`embedding-mode`、`embedding-base-url`、`embedding-model`、`embedding-dims` 七个参数资源。
 
-升级时不要先删除旧持久参数。AppHost 仍读取这些旧 `Parameters:*` 值，作为一次性迁移输入传给 API；首次启动只导入数据库中缺失的模型字段，已有页面配置优先。迁移标记写入后，后续启动不再覆盖数据库配置。旧的直接 API 环境变量和 Compose 环境文件也只作为首次迁移输入。完成后可移除旧的七个持久参数，保留密钥。
+升级时不要先删除旧持久参数。AppHost 仍读取这些旧 `Parameters:*` 值，作为一次性迁移输入传给 `migrations`；首次启动只导入数据库中缺失的模型字段，已有页面配置优先。迁移标记写入后，后续启动不再覆盖数据库配置。旧的直接 API 环境变量和 Compose 环境文件也只作为首次迁移输入。完成后可移除旧的七个持久参数，保留密钥。
 
 已有向量时，修改嵌入配置先保存为“待应用”，点击“重建并应用”后后台按批生成暂存向量，完成后通过事务统一替换向量并激活模型；旧分块 ID、引用、授权不变。失败保留旧模型与向量，可从已完成批次重试；进程重启自动恢复 queued/running 任务。重建期间上传和删除会在最终切换前核对，正在进行的查询/入库与切换通过 PostgreSQL 锁协调。恢复默认值同样走重建检查。不要让旧版本 API 与新版本 API 混合运行。
 
@@ -65,7 +67,7 @@ JWT 和管理员密码未设置时会生成随机值并持久化到 AppHost 的�
 aspire publish --output-path artifacts/aspire
 ```
 
-生成的 `artifacts/aspire/docker-compose.yaml` 包含 PostgreSQL、API、Nginx 前端和 Dashboard；`.env` 包含参数及镜像占位项。`publish` 只生成配置，不构建镜像、不启动服务。
+生成的 `artifacts/aspire/docker-compose.yaml` 包含 PostgreSQL、一次性迁移服务、API、Nginx 前端和 Dashboard；`.env` 包含参数及镜像占位项。`publish` 只生成配置，不构建镜像、不启动服务。
 
 通过 Aspire 构建并部署到本机 Docker：
 
@@ -76,9 +78,10 @@ aspire deploy --output-path artifacts/aspire
 也可以自行构建镜像，再填写生成目录 `.env` 中的镜像、数据库、JWT、管理员及模型密钥占位项。模式、端点、模型名称在启动后的 RAG 配置页面管理：
 
 ```powershell
+docker build -f src/SmartKB.Migrations/Dockerfile -t smartkb-migrations:local .
 docker build -f src/SmartKB.Api/Dockerfile -t smartkb-api:local .
 docker build -t smartkb-web:local web
-# 编辑 artifacts/aspire/.env：API_IMAGE=smartkb-api:local，WEB_IMAGE=smartkb-web:local 等
+# 编辑 artifacts/aspire/.env：MIGRATIONS_IMAGE=smartkb-migrations:local，API_IMAGE=smartkb-api:local，WEB_IMAGE=smartkb-web:local 等
 docker compose --env-file artifacts/aspire/.env -f artifacts/aspire/docker-compose.yaml config --quiet
 docker compose --env-file artifacts/aspire/.env -f artifacts/aspire/docker-compose.yaml up -d
 docker compose --env-file artifacts/aspire/.env -f artifacts/aspire/docker-compose.yaml port web 80

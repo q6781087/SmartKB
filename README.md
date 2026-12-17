@@ -4,7 +4,7 @@
 
 可私有化交付的企业知识库智能问答系统：上传文档、配置字段与权限，提供带出处的智能问答与 Excel 台账查询。基于 .NET 10 + Microsoft Agent Framework + PostgreSQL（pgvector）构建，前端使用 Vue 3.5.47，包管理统一使用 pnpm 12.29.0。
 
-> API 启动时自动应用 EF Core 迁移并初始化角色与管理员。部署细节见 [部署文档](deploy/部署文档.md)，更新部署见 [重新发布手册](deploy/重新发布手册.md)；测试结果以当前版本执行 `dotnet test SmartKB.slnx` 的输出为准。
+> 数据库就绪后，Aspire 和 Compose 自动运行 `SmartKB.Migrations`，退出码为 0 才启动 API。部署细节见 [部署文档](deploy/部署文档.md)，更新部署见 [重新发布手册](deploy/重新发布手册.md)；测试结果以当前版本执行 `dotnet test SmartKB.slnx` 的输出为准。
 
 ## 功能特性
 
@@ -53,7 +53,7 @@
 | 前端 | Vue 3.5.47 + Vite 8.4.2 + Element Plus + SignalR client + Pinia，Markdown 渲染经 DOMPurify 消毒 |
 | 前端包管理 | pnpm 12.29.0，`packageManager` 与安装脚本检查版本，`pnpm-lock.yaml` 锁定依赖 |
 | 日志/监控 | Serilog（结构化 + TraceId）+ OpenTelemetry（OTLP 可选导出） |
-| 部署 | Docker Compose（db + api + web 三容器） |
+| 部署 | Docker Compose（db、api、web 常驻，migrations 一次性运行） |
 
 **LLM 双模式**：Chat 与 Embedding 各自独立配置，模式只有 `Local`（本地 OpenAI 兼容服务，如 Ollama / Foundry Local）与 `Online`（在线 OpenAI 兼容接口，如智谱 / Agnes）。两块结构对称：`Mode` + `BaseUrl` + 模型名 + `ApiKey`；Local 的 Key 可留空，Online 必填。
 
@@ -74,10 +74,10 @@
                               pgvector + 业务表            (可选 Rerank / OCR)
 ```
 
-分层原则：Clean Architecture 简化版。真实项目引用只有一个方向（取自各 `*.csproj` 的 `ProjectReference`）：`Domain`（零依赖）← `Abstractions` ← `Application` / `Infrastructure` / `AI`（三者互不引用）；`Api` 是唯一组合根，引用全部内层并负责装配。
+分层原则：Clean Architecture 简化版。真实项目引用只有一个方向（取自各 `*.csproj` 的 `ProjectReference`）：`Domain`（零依赖）← `Abstractions` ← `Application` / `Infrastructure` / `AI`（三者互不引用）；`Api` 负责业务服务装配，独立执行项目 `Migrations` 引用 Application 和 Infrastructure，两个入口互不引用。
 
 - 端口与配置契约集中在 `Abstractions`：`IRagSettingsProvider` / `ILlmSettingsProvider`、各聚合 Store 接口、`IEmbeddingProvider`、`Citation`。AI 与 Application 都只依赖它，彼此不反向引用。
-- EF Core 与 Pgvector 只在 `Infrastructure`：原生 SQL（向量检索、队列认领、台账查询）与 `Pgvector.Vector` 的构造都在 Store 实现内，向量以 `float[]` 过界；`Api` 只保留 `Microsoft.EntityFrameworkCore.Design` 供 `dotnet ef` 生成迁移，代码不触碰 `SmartKbDbContext`。
+- `Infrastructure` 保留数据库映射、Store、原生 SQL 及 pgvector 类型转换。`SmartKB.Migrations` 独立管理 EF 设计时工厂、迁移、模型快照和种子数据。API 启动只读检查首次配置导入标记，数据库升级由部署流程保证。
 - 写操作权限在 Application 服务层强制，端点只做角色粗筛；审计与探活属于宿主能力，放在 Api 层，业务服务零侵入。
 
 **问答数据流**：
@@ -106,7 +106,7 @@ SignalR Ask(sessionId, kbIds, question)
 
 ### Aspire 统一开发入口
 
-`hosting/SmartKB.AppHost` 使用 Aspire `17.0.1` 统一启动 pgvector 数据库、API 和 Vue/Vite 前端；`hosting/SmartKB.ServiceDefaults` 为 API 提供日志、指标、链路、服务发现与基础健康检查。需要 .NET 10 SDK、Aspire CLI `17.0.1`、Docker、Node.js 和 pnpm `12.29.0`。
+`hosting/SmartKB.AppHost` 使用 Aspire `17.0.2` 统一启动 pgvector 数据库、迁移程序、API 和 Vue/Vite 前端；`hosting/SmartKB.ServiceDefaults` 为 API 提供日志、指标、链路、服务发现与基础健康检查。需要 .NET 10 SDK、Aspire CLI `17.0.2`、Docker、Node.js 和 pnpm `12.29.0`。
 
 先按 [Aspire 开发与部署说明](hosting/README.md) 配置本机 User Secrets，再从仓库根目录执行：
 
@@ -145,12 +145,21 @@ NuGet 包版本统一在根目录 `Directory.Packages.props` 中管理（CPM）�
 前端仅维护 `web/pnpm-lock.yaml`。安装依赖使用 `pnpm -C web install --frozen-lockfile`，新增依赖使用 `pnpm -C web add <包名>` 并提交锁文件；安装检查会拒绝其他包管理器或 pnpm 版本。
 
 ```powershell
-# 1. 启动本地开发数据库（密码仅用于本地开发）
-docker run -d --name smartkb-pg -p 5432:5432 -e POSTGRES_DB=smartkb -e POSTGRES_USER=smartkb -e POSTGRES_PASSWORD=smartkb pgvector/pgvector:pg17
+# 1. 启动本地开发数据库
+$env:POSTGRES_PASSWORD = Read-Host '本地数据库密码' -MaskInput
+docker run -d --name smartkb-pg -p 127.0.0.1:5432:5432 -e POSTGRES_DB=smartkb -e POSTGRES_USER=smartkb -e POSTGRES_PASSWORD pgvector/pgvector:pg17
+Remove-Item Env:POSTGRES_PASSWORD
 ```
 
 ```powershell
-# 2. 终端一：按 Chat / Embedding 各自的 Mode 注入密钥并运行 API（请替换占位值）
+# 2. 终端一，数据库就绪后执行。首次运行前通过环境变量提供初始管理员密码。
+$env:ConnectionStrings__Default = Read-Host 'PostgreSQL 连接串' -MaskInput
+$env:SmartKB__AdminInitialPassword = Read-Host '管理员初始密码' -MaskInput
+dotnet run --project src/SmartKB.Migrations
+if ($LASTEXITCODE -ne 0) { throw '数据库升级失败' }
+Remove-Item Env:SmartKB__AdminInitialPassword
+
+# 再为 API 注入所需密钥（请替换占位值）
 $env:Llm__Chat__ApiKey = '<对话模型密钥>'
 $env:Llm__Embedding__ApiKey = '<嵌入模型密钥>'
 dotnet run --project src/SmartKB.Api --launch-profile http
@@ -166,7 +175,20 @@ pnpm -C web run dev
 # 打开 http://localhost:5173
 ```
 
-`http` 启动配置使用 `Development` 环境，本地数据库连接与管理员初始密码来自 `appsettings.Development.json`（空库管理员为 `admin` / `SmartKB@2026`）。仓库根目录 `.env` 由 Docker Compose 读取，`dotnet run` 不会自动加载；直接运行 API 时用 `ConnectionStrings__Default`、`Llm__Chat__ApiKey`、`Llm__Embedding__ApiKey` 注入连接串和密钥。模式、地址及模型名称统一在 RAG 配置页面管理；旧的非密钥模型环境变量只用于首次导入。Aspire 托管时管理员密码由 `admin-password` 参数提供，并覆盖上述开发默认密码。
+以上命令使用 PowerShell 7.1 或更新版本。迁移程序与 API 应连接同一个已创建的数据库。仓库根目录 `.env` 由 Compose 读取，直接运行时请自行注入环境变量。旧的非密钥模型参数只在迁移程序首次导入时使用。已有管理员密码不会被重置。
+
+#### EF Core 迁移维护
+
+从仓库根目录执行。设计时优先读取 `ConnectionStrings__Default`，兼容 `SMARTKB_CONNECTION`，未设置时仅支持离线操作。生成新迁移时沿用历史命名空间和目录。
+
+```powershell
+dotnet ef migrations list --no-connect --project src/SmartKB.Migrations
+dotnet ef migrations has-pending-model-changes --project src/SmartKB.Migrations
+dotnet ef migrations add AddFeature --project src/SmartKB.Migrations --namespace SmartKB.Infrastructure.Migrations --output-dir Migrations
+dotnet ef migrations script --idempotent --project src/SmartKB.Migrations --output artifacts/migration.sql
+```
+
+SQL 脚本仅覆盖 EF 迁移。即使已由 DBA 应用 SQL，也需运行同版本的 `SmartKB.Migrations` 完成角色、管理员及旧配置初始化。每次升级前先备份数据库。
 
 前端生产构建验证：`pnpm -C web run build`，产物位于 `web/dist/`。
 
@@ -255,7 +277,7 @@ Key 绑定真实服务账号（权限完全按该账号计算，**切勿绑 admi
 |------|----------|------|
 | 数据库 | `POSTGRES_PASSWORD`（compose） | 连接串由 compose 组装；本地开发用 `ConnectionStrings__Default` |
 | JWT 密钥 | `JWT_SECRET_KEY`（Compose）/ `Jwt__SecretKey`（直接运行 API） | ≥32 字符；生产环境用环境变量注入 |
-| 管理员初始密码 | `ADMIN_INITIAL_PASSWORD`（Compose）/ `SmartKB__AdminInitialPassword`（直接运行 API） | 仅用于空库初始化，首次部署后必须修改 |
+| 管理员初始密码 | `ADMIN_INITIAL_PASSWORD`（Compose）/ `SmartKB__AdminInitialPassword`（直接运行迁移程序） | 仅用于空库初始化，首次部署后必须修改 |
 | LLM Chat | 页面「RAG 配置 → 模型」；密钥 `LLM_CHAT_API_KEY`（Compose） | Aspire 用 `chat-api-key`；对话参数保存后对新请求生效 |
 | LLM Embedding | 页面「RAG 配置 → 模型」；密钥 `LLM_EMBEDDING_API_KEY`（Compose） | Aspire 用 `embedding-api-key`；固定 1024 维，已有向量时需重建并应用 |
 | 外部 Rerank | `RERANK_API_KEY` 等 | 选填；未配置或失败自动降级启发式 |
@@ -306,7 +328,8 @@ SmartKB/
 ├─ hosting/SmartKB.ServiceDefaults  API 共享的日志、指标、链路、服务发现与健康检查配置
 ├─ src/SmartKB.Domain          用户/角色/知识库/文档/会话/观测/审计/工具/授权等实体与枚举
 ├─ src/SmartKB.Abstractions    端口与配置契约（Store / Embedding / 设置提供者 / Citation），零第三方包依赖
-├─ src/SmartKB.Infrastructure  EF Core + Npgsql + pgvector、12 个迁移、种子（含启动自愈）
+├─ src/SmartKB.Infrastructure  EF Core + Npgsql + pgvector、数据访问
+├─ src/SmartKB.Migrations      EF 设计时工具、历史迁移与一次性数据库初始化
 ├─ src/SmartKB.Application     业务服务（认证/用户/角色/知识库/文档/会话/观测/配置中心/审计/工具管理）
 │                              + IKbAccessGuard 对象级授权守卫 + ILdapDirectory 抽象
 ├─ src/SmartKB.AI              AI 层：解析(docx/pdf/xlsx/txt/md + OCR) / 切分 / Embedding / RAG 检索（元数据过滤、

@@ -78,7 +78,7 @@ public sealed class AppHostFixture : IAsyncLifetime
             if (App is not null)
             {
                 var logs = App.Services.GetRequiredService<ResourceLoggerService>();
-                foreach (var resource in new[] { "postgres", "api", "web" })
+                foreach (var resource in new[] { "postgres", "migrations", "api", "web" })
                 {
                     using var logTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
                     try

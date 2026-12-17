@@ -5,11 +5,6 @@
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
     <!-- 直接固定修复版本，避免 JwtBearer 传递引入易受攻击的 Microsoft.Bcl.Cryptography 10.0.2。 -->
     <PackageReference Include="Microsoft.Bcl.Cryptography" />
-    <!-- EF Core 设计时工具：migrations add / has-pending-model-changes 需要从启动项目加载 -->
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-      <PrivateAssets>all</PrivateAssets>
-    </PackageReference>
     <PackageReference Include="Npgsql.OpenTelemetry" />
     <!-- 可观测性装配（OTLP 导出、AspNetCore/Http 埋点）统一由 SmartKB.ServiceDefaults 负责，
          本层只额外注册 Npgsql 埋点，故 OTel 相关包不再重复声明 -->

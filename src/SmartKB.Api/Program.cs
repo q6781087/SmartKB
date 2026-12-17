@@ -5,6 +5,7 @@ using Npgsql;
 using OpenTelemetry.Trace;
 using Serilog;
 using SmartKB.Abstractions.Auth;
+using SmartKB.Abstractions.Persistence;
 using SmartKB.AI;
 using SmartKB.Api;
 using SmartKB.Api.ApiDocs;
@@ -123,13 +124,12 @@ builder.Services.AddCors(opt => opt.AddDefaultPolicy(p =>
 
 var app = builder.Build();
 
-// ---------- 启动初始化：迁移 + 种子 ----------
-using (var scope = app.Services.CreateScope())
+// 直接运行 API 时也在后台任务启动前检查首次初始化标记。版本升级由部署编排负责。
+await using (var scope = app.Services.CreateAsyncScope())
 {
-    var adminPwd = app.Configuration["SmartKB:AdminInitialPassword"]
-        ?? throw new InvalidOperationException("缺少 SmartKB:AdminInitialPassword 配置");
-    await scope.ServiceProvider.SeedAsync(adminPwd);
-    await scope.ServiceProvider.GetRequiredService<ModelConfigurationMigration>().RunAsync();
+    var settings = scope.ServiceProvider.GetRequiredService<ISettingsStore>();
+    if (!await ModelConfiguration.IsInitializedAsync(settings))
+        throw new InvalidOperationException("数据库尚未初始化，请先运行 SmartKB.Migrations。");
 }
 
 // ---------- 中间件 ----------
