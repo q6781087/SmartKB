@@ -182,33 +182,77 @@ flowchart TB
 
 ### 运行与部署图
 
-生产环境由 [Docker Compose](deploy/docker-compose.yaml) 启动。实线表示请求或数据访问，虚线表示启动条件。开发环境由 [Aspire AppHost](hosting/SmartKB.AppHost/AppHost.cs) 编排，前端使用 Vite 开发服务器。
+生产环境使用 [Docker Compose](deploy/docker-compose.yaml) 部署。`web`、`api`、`db` 常驻运行，`migrations` 执行一次后退出。图中**实线**表示请求、数据访问或持久化，**虚线**从提供启动条件的服务指向等待它的服务。
 
 ```mermaid
 flowchart TB
-    Client["浏览器 · OpenAI 兼容客户端"] --> Web["web · Nginx :80<br/>Vue 静态资源与反向代理"]
-    Web -->|"REST · WebSocket · SSE"| Api["api · SmartKB.Api :8080<br/>认证 · 授权 · 审计"]
-    Api -->|"管理操作"| CQRS["HandlerR<br/>命令与查询"]
-    Api -->|"用户 · 角色 · 会话 · 评测"| Services["应用服务"]
-    Api -->|"问答与后台入库"| AI["SmartKB.AI<br/>检索 · 工具 · 文档处理"]
-    CQRS --> Store["Store 实现 · EF Core / Npgsql"]
-    Services --> Store
-    AI --> Store
-    AI --> Models["对话与嵌入模型<br/>Ollama · Foundry Local · 在线服务"]
-    AI --> Optional["可选服务<br/>重排 · OCR · HTTP 工具"]
-    Store --> DB[("db · PostgreSQL 17<br/>pgvector · 业务数据")]
-    DB -.->|健康检查通过| Migration["migrations · SmartKB.DbMigrator<br/>迁移 · 种子 · 旧配置导入"]
-    Migration -.->|退出码为 0| Api
+    subgraph Client["客户端"]
+        Browser["浏览器 · Vue 3 / Element Plus"]
+        SDK["OpenAI 兼容客户端"]
+    end
 
-    classDef service fill:#dbeafe,stroke:#2563eb,color:#172554
-    classDef data fill:#dcfce7,stroke:#16a34a,color:#14532d
-    class Web,Api,Migration service
-    class DB data
+    subgraph Compose["Docker Compose · 生产部署"]
+        Web["web · Nginx :80<br/>静态资源与反向代理"]
+        Api["api · SmartKB.Api :8080<br/>REST API · SignalR · OpenAI 网关<br/>CQRS · AI/RAG · 后台任务"]
+        Migration["migrations · SmartKB.DbMigrator<br/>数据库迁移 · 种子初始化 · 旧配置导入"]
+        DB[("db · PostgreSQL 17<br/>pgvector · 业务数据")]
+
+        subgraph Storage["持久化存储"]
+            Data[("pgdata<br/>数据库文件")]
+            Files[("kbstorage<br/>上传文档")]
+        end
+    end
+
+    subgraph Models["OpenAI 兼容模型服务"]
+        Local["Local<br/>Ollama · Foundry Local"]
+        Online["Online<br/>在线模型服务"]
+    end
+
+    subgraph External["可选外部服务"]
+        OCR["OCR 文档识别"]
+        Rerank["Rerank 重排"]
+        LDAP["LDAP / AD"]
+        Tools["HTTP 工具服务"]
+        OTLP["OpenTelemetry Collector"]
+    end
+
+    Browser -->|"HTTP / WebSocket"| Web
+    SDK -->|"/v1/ · 支持 SSE"| Web
+    Web -->|"/api/ · /hubs/ · /v1/ · /health"| Api
+    Api -->|"EF Core / Npgsql"| DB
+    Api -->|"/app/storage"| Files
+    DB -->|"/var/lib/postgresql/data"| Data
+    Migration -->|"迁移与初始化"| DB
+
+    DB -.->|健康检查通过| Migration
+    DB -.->|健康检查通过| Api
+    Migration -.->|退出码为 0| Api
+    Api -.->|容器已启动| Web
+
+    Api -->|"Chat / Embedding"| Local
+    Api -->|"Chat / Embedding"| Online
+    Api --> OCR
+    Api --> Rerank
+    Api --> LDAP
+    Api --> Tools
+    Api -->|"OTLP"| OTLP
+
+    style Client fill:#eff6ff,stroke:#3b82f6
+    style Compose fill:#f8fafc,stroke:#64748b
+    style Web fill:#dbeafe,stroke:#2563eb
+    style Api fill:#ede9fe,stroke:#7c3aed
+    style Migration fill:#ffedd5,stroke:#ea580c
+    style DB fill:#fef9c3,stroke:#ca8a04
+    style Storage fill:#dcfce7,stroke:#16a34a
+    style Models fill:#cffafe,stroke:#0891b2
+    style External fill:#f1f5f9,stroke:#64748b
 ```
 
-- **管理接口**通过 [AddApplicationCqrs](src/SmartKB.Api/ApplicationCqrsRegistration.cs) 统一注册 HandlerR 和 FluentValidation。[Features](src/SmartKB.Application/Features) 按工具、文档、知识库、权限和配置分组，模型连通性测试与嵌入重建归入 `Settings`。
-- **业务服务**由认证、用户、角色、会话、检索评测等端点直接调用。端点先检查角色，需要知识库管理权限的写操作还会在应用层通过 `IKbAccessGuard` 校验具体对象。
-- **数据库升级**由 `SmartKB.DbMigrator` 独立执行。它和 API 共用 `SmartKbDbContext` 映射。迁移失败时 API 不启动，API 启动时只读检查配置导入标记。
+- **网络入口**仅 `web` 映射宿主机端口，`WEB_PORT` 默认为 80。[Nginx](web/nginx.conf) 将请求转发至 `api:8080`，为 `/hubs/` 升级 WebSocket，为 `/v1/` 关闭代理缓冲以支持 SSE，并精确匹配 `/health`。OpenAI 网关和 API 文档默认关闭，启用文档后 `/openapi/` 与 `/scalar` 需要 Basic 鉴权。
+- **启动顺序**由 Compose 控制。数据库健康后运行迁移程序。API 同时等待数据库健康和迁移成功，迁移失败时不会启动。Web 仅等待 API 容器启动，服务是否就绪可通过 `/health` 确认。
+- **持久化存储**使用两个独立卷，`pgdata` 保存数据库文件，`kbstorage` 保存上传文档。
+- **模型与集成**中，对话与嵌入可独立选择本地或在线模型。OCR、重排、LDAP、HTTP 工具和 OTLP 导出按需配置。
+- **本地开发**由 [Aspire AppHost](hosting/SmartKB.AppHost/AppHost.cs) 编排数据库、迁移程序、API 和 Vite 开发服务器，保留先迁移再启动 API 的顺序。
 
 ### 问答数据流
 
