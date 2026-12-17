@@ -63,6 +63,10 @@
 
 ## 架构
 
+架构风格：**Clean Architecture + CQRS + 业务 REST API + AI/RAG + Aspire**。
+
+![SmartKB 系统架构图](docs/assets/skb-mermaid-diagram.png)
+
 SmartKB 采用 **Clean Architecture 分层**。对外提供业务 REST API、SignalR 问答和 OpenAI 兼容网关。对内按用例选择 HandlerR 命令与查询（CQRS）或直接调用应用服务。两条路径共用同一套数据库和权限规则。
 
 [项目依赖图](#项目依赖图) · [运行与部署图](#运行与部署图) · [交互式架构图](docs/design/architecture.html)（下载后或在本地用浏览器打开）
@@ -73,41 +77,103 @@ SmartKB 采用 **Clean Architecture 分层**。对外提供业务 REST API、Sig
 
 ```mermaid
 flowchart TB
-    HT["SmartKB.Hosting.Tests<br/>宿主集成测试"]
-    UT["SmartKB.Tests<br/>单元与回归测试"]
-    Host["SmartKB.AppHost<br/>Aspire 编排"]
-    Migrator["SmartKB.DbMigrator<br/>数据库升级与初始化"]
-    Api["SmartKB.Api<br/>HTTP · SignalR · 网关"]
-    Defaults["SmartKB.ServiceDefaults<br/>可观测性与服务发现"]
-    Infra["SmartKB.Infrastructure<br/>EF Core · Store 实现"]
-    App["SmartKB.Application<br/>业务服务与 CQRS"]
-    AI["SmartKB.AI<br/>文档入库与 RAG"]
-    Abs["SmartKB.Abstractions<br/>领域模型 · 端口 · 配置契约"]
+    subgraph Client["前端接入层"]
+        WEB["Vue 3 · Element Plus"]
+        NGINX["Nginx<br/>HTTP / WebSocket / SSE"]
+        WEB --> NGINX
+    end
 
-    HT --> Host
-    HT --> Migrator
-    HT --> Api
-    UT --> Api
-    UT --> Infra
-    UT --> App
-    UT --> AI
-    UT --> Abs
-    Migrator --> Infra
-    Migrator --> App
-    Api --> Defaults
-    Api --> Infra
-    Api --> App
-    Api --> AI
-    Infra --> Abs
-    App --> Abs
-    AI --> Abs
+    subgraph Hosting["服务编排与可观测性"]
+        HOST["SmartKB.AppHost<br/>Aspire 服务编排"]
+        SD["SmartKB.ServiceDefaults<br/>日志 · 指标 · 链路追踪"]
+    end
 
-    classDef entry fill:#dbeafe,stroke:#2563eb,color:#172554
-    classDef core fill:#dcfce7,stroke:#16a34a,color:#14532d
-    classDef test fill:#f1f5f9,stroke:#64748b,color:#1e293b
-    class Api,Migrator entry
-    class Abs core
-    class HT,UT test
+    subgraph API["SmartKB.Api · 接入层"]
+        REST["Minimal API<br/>业务 REST API"]
+        HUB["SignalR Hub<br/>流式问答"]
+        GW["OpenAI 兼容网关"]
+        CQRS["HandlerR + FluentValidation<br/>命令 · 查询 · 校验"]
+        REST --> CQRS
+    end
+
+    subgraph Application["SmartKB.Application · 应用层"]
+        FEATURES["CQRS Features<br/>工具 · 文档 · 知识库 · 权限 · 配置"]
+        SERVICES["业务服务<br/>认证 · 用户 · 角色 · 会话 · 评测"]
+        GUARD["IKbAccessGuard<br/>对象级授权"]
+        FEATURES --> GUARD
+        SERVICES --> GUARD
+    end
+
+    subgraph AI["SmartKB.AI · 智能服务层"]
+        AGENT["Microsoft Agent Framework<br/>智能问答 · 工具编排"]
+        RAG["RAG 检索<br/>混合检索 · 重排 · 引用"]
+        INGEST["文档处理<br/>解析 · 切分 · 向量化"]
+        AGENT --> RAG
+    end
+
+    subgraph INF["SmartKB.Infrastructure · 基础设施层"]
+        STORE["Store 持久化实现"]
+        EF["EF Core · Npgsql · pgvector"]
+        STORE --> EF
+    end
+
+    subgraph ABS["SmartKB.Abstractions · 核心抽象层"]
+        DOMAIN["Domain<br/>Entities · Enums"]
+        PORT["端口接口 · Store 契约"]
+        CONFIG["配置契约 · 共享模型"]
+        ZERO["零项目引用 · 零 NuGet 依赖"]
+    end
+
+    MIG["SmartKB.DbMigrator<br/>数据库迁移 · 种子初始化"]
+    DB[("PostgreSQL 17<br/>pgvector · 业务数据")]
+    LLM["OpenAI 兼容模型<br/>Ollama · Foundry Local · 在线模型"]
+    EXT["外部服务<br/>OCR · Rerank · HTTP 工具"]
+
+    NGINX --> REST
+    NGINX --> HUB
+    NGINX --> GW
+
+    CQRS --> FEATURES
+    REST --> SERVICES
+    HUB --> AGENT
+    GW --> AGENT
+
+    API --> SD
+    API --> INF
+    Application --> ABS
+    AI --> ABS
+    INF --> ABS
+
+    MIG --> Application
+    MIG --> INF
+    EF --> DB
+
+    AI --> LLM
+    AI --> EXT
+
+    HOST -.-> API
+    HOST -.-> MIG
+    HOST -.-> DB
+    HOST -.-> WEB
+
+    subgraph Tests["测试层"]
+        UT["SmartKB.Tests<br/>单元测试 · 业务回归 · 架构边界"]
+        IT["SmartKB.Hosting.Tests<br/>Aspire · 数据库 · 集成测试"]
+    end
+
+    UT -.-> API
+    IT -.-> HOST
+
+    style Client fill:#eff6ff,stroke:#3b82f6
+    style Hosting fill:#f1f5f9,stroke:#64748b
+    style API fill:#dbeafe,stroke:#2563eb
+    style Application fill:#ede9fe,stroke:#7c3aed
+    style AI fill:#cffafe,stroke:#0891b2
+    style INF fill:#fef3c7,stroke:#d97706
+    style ABS fill:#dcfce7,stroke:#16a34a,stroke-width:3px
+    style MIG fill:#ffedd5,stroke:#ea580c
+    style DB fill:#fef9c3,stroke:#ca8a04
+    style Tests fill:#f1f5f9,stroke:#64748b
 ```
 
 `Application`、`AI` 和 `Infrastructure` 互不引用。它们都依赖 `Abstractions` 中的契约，由 API 在启动时装配实现。例如，AI 通过 `ILlmSettingsProvider` 读取应用层提供的模型配置，通过存储接口访问基础设施层的数据。
