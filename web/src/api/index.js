@@ -119,7 +119,9 @@ export const api = {
     upsertCase: (data) => http.post('/eval/cases', data),
     deleteCase: (id) => http.delete(`/eval/cases/${id}`),
     run: (data) => http.post('/eval/runs', data),
-    runs: (params) => http.get('/eval/runs', { params })
+    runs: (params) => http.get('/eval/runs', { params }),
+    runAnswer: (data) => http.post('/eval/answer-runs', data),
+    answerRuns: (params) => http.get('/eval/answer-runs', { params })
   },
 
   // 配置化 Agent 工具（仅管理员）

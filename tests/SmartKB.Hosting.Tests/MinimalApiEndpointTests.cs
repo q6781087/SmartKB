@@ -345,7 +345,7 @@ public sealed class MinimalApiEndpointTests
         builder.Services.AddScoped<IChatService>(_ => null!);
         builder.Services.AddScoped<IRoleService>(_ => null!);
         builder.Services.AddScoped<IAiUsageService>(_ => null!);
-        builder.Services.AddScoped<IEvalService>(_ => new EvalService(null!, null!, null!));
+        builder.Services.AddScoped<IEvalService>(_ => new EvalService(null!, null!, null!, null!));
         builder.Services.AddScoped<IDocumentService>(_ => null!);
         builder.Services.AddScoped<IKnowledgeBaseService>(_ => null!);
         builder.Services.AddScoped<IPermissionService>(_ => null!);

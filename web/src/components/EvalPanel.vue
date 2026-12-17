@@ -4,12 +4,15 @@
       <h3>检索评测</h3>
       <el-tag size="small" type="info">用例 {{ cases.length }} 道</el-tag>
       <el-button size="small" type="primary" :loading="running" @click="runAll">跑一轮评测</el-button>
+      <el-button size="small" type="warning" plain :loading="answering" @click="runAnswerEval">跑回答层评测</el-button>
     </div>
 
     <el-alert type="info" :closable="false" show-icon class="tip">
       评测口径与线上预检索一致：同一检索服务、当前 RAG 配置的 TopK（结果里带口径快照）、
       不走追问改写与元数据过滤。<strong>改了检索参数就跑一轮</strong>，用数字回答"这次是变好还是变坏"。
       指标是检索层的：HitRate@K（应命中文档进 TopK 的比例）、MRR（首命中排名倒数均值）。
+      <strong>回答层评测</strong>会调用大模型：固定检索证据让模型作答，先按关键词确定性判定、再由裁判模型判分，
+      每道题烧两次模型调用，速度慢、有成本，确认检索层没退步再跑它。
     </el-alert>
 
     <!-- 用例列表 -->
@@ -21,6 +24,12 @@
       </el-table-column>
       <el-table-column label="应命中文档" width="140">
         <template #default="{ row }">{{ row.expectedDocIds.length }} 个（{{ row.expectedDocIds.join(', ') }}）</template>
+      </el-table-column>
+      <el-table-column label="关键词" min-width="140">
+        <template #default="{ row }">
+          <el-tag v-for="k in row.expectedKeywords" :key="k" size="small" effect="plain" class="kw-tag">{{ k }}</el-tag>
+          <span v-if="!row.expectedKeywords.length" class="muted">—</span>
+        </template>
       </el-table-column>
       <el-table-column label="备注" min-width="160" show-overflow-tooltip prop="note" />
       <el-table-column label="操作" width="130" fixed="right">
@@ -70,6 +79,50 @@
       </el-table-column>
     </el-table>
 
+    <!-- 回答层评测历史 -->
+    <div class="section-title">回答层评测历史</div>
+    <el-table :data="answerRuns" size="small" stripe border>
+      <el-table-column label="时间" width="160">
+        <template #default="{ row }">{{ fmtTime(row.createdAt) }}</template>
+      </el-table-column>
+      <el-table-column label="模型" width="150" show-overflow-tooltip prop="model" />
+      <el-table-column label="用例数" width="70" prop="caseCount" />
+      <el-table-column label="关键词通过" width="100">
+        <template #default="{ row }">{{ (row.keywordPassRate * 100).toFixed(0) }}%</template>
+      </el-table-column>
+      <el-table-column label="裁判通过" width="90">
+        <template #default="{ row }">{{ (row.answerPassRate * 100).toFixed(0) }}%</template>
+      </el-table-column>
+      <el-table-column label="判分失败" width="80">
+        <template #default="{ row }">
+          <el-tag v-if="row.judgeErrorCount" size="small" type="warning" effect="plain">{{ row.judgeErrorCount }}</el-tag>
+          <span v-else>0</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="耗时" width="100">
+        <template #default="{ row }">{{ row.durationMs }} ms</template>
+      </el-table-column>
+      <el-table-column label="明细" min-width="280">
+        <template #default="{ row }">
+          <el-popover v-for="d in row.details.filter(x => x.verdict !== 'pass')" :key="d.caseId" placement="top" :width="460">
+            <template #reference>
+              <el-tag size="small" :type="d.verdict === 'fail' ? 'danger' : 'warning'" effect="plain" class="miss-tag">
+                {{ d.verdict === 'fail' ? '未通过' : '判分失败' }} #{{ d.caseId }}
+              </el-tag>
+            </template>
+            <div class="detail-box">
+              <div><strong>问题：</strong>{{ d.question }}</div>
+              <div v-if="d.missingKeywords?.length"><strong>缺关键词：</strong>{{ d.missingKeywords.join('、') }}</div>
+              <div v-if="d.judgeReason"><strong>裁判理由：</strong>{{ d.judgeReason }}</div>
+              <div v-if="d.error"><strong>错误：</strong>{{ d.error }}</div>
+              <div v-if="d.answer"><strong>答案：</strong><span class="answer-text">{{ d.answer }}</span></div>
+            </div>
+          </el-popover>
+          <el-tag v-if="row.details.length && row.details.every(x => x.verdict === 'pass')" size="small" type="success" effect="plain">全部通过</el-tag>
+        </template>
+      </el-table-column>
+    </el-table>
+
     <!-- 用例编辑对话框 -->
     <el-dialog v-model="editing" :title="form.id ? '编辑用例' : '新增用例'" width="560px">
       <el-form label-width="100px">
@@ -84,6 +137,11 @@
         <el-form-item label="应命中文档">
           <el-select v-model="form.expectedDocIds" multiple filterable style="width: 100%" placeholder="选这道题应该命中的文档">
             <el-option v-for="d in docOptions" :key="d.id" :label="d.fileName" :value="d.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="期望关键词">
+          <el-select v-model="form.expectedKeywords" multiple allow-create filterable default-first-option
+            :reserve-keyword="false" style="width: 100%" placeholder="答案里应该出现的词，输完回车添加（最多 10 个，可选）">
           </el-select>
         </el-form-item>
         <el-form-item label="备注">
@@ -105,13 +163,15 @@ import { api } from '../api'
 
 const loading = ref(false)
 const running = ref(false)
+const answering = ref(false)
 const saving = ref(false)
 const cases = ref([])
 const runs = ref([])
+const answerRuns = ref([])
 const kbOptions = ref([])
 const docOptions = ref([])
 const editing = ref(false)
-const form = reactive({ id: null, knowledgeBaseId: null, question: '', expectedDocIds: [], note: '' })
+const form = reactive({ id: null, knowledgeBaseId: null, question: '', expectedDocIds: [], expectedKeywords: [], note: '' })
 
 const fmtTime = (s) => (s ? new Date(s).toLocaleString('zh-CN', { hour12: false }) : '')
 const kbName = (id) => kbOptions.value.find((k) => k.id === id)?.name || `库${id}`
@@ -119,11 +179,13 @@ const kbName = (id) => kbOptions.value.find((k) => k.id === id)?.name || `库${i
 async function load() {
   loading.value = true
   try {
-    const [cs, rs, kbs] = await Promise.all([
-      api.eval.cases(), api.eval.runs({ page: 1, pageSize: 20 }), api.kbs.list()
+    const [cs, rs, ars, kbs] = await Promise.all([
+      api.eval.cases(), api.eval.runs({ page: 1, pageSize: 20 }),
+      api.eval.answerRuns({ page: 1, pageSize: 20 }), api.kbs.list()
     ])
     cases.value = cs || []
     runs.value = rs?.items || []
+    answerRuns.value = ars?.items || []
     kbOptions.value = kbs || []
   } catch (e) {
     ElMessage.error(e.message || '加载失败')
@@ -154,7 +216,7 @@ function openEdit(row) {
   form.knowledgeBaseId = row?.knowledgeBaseId ?? null
   form.question = row?.question ?? ''
   form.expectedDocIds = row ? [...row.expectedDocIds] : []
-  form.expectedKeywords = row?.expectedKeywords ?? []
+  form.expectedKeywords = row ? [...(row.expectedKeywords ?? [])] : []
   form.note = row?.note ?? ''
   editing.value = true
   loadDocs(form.knowledgeBaseId)
@@ -164,6 +226,7 @@ async function save() {
   if (!form.knowledgeBaseId) return ElMessage.warning('先选知识库')
   if (!form.question.trim()) return ElMessage.warning('问题不能为空')
   if (!form.expectedDocIds.length) return ElMessage.warning('至少选一个应命中文档')
+  if (form.expectedKeywords.length > 10) return ElMessage.warning('关键词最多 10 个')
   saving.value = true
   try {
     await api.eval.upsertCase({
@@ -204,6 +267,20 @@ async function runAll() {
   }
 }
 
+async function runAnswerEval() {
+  if (!cases.value.length) return ElMessage.warning('先出几道题')
+  answering.value = true
+  try {
+    await api.eval.runAnswer({})
+    await load()
+    ElMessage.success('回答层评测完成')
+  } catch (e) {
+    ElMessage.error(e.message || '回答层评测失败')
+  } finally {
+    answering.value = false
+  }
+}
+
 onMounted(load)
 </script>
 
@@ -216,4 +293,7 @@ onMounted(load)
 .add-case { width: 100%; border-style: dashed; }
 .miss-tag { margin-right: 6px; cursor: pointer; }
 .detail-box { font-size: 13px; line-height: 1.8; }
+.kw-tag { margin-right: 4px; }
+.muted { color: var(--el-text-color-placeholder); }
+.answer-text { white-space: pre-wrap; word-break: break-all; }
 </style>
