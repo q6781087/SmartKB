@@ -1,6 +1,7 @@
 using HandlerR.Abstractions;
 using HandlerR.Contracts;
 using SmartKB.Abstractions.Persistence;
+using SmartKB.Application.Common;
 
 namespace SmartKB.Application.Features.Settings;
 

@@ -15,16 +15,16 @@ using Microsoft.Extensions.Logging;
 using Npgsql;
 using Pgvector.EntityFrameworkCore;
 using SmartKB.Abstractions.Configuration;
-using SmartKB.Application;
 using SmartKB.Application.Dtos;
 using SmartKB.Application.Features.KnowledgeBases;
 using SmartKB.Application.Features.Settings;
 using SmartKB.Application.Services;
-using SmartKB.Domain.Entities;
-using SmartKB.Domain.Enums;
-using SmartKB.Hosting;
 using SmartKB.Infrastructure;
 using SmartKB.Infrastructure.Persistence;
+using SmartKB.Abstractions.Domain.Enums;
+using SmartKB.Abstractions.Domain.Entities;
+using SmartKB.Application.Common;
+using SmartKB.AppHost;
 
 namespace SmartKB.Hosting.Tests;
 

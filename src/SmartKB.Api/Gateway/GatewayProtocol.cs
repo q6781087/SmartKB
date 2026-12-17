@@ -1,3 +1,4 @@
+using SmartKB.Abstractions.Domain.Enums;
 using System.Globalization;
 using System.Text.Json;
 
@@ -88,7 +89,7 @@ public static class GatewayRequestParser
     }
 
     /// <summary>把 messages 转成编排器要的历史（最后一条 user 是本轮问题，不重复进历史）</summary>
-    public static List<(Domain.Enums.ChatMessageRole Role, string Content)> ToHistory(
+    public static List<(ChatMessageRole Role, string Content)> ToHistory(
         GatewayChatRequest request)
     {
         var list = request.Messages;
@@ -98,8 +99,8 @@ public static class GatewayRequestParser
         return list
             .Where((m, i) => i != lastUser && m.Role is "user" or "assistant")
             .Select(m => (m.Role == "user"
-                    ? Domain.Enums.ChatMessageRole.User
-                    : Domain.Enums.ChatMessageRole.Assistant,
+                    ? ChatMessageRole.User
+                    : ChatMessageRole.Assistant,
                 m.Content))
             .ToList();
     }

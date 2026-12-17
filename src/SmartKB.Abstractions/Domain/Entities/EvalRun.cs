@@ -1,4 +1,4 @@
-namespace SmartKB.Domain.Entities;
+namespace SmartKB.Abstractions.Domain.Entities;
 
 /// <summary>
 /// 一次评测运行的汇总结果。评测口径与线上预检索一致：同一检索服务、同一 TopK 配置、

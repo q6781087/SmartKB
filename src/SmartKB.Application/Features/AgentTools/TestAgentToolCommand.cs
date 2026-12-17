@@ -3,6 +3,7 @@ using FluentValidation;
 using HandlerR.Abstractions;
 using HandlerR.Contracts;
 using Microsoft.Extensions.Configuration;
+using SmartKB.Application.Common;
 using SmartKB.Abstractions.Persistence;
 using SmartKB.Abstractions.Tools;
 using SmartKB.Application.Dtos;

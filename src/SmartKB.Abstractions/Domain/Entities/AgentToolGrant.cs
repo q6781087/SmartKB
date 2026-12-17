@@ -1,4 +1,4 @@
-namespace SmartKB.Domain.Entities;
+namespace SmartKB.Abstractions.Domain.Entities;
 
 /// <summary>
 /// 配置化工具的调用授权（白名单）。语义：

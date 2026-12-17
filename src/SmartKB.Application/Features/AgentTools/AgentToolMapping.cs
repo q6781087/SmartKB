@@ -1,7 +1,8 @@
 using System.Text.Json;
+using SmartKB.Application.Common;
+using SmartKB.Abstractions.Domain.Entities;
 using SmartKB.Abstractions.Tools;
 using SmartKB.Application.Dtos;
-using SmartKB.Domain.Entities;
 
 namespace SmartKB.Application.Features.AgentTools;
 

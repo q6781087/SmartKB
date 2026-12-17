@@ -11,6 +11,7 @@ using SmartKB.Abstractions.Tools;
 using SmartKB.AI.Embedding;
 using SmartKB.AI.Ingestion;
 using SmartKB.AI.Parsing;
+using SmartKB.Abstractions.Domain.Enums;
 
 namespace SmartKB.AI;
 
@@ -28,9 +29,9 @@ public static class DependencyInjection
         services.AddSingleton<IDocumentParser, PdfDocumentParser>();
         services.AddSingleton<IDocumentParser, XlsxDocumentParser>();
         services.AddSingleton<IDocumentParser>(sp =>
-            new PlainTextDocumentParser(SmartKB.Domain.Enums.DocumentType.Txt));
+            new PlainTextDocumentParser(DocumentType.Txt));
         services.AddSingleton<IDocumentParser>(sp =>
-            new PlainTextDocumentParser(SmartKB.Domain.Enums.DocumentType.Md));
+            new PlainTextDocumentParser(DocumentType.Md));
 
         services.AddSingleton<TextChunker>();
 

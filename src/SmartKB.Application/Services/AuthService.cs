@@ -1,7 +1,9 @@
 using Microsoft.Extensions.Options;
+using SmartKB.Application.Common;
+using SmartKB.Abstractions.Domain.Entities;
 using SmartKB.Abstractions.Persistence;
 using SmartKB.Application.Dtos;
-using SmartKB.Domain.Entities;
+using SmartKB.Application.Ldap;
 
 namespace SmartKB.Application.Services;
 

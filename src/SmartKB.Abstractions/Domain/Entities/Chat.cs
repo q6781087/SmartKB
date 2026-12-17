@@ -1,6 +1,6 @@
-using SmartKB.Domain.Enums;
+using SmartKB.Abstractions.Domain.Enums;
 
-namespace SmartKB.Domain.Entities;
+namespace SmartKB.Abstractions.Domain.Entities;
 
 /// <summary>问答会话</summary>
 public class ChatSession

@@ -62,7 +62,7 @@ SmartKB/
 │  └─ SmartKB.ServiceDefaults        API 共享日志、指标、链路、服务发现、健康端点
 ├─ src/
 │  ├─ SmartKB.Abstractions           领域模型、端口与配置契约
-│  │  └─ Domain/                     Entities 与 Enums，保留 SmartKB.Domain.* 命名空间
+│  │  └─ Domain/                     Entities 与 Enums，使用 SmartKB.Abstractions.Domain.* 命名空间
 │  ├─ SmartKB.Application            业务服务、权限守卫、配置中心、网关鉴权抽象
 │  ├─ SmartKB.Infrastructure         EF Core/Npgsql/pgvector、Store 实现
 │  ├─ SmartKB.DbMigrator             独立 EF 迁移与种子初始化入口
@@ -209,7 +209,7 @@ Llm:Embedding { Mode, BaseUrl, EmbeddingModel, EmbeddingDims, ApiKey }
 
 - 引用与答案的对应是**尽力而为**：模型不标注 `[n]` 时引用列表照常展示，不回退、不报错。
 - 前端序号取 `v-for` 的 index（`web/src/views/Chat.vue`），所以后端 `citations` 的顺序就是展示序号，**落库前不要重排或去重**。
-- 回归用例：`tests/SmartKB.Tests/CitationNumberingTests.cs`（跨调用重复命中、整批重复、混合错位、并发一致、摘要按码点截断）。
+- 回归用例：`tests/SmartKB.Tests/Retrieval/CitationNumberingTests.cs`（跨调用重复命中、整批重复、混合错位、并发一致、摘要按码点截断）。
 
 ---
 

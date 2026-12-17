@@ -1,4 +1,4 @@
-namespace SmartKB.Domain.Entities;
+namespace SmartKB.Abstractions.Domain.Entities;
 
 /// <summary>
 /// 配置化 Agent 工具（P2）：管理后台登记一个 HTTP 接口，问答时由 LLM 按需调用。

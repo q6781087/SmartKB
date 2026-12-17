@@ -1,4 +1,4 @@
-namespace SmartKB.Domain.Entities;
+namespace SmartKB.Abstractions.Domain.Entities;
 
 /// <summary>
 /// 操作审计日志：记录所有状态变更类请求（登录、用户/角色/知识库/文档/授权/配置变更）。

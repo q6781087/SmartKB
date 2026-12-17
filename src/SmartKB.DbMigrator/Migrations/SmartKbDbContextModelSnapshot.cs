@@ -23,7 +23,7 @@ namespace SmartKB.Infrastructure.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
-            modelBuilder.Entity("SmartKB.Domain.Entities.AgentTool", b =>
+            modelBuilder.Entity("SmartKB.Abstractions.Domain.Entities.AgentTool", b =>
                 {
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
@@ -114,7 +114,7 @@ namespace SmartKB.Infrastructure.Migrations
                     b.ToTable("sys_agent_tools", (string)null);
                 });
 
-            modelBuilder.Entity("SmartKB.Domain.Entities.AgentToolGrant", b =>
+            modelBuilder.Entity("SmartKB.Abstractions.Domain.Entities.AgentToolGrant", b =>
                 {
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
@@ -152,7 +152,7 @@ namespace SmartKB.Infrastructure.Migrations
                         });
                 });
 
-            modelBuilder.Entity("SmartKB.Domain.Entities.AiInvocationLog", b =>
+            modelBuilder.Entity("SmartKB.Abstractions.Domain.Entities.AiInvocationLog", b =>
                 {
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
@@ -218,7 +218,7 @@ namespace SmartKB.Infrastructure.Migrations
                     b.ToTable("ai_invocation_logs", (string)null);
                 });
 
-            modelBuilder.Entity("SmartKB.Domain.Entities.ChatMessage", b =>
+            modelBuilder.Entity("SmartKB.Abstractions.Domain.Entities.ChatMessage", b =>
                 {
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
@@ -249,7 +249,7 @@ namespace SmartKB.Infrastructure.Migrations
                     b.ToTable("chat_messages", (string)null);
                 });
 
-            modelBuilder.Entity("SmartKB.Domain.Entities.ChatSession", b =>
+            modelBuilder.Entity("SmartKB.Abstractions.Domain.Entities.ChatSession", b =>
                 {
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
@@ -277,7 +277,7 @@ namespace SmartKB.Infrastructure.Migrations
                     b.ToTable("chat_sessions", (string)null);
                 });
 
-            modelBuilder.Entity("SmartKB.Domain.Entities.EmbeddingRebuildJob", b =>
+            modelBuilder.Entity("SmartKB.Abstractions.Domain.Entities.EmbeddingRebuildJob", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -315,7 +315,7 @@ namespace SmartKB.Infrastructure.Migrations
                     b.ToTable("sys_embedding_rebuild_jobs", (string)null);
                 });
 
-            modelBuilder.Entity("SmartKB.Domain.Entities.EmbeddingRebuildVector", b =>
+            modelBuilder.Entity("SmartKB.Abstractions.Domain.Entities.EmbeddingRebuildVector", b =>
                 {
                     b.Property<Guid>("JobId")
                         .HasColumnType("uuid");
@@ -338,7 +338,7 @@ namespace SmartKB.Infrastructure.Migrations
                     b.ToTable("sys_embedding_rebuild_vectors", (string)null);
                 });
 
-            modelBuilder.Entity("SmartKB.Domain.Entities.EvalCase", b =>
+            modelBuilder.Entity("SmartKB.Abstractions.Domain.Entities.EvalCase", b =>
                 {
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
@@ -376,7 +376,7 @@ namespace SmartKB.Infrastructure.Migrations
                     b.ToTable("sys_eval_cases", (string)null);
                 });
 
-            modelBuilder.Entity("SmartKB.Domain.Entities.EvalRun", b =>
+            modelBuilder.Entity("SmartKB.Abstractions.Domain.Entities.EvalRun", b =>
                 {
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
@@ -418,7 +418,7 @@ namespace SmartKB.Infrastructure.Migrations
                     b.ToTable("sys_eval_runs", (string)null);
                 });
 
-            modelBuilder.Entity("SmartKB.Domain.Entities.KbChunk", b =>
+            modelBuilder.Entity("SmartKB.Abstractions.Domain.Entities.KbChunk", b =>
                 {
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
@@ -463,7 +463,7 @@ namespace SmartKB.Infrastructure.Migrations
                     b.ToTable("kb_chunks", (string)null);
                 });
 
-            modelBuilder.Entity("SmartKB.Domain.Entities.KbDocument", b =>
+            modelBuilder.Entity("SmartKB.Abstractions.Domain.Entities.KbDocument", b =>
                 {
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
@@ -518,7 +518,7 @@ namespace SmartKB.Infrastructure.Migrations
                     b.ToTable("kb_documents", (string)null);
                 });
 
-            modelBuilder.Entity("SmartKB.Domain.Entities.KbDocumentGrant", b =>
+            modelBuilder.Entity("SmartKB.Abstractions.Domain.Entities.KbDocumentGrant", b =>
                 {
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
@@ -556,7 +556,7 @@ namespace SmartKB.Infrastructure.Migrations
                         });
                 });
 
-            modelBuilder.Entity("SmartKB.Domain.Entities.KbLedgerRow", b =>
+            modelBuilder.Entity("SmartKB.Abstractions.Domain.Entities.KbLedgerRow", b =>
                 {
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
@@ -588,7 +588,7 @@ namespace SmartKB.Infrastructure.Migrations
                     b.ToTable("kb_ledger_rows", (string)null);
                 });
 
-            modelBuilder.Entity("SmartKB.Domain.Entities.KbPermission", b =>
+            modelBuilder.Entity("SmartKB.Abstractions.Domain.Entities.KbPermission", b =>
                 {
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
@@ -620,7 +620,7 @@ namespace SmartKB.Infrastructure.Migrations
                     b.ToTable("kb_permissions", (string)null);
                 });
 
-            modelBuilder.Entity("SmartKB.Domain.Entities.KnowledgeBase", b =>
+            modelBuilder.Entity("SmartKB.Abstractions.Domain.Entities.KnowledgeBase", b =>
                 {
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
@@ -654,7 +654,7 @@ namespace SmartKB.Infrastructure.Migrations
                     b.ToTable("kb_knowledge_bases", (string)null);
                 });
 
-            modelBuilder.Entity("SmartKB.Domain.Entities.Role", b =>
+            modelBuilder.Entity("SmartKB.Abstractions.Domain.Entities.Role", b =>
                 {
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
@@ -681,7 +681,7 @@ namespace SmartKB.Infrastructure.Migrations
                     b.ToTable("sys_roles", (string)null);
                 });
 
-            modelBuilder.Entity("SmartKB.Domain.Entities.SysAuditLog", b =>
+            modelBuilder.Entity("SmartKB.Abstractions.Domain.Entities.SysAuditLog", b =>
                 {
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
@@ -750,7 +750,7 @@ namespace SmartKB.Infrastructure.Migrations
                     b.ToTable("sys_audit_logs", (string)null);
                 });
 
-            modelBuilder.Entity("SmartKB.Domain.Entities.SysSetting", b =>
+            modelBuilder.Entity("SmartKB.Abstractions.Domain.Entities.SysSetting", b =>
                 {
                     b.Property<string>("Key")
                         .HasMaxLength(128)
@@ -771,7 +771,7 @@ namespace SmartKB.Infrastructure.Migrations
                     b.ToTable("sys_settings", (string)null);
                 });
 
-            modelBuilder.Entity("SmartKB.Domain.Entities.ToolApprovalLog", b =>
+            modelBuilder.Entity("SmartKB.Abstractions.Domain.Entities.ToolApprovalLog", b =>
                 {
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
@@ -825,7 +825,7 @@ namespace SmartKB.Infrastructure.Migrations
                     b.ToTable("sys_tool_approval_logs", (string)null);
                 });
 
-            modelBuilder.Entity("SmartKB.Domain.Entities.User", b =>
+            modelBuilder.Entity("SmartKB.Abstractions.Domain.Entities.User", b =>
                 {
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
@@ -883,34 +883,34 @@ namespace SmartKB.Infrastructure.Migrations
                     b.ToTable("sys_user_roles");
                 });
 
-            modelBuilder.Entity("SmartKB.Domain.Entities.AgentToolGrant", b =>
+            modelBuilder.Entity("SmartKB.Abstractions.Domain.Entities.AgentToolGrant", b =>
                 {
-                    b.HasOne("SmartKB.Domain.Entities.Role", null)
+                    b.HasOne("SmartKB.Abstractions.Domain.Entities.Role", null)
                         .WithMany()
                         .HasForeignKey("RoleId")
                         .OnDelete(DeleteBehavior.Cascade);
 
-                    b.HasOne("SmartKB.Domain.Entities.AgentTool", null)
+                    b.HasOne("SmartKB.Abstractions.Domain.Entities.AgentTool", null)
                         .WithMany()
                         .HasForeignKey("ToolId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("SmartKB.Domain.Entities.User", null)
+                    b.HasOne("SmartKB.Abstractions.Domain.Entities.User", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade);
                 });
 
-            modelBuilder.Entity("SmartKB.Domain.Entities.AiInvocationLog", b =>
+            modelBuilder.Entity("SmartKB.Abstractions.Domain.Entities.AiInvocationLog", b =>
                 {
-                    b.HasOne("SmartKB.Domain.Entities.ChatSession", "Session")
+                    b.HasOne("SmartKB.Abstractions.Domain.Entities.ChatSession", "Session")
                         .WithMany()
                         .HasForeignKey("SessionId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("SmartKB.Domain.Entities.User", "User")
+                    b.HasOne("SmartKB.Abstractions.Domain.Entities.User", "User")
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -921,9 +921,9 @@ namespace SmartKB.Infrastructure.Migrations
                     b.Navigation("User");
                 });
 
-            modelBuilder.Entity("SmartKB.Domain.Entities.ChatMessage", b =>
+            modelBuilder.Entity("SmartKB.Abstractions.Domain.Entities.ChatMessage", b =>
                 {
-                    b.HasOne("SmartKB.Domain.Entities.ChatSession", "Session")
+                    b.HasOne("SmartKB.Abstractions.Domain.Entities.ChatSession", "Session")
                         .WithMany("Messages")
                         .HasForeignKey("SessionId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -932,9 +932,9 @@ namespace SmartKB.Infrastructure.Migrations
                     b.Navigation("Session");
                 });
 
-            modelBuilder.Entity("SmartKB.Domain.Entities.ChatSession", b =>
+            modelBuilder.Entity("SmartKB.Abstractions.Domain.Entities.ChatSession", b =>
                 {
-                    b.HasOne("SmartKB.Domain.Entities.User", "User")
+                    b.HasOne("SmartKB.Abstractions.Domain.Entities.User", "User")
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -943,24 +943,24 @@ namespace SmartKB.Infrastructure.Migrations
                     b.Navigation("User");
                 });
 
-            modelBuilder.Entity("SmartKB.Domain.Entities.EmbeddingRebuildVector", b =>
+            modelBuilder.Entity("SmartKB.Abstractions.Domain.Entities.EmbeddingRebuildVector", b =>
                 {
-                    b.HasOne("SmartKB.Domain.Entities.KbChunk", null)
+                    b.HasOne("SmartKB.Abstractions.Domain.Entities.KbChunk", null)
                         .WithMany()
                         .HasForeignKey("ChunkId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("SmartKB.Domain.Entities.EmbeddingRebuildJob", null)
+                    b.HasOne("SmartKB.Abstractions.Domain.Entities.EmbeddingRebuildJob", null)
                         .WithMany()
                         .HasForeignKey("JobId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("SmartKB.Domain.Entities.KbChunk", b =>
+            modelBuilder.Entity("SmartKB.Abstractions.Domain.Entities.KbChunk", b =>
                 {
-                    b.HasOne("SmartKB.Domain.Entities.KbDocument", "Document")
+                    b.HasOne("SmartKB.Abstractions.Domain.Entities.KbDocument", "Document")
                         .WithMany()
                         .HasForeignKey("DocumentId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -969,41 +969,41 @@ namespace SmartKB.Infrastructure.Migrations
                     b.Navigation("Document");
                 });
 
-            modelBuilder.Entity("SmartKB.Domain.Entities.KbDocument", b =>
+            modelBuilder.Entity("SmartKB.Abstractions.Domain.Entities.KbDocument", b =>
                 {
-                    b.HasOne("SmartKB.Domain.Entities.KnowledgeBase", "KnowledgeBase")
+                    b.HasOne("SmartKB.Abstractions.Domain.Entities.KnowledgeBase", "KnowledgeBase")
                         .WithMany("Documents")
                         .HasForeignKey("KnowledgeBaseId");
 
                     b.Navigation("KnowledgeBase");
                 });
 
-            modelBuilder.Entity("SmartKB.Domain.Entities.KbDocumentGrant", b =>
+            modelBuilder.Entity("SmartKB.Abstractions.Domain.Entities.KbDocumentGrant", b =>
                 {
-                    b.HasOne("SmartKB.Domain.Entities.KbDocument", null)
+                    b.HasOne("SmartKB.Abstractions.Domain.Entities.KbDocument", null)
                         .WithMany()
                         .HasForeignKey("DocumentId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("SmartKB.Domain.Entities.Role", null)
+                    b.HasOne("SmartKB.Abstractions.Domain.Entities.Role", null)
                         .WithMany()
                         .HasForeignKey("RoleId")
                         .OnDelete(DeleteBehavior.Cascade);
 
-                    b.HasOne("SmartKB.Domain.Entities.User", null)
+                    b.HasOne("SmartKB.Abstractions.Domain.Entities.User", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade);
                 });
 
-            modelBuilder.Entity("SmartKB.Domain.Entities.KbLedgerRow", b =>
+            modelBuilder.Entity("SmartKB.Abstractions.Domain.Entities.KbLedgerRow", b =>
                 {
-                    b.HasOne("SmartKB.Domain.Entities.KnowledgeBase", "KnowledgeBase")
+                    b.HasOne("SmartKB.Abstractions.Domain.Entities.KnowledgeBase", "KnowledgeBase")
                         .WithMany()
                         .HasForeignKey("KnowledgeBaseId");
 
-                    b.HasOne("SmartKB.Domain.Entities.KbDocument", "SourceDocument")
+                    b.HasOne("SmartKB.Abstractions.Domain.Entities.KbDocument", "SourceDocument")
                         .WithMany()
                         .HasForeignKey("SourceDocumentId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -1014,19 +1014,19 @@ namespace SmartKB.Infrastructure.Migrations
                     b.Navigation("SourceDocument");
                 });
 
-            modelBuilder.Entity("SmartKB.Domain.Entities.KbPermission", b =>
+            modelBuilder.Entity("SmartKB.Abstractions.Domain.Entities.KbPermission", b =>
                 {
-                    b.HasOne("SmartKB.Domain.Entities.KnowledgeBase", "KnowledgeBase")
+                    b.HasOne("SmartKB.Abstractions.Domain.Entities.KnowledgeBase", "KnowledgeBase")
                         .WithMany("Permissions")
                         .HasForeignKey("KbId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("SmartKB.Domain.Entities.Role", "Role")
+                    b.HasOne("SmartKB.Abstractions.Domain.Entities.Role", "Role")
                         .WithMany()
                         .HasForeignKey("RoleId");
 
-                    b.HasOne("SmartKB.Domain.Entities.User", "User")
+                    b.HasOne("SmartKB.Abstractions.Domain.Entities.User", "User")
                         .WithMany()
                         .HasForeignKey("UserId");
 
@@ -1039,25 +1039,25 @@ namespace SmartKB.Infrastructure.Migrations
 
             modelBuilder.Entity("sys_user_roles", b =>
                 {
-                    b.HasOne("SmartKB.Domain.Entities.Role", null)
+                    b.HasOne("SmartKB.Abstractions.Domain.Entities.Role", null)
                         .WithMany()
                         .HasForeignKey("RoleId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("SmartKB.Domain.Entities.User", null)
+                    b.HasOne("SmartKB.Abstractions.Domain.Entities.User", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("SmartKB.Domain.Entities.ChatSession", b =>
+            modelBuilder.Entity("SmartKB.Abstractions.Domain.Entities.ChatSession", b =>
                 {
                     b.Navigation("Messages");
                 });
 
-            modelBuilder.Entity("SmartKB.Domain.Entities.KnowledgeBase", b =>
+            modelBuilder.Entity("SmartKB.Abstractions.Domain.Entities.KnowledgeBase", b =>
                 {
                     b.Navigation("Documents");
 

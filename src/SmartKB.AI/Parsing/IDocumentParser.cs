@@ -1,4 +1,4 @@
-using SmartKB.Domain.Enums;
+using SmartKB.Abstractions.Domain.Enums;
 
 namespace SmartKB.AI.Parsing;
 

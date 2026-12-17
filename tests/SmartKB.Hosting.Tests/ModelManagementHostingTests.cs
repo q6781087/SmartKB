@@ -15,13 +15,13 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Pgvector.EntityFrameworkCore;
-using SmartKB.Domain.Entities;
-using SmartKB.Domain.Enums;
+using SmartKB.Abstractions.Domain.Entities;
 using SmartKB.Infrastructure;
 using SmartKB.Abstractions.Configuration;
 using SmartKB.DbMigrator;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
+using SmartKB.Abstractions.Domain.Enums;
 
 namespace SmartKB.Hosting.Tests;
 

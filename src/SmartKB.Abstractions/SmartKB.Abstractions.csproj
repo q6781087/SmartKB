@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Domain 保留 SmartKB.Domain.* 命名空间。领域模型与契约均只依赖 .NET 基础库。 -->
+  <!-- Domain 使用 SmartKB.Abstractions.Domain.* 命名空间。领域模型与契约均只依赖 .NET 基础库。 -->
 
 </Project>

@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Using Include="SmartKB.Tests.Support" />
     <!-- 契约层类型（工具定义/执行器、引用、向量化、文档队列）在测试中高频出现，统一 global using -->
     <Using Include="SmartKB.Abstractions.Chat" />
     <Using Include="SmartKB.Abstractions.Embedding" />

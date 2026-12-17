@@ -3,12 +3,13 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using SmartKB.AI.Agent;
 using SmartKB.Abstractions.Configuration;
+using SmartKB.Abstractions.Domain.Entities;
 using SmartKB.AI.Tools;
 using SmartKB.Api;
-using SmartKB.Application;
 using SmartKB.Application.Dtos;
 using SmartKB.Application.Features.Permissions;
 using SmartKB.Application.Services;
+using SmartKB.Application.Common;
 
 namespace SmartKB.Api.Hubs;
 
@@ -161,7 +162,7 @@ public class ChatHub(
             {
                 try
                 {
-                    await aiUsage.LogAsync(new Domain.Entities.AiInvocationLog
+                    await aiUsage.LogAsync(new AiInvocationLog
                     {
                         SessionId = sessionId.Value,
                         UserId = Context.User!.GetUserId(),
@@ -205,7 +206,7 @@ public class ChatHub(
     {
         using var scope = scopeFactory.CreateScope();
         var audit = scope.ServiceProvider.GetRequiredService<IAuditService>();
-        await audit.RecordApprovalAsync(new Domain.Entities.ToolApprovalLog
+        await audit.RecordApprovalAsync(new ToolApprovalLog
         {
             RequestId = decision.RequestId,
             SessionId = decision.SessionId,

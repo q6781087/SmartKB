@@ -2,7 +2,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using SmartKB.Abstractions.Configuration;
 using SmartKB.Abstractions.Persistence;
-using SmartKB.Domain.Entities;
+using SmartKB.Abstractions.Domain.Entities;
 
 namespace SmartKB.Application.Services;
 

@@ -1,4 +1,5 @@
 using SmartKB.Abstractions.Persistence;
+using SmartKB.Application.Common;
 
 namespace SmartKB.Application.Services;
 

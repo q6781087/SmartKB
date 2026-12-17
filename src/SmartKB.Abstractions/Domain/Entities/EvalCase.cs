@@ -1,4 +1,4 @@
-namespace SmartKB.Domain.Entities;
+namespace SmartKB.Abstractions.Domain.Entities;
 
 /// <summary>
 /// 评测用例：一道"考题"。question 是用户问题，expected_doc_ids 是这道题应该命中的文档。

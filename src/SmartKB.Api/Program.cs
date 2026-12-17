@@ -13,10 +13,14 @@ using SmartKB.Api.Audit;
 using SmartKB.Api.Endpoints;
 using SmartKB.Api.Gateway;
 using SmartKB.Api.Health;
+using SmartKB.Api.Ldap;
 using SmartKB.Api.Problems;
 using SmartKB.Application;
+using SmartKB.Application.Common;
+using SmartKB.Application.Ldap;
 using SmartKB.Application.Services;
 using SmartKB.Infrastructure;
+using SmartKB.ServiceDefaults;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Logging.ClearProviders();

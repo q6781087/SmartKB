@@ -3,12 +3,12 @@ using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using SmartKB.Abstractions.Chat;
 using SmartKB.Abstractions.Configuration;
+using SmartKB.Abstractions.Domain.Enums;
 using SmartKB.Abstractions.Persistence;
 using SmartKB.Abstractions.Tools;
 using SmartKB.AI.Embedding;
 using SmartKB.AI.Retrieval;
 using SmartKB.AI.Tools;
-using SmartKB.Domain.Enums;
 
 namespace SmartKB.AI.Agent;
 

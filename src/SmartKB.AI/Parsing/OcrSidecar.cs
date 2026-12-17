@@ -4,7 +4,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using SmartKB.Domain.Enums;
+using SmartKB.Abstractions.Domain.Enums;
 
 namespace SmartKB.AI.Parsing;
 

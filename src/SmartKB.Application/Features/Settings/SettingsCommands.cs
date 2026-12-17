@@ -4,8 +4,9 @@ using HandlerR.Abstractions;
 using HandlerR.Contracts;
 using SmartKB.Abstractions.Configuration;
 using SmartKB.Abstractions.Persistence;
+using SmartKB.Application.Common;
 using SmartKB.Application.Services;
-using SmartKB.Domain.Entities;
+using SmartKB.Abstractions.Domain.Entities;
 
 namespace SmartKB.Application.Features.Settings;
 

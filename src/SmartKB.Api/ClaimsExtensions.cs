@@ -1,5 +1,5 @@
 using System.Security.Claims;
-using SmartKB.Domain.Entities;
+using SmartKB.Abstractions.Domain.Entities;
 
 namespace SmartKB.Api;
 

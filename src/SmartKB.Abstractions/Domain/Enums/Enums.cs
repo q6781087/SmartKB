@@ -1,4 +1,4 @@
-namespace SmartKB.Domain.Enums;
+namespace SmartKB.Abstractions.Domain.Enums;
 
 /// <summary>文档类型</summary>
 public enum DocumentType

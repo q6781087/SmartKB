@@ -117,7 +117,7 @@ if (builder.ExecutionContext.IsPublishMode)
 
 builder.Build().Run();
 
-namespace SmartKB.Hosting
+namespace SmartKB.AppHost
 {
     // Public entry point marker used by Aspire.Hosting.Testing.
     public sealed class AppHostMarker;

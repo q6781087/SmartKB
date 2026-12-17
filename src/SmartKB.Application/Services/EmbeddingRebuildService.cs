@@ -4,9 +4,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using SmartKB.Abstractions.Configuration;
+using SmartKB.Abstractions.Domain.Entities;
 using SmartKB.Abstractions.Embedding;
 using SmartKB.Abstractions.Persistence;
-using SmartKB.Domain.Entities;
 
 namespace SmartKB.Application.Services;
 

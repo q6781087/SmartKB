@@ -1,5 +1,5 @@
 using System.Collections.Concurrent;
-using SmartKB.Domain.Entities;
+using SmartKB.Abstractions.Domain.Entities;
 
 namespace SmartKB.AI.Tools;
 

@@ -1,9 +1,10 @@
 using HandlerR.Abstractions;
 using HandlerR.Contracts;
+using SmartKB.Application.Common;
 using SmartKB.Abstractions.Persistence;
 using SmartKB.Application.Dtos;
 using SmartKB.Application.Services;
-using SmartKB.Domain.Entities;
+using SmartKB.Abstractions.Domain.Entities;
 
 namespace SmartKB.Application.Features.Documents;
 

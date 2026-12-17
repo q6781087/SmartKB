@@ -1,9 +1,10 @@
 using System.Text.Json;
+using SmartKB.Application.Common;
 using SmartKB.Abstractions.Chat;
+using SmartKB.Abstractions.Domain.Entities;
+using SmartKB.Abstractions.Domain.Enums;
 using SmartKB.Abstractions.Persistence;
 using SmartKB.Application.Dtos;
-using SmartKB.Domain.Entities;
-using SmartKB.Domain.Enums;
 
 namespace SmartKB.Application.Services;
 

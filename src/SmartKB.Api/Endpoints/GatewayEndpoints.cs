@@ -10,11 +10,11 @@ using SmartKB.Abstractions.Persistence;
 using SmartKB.AI.Agent;
 using SmartKB.AI.Tools;
 using SmartKB.Api.Gateway;
-using SmartKB.Application;
 using SmartKB.Application.Dtos;
 using SmartKB.Application.Features.Permissions;
 using SmartKB.Application.Services;
-using SmartKB.Domain.Entities;
+using SmartKB.Abstractions.Domain.Entities;
+using SmartKB.Application.Common;
 
 namespace SmartKB.Api.Endpoints;
 

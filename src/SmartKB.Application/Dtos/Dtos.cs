@@ -1,6 +1,6 @@
 using System.Text.Json;
 using SmartKB.Abstractions.Configuration;
-using SmartKB.Domain.Enums;
+using SmartKB.Abstractions.Domain.Enums;
 
 namespace SmartKB.Application.Dtos;
 

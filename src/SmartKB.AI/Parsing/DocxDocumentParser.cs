@@ -1,9 +1,8 @@
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Wordprocessing;
-using SmartKB.Domain.Enums;
 
 // OpenXml.Wordprocessing 也有 DocumentType，显式消歧
-using DocumentType = SmartKB.Domain.Enums.DocumentType;
+using DocumentType = SmartKB.Abstractions.Domain.Enums.DocumentType;
 
 namespace SmartKB.AI.Parsing;
 

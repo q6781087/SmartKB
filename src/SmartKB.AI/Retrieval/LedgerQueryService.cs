@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
+using SmartKB.Abstractions.Domain.Entities;
 using SmartKB.Abstractions.Persistence;
-using SmartKB.Domain.Entities;
 
 namespace SmartKB.AI.Retrieval;
 

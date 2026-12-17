@@ -1,12 +1,13 @@
 using HandlerR.Abstractions;
 using HandlerR.Contracts;
 using Microsoft.Extensions.Configuration;
+using SmartKB.Abstractions.Domain.Enums;
 using SmartKB.Abstractions.Ingestion;
 using SmartKB.Abstractions.Persistence;
+using SmartKB.Application.Common;
 using SmartKB.Application.Dtos;
 using SmartKB.Application.Services;
-using SmartKB.Domain.Entities;
-using SmartKB.Domain.Enums;
+using SmartKB.Abstractions.Domain.Entities;
 
 namespace SmartKB.Application.Features.Documents;
 

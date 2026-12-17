@@ -1,4 +1,4 @@
-using SmartKB.Domain.Enums;
+using SmartKB.Abstractions.Domain.Enums;
 using UglyToad.PdfPig;
 using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
 

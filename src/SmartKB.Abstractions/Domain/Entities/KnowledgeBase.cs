@@ -1,6 +1,6 @@
-using SmartKB.Domain.Enums;
+using SmartKB.Abstractions.Domain.Enums;
 
-namespace SmartKB.Domain.Entities;
+namespace SmartKB.Abstractions.Domain.Entities;
 
 /// <summary>知识库</summary>
 public class KnowledgeBase

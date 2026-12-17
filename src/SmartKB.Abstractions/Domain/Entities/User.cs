@@ -1,6 +1,6 @@
-using SmartKB.Domain.Enums;
+using SmartKB.Abstractions.Domain.Enums;
 
-namespace SmartKB.Domain.Entities;
+namespace SmartKB.Abstractions.Domain.Entities;
 
 /// <summary>系统用户</summary>
 public class User

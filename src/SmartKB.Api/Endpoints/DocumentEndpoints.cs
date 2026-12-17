@@ -2,11 +2,11 @@ using HandlerR.Abstractions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
+using SmartKB.Application.Common;
+using SmartKB.Abstractions.Domain.Entities;
 using SmartKB.Api.Audit;
-using SmartKB.Application;
 using SmartKB.Application.Dtos;
 using SmartKB.Application.Features.Documents;
-using SmartKB.Domain.Entities;
 
 namespace SmartKB.Api.Endpoints;
 

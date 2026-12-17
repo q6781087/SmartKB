@@ -1,6 +1,6 @@
 using System.Text.Json;
 using HandlerR.Abstractions;
-using SmartKB.Application;
+using SmartKB.Application.Common;
 
 namespace SmartKB.Api.Problems;
 

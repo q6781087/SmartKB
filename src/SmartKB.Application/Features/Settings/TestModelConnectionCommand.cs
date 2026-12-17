@@ -3,6 +3,7 @@ using System.Text.Json;
 using HandlerR.Abstractions;
 using HandlerR.Contracts;
 using SmartKB.Abstractions.Configuration;
+using SmartKB.Application.Common;
 using SmartKB.Application.Dtos;
 using SmartKB.Application.Services;
 

@@ -1,5 +1,5 @@
 using Microsoft.EntityFrameworkCore;
-using SmartKB.Domain.Entities;
+using SmartKB.Abstractions.Domain.Entities;
 using SmartKB.Infrastructure;
 
 namespace SmartKB.DbMigrator;

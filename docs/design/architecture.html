@@ -279,7 +279,7 @@ const VIEWS = {
       {id:"tools",label:"HTTP 工具执行",sub:"IHttpToolExecutor · 审批",c:"amber",file:"src/SmartKB.AI/Tools/HttpToolExecutor.cs",desc:"后台登记的 HTTP 接口动态成为 AIFunction：host 固定防 SSRF、密钥只走环境变量、响应限长、失败降级为文本。可开启人工确认。",tags:["工具","安全边界"]}
     ]},
     {label:"07   核心层   /   SmartKB.Abstractions · Domain 领域模型与端口契约", items:[
-      {id:"domain",label:"Domain 实体 / 枚举",sub:"KnowledgeBase · KbPermission",c:"green",file:"src/SmartKB.Abstractions/Domain/Entities/KnowledgeBase.cs",desc:"实体和枚举位于 SmartKB.Abstractions 的 Domain 目录，保留 SmartKB.Domain.Entities 和 SmartKB.Domain.Enums 命名空间。领域类型独立于端口和配置契约。向量以 float[] 表达，pgvector 映射归基础设施层。",tags:["领域层"]},
+      {id:"domain",label:"Domain 实体 / 枚举",sub:"KnowledgeBase · KbPermission",c:"green",file:"src/SmartKB.Abstractions/Domain/Entities/KnowledgeBase.cs",desc:"实体和枚举位于 SmartKB.Abstractions 的 Domain 目录，使用 SmartKB.Abstractions.Domain.Entities 和 SmartKB.Abstractions.Domain.Enums 命名空间。领域类型独立于端口和配置契约。向量以 float[] 表达，pgvector 映射归基础设施层。",tags:["领域层"]},
       {id:"abs",label:"持久化端口",sub:"IStore · SaveChangesAsync",c:"green",file:"src/SmartKB.Abstractions/Persistence/IStore.cs",desc:"IStore 定义保存变更的公共契约。Abstractions 还定义各业务 Store、工具、队列和向量服务的端口。",tags:["契约层"]},
       {id:"configport",label:"运行时配置端口",sub:"RAG 与 LLM 配置",c:"green",file:"src/SmartKB.Abstractions/Configuration/RagSettings.cs",desc:"IRagSettingsProvider 和 ILlmSettingsProvider 分别定义在 Abstractions 的 RagSettings.cs 和 LlmSettings.cs。Application 注册 SettingsService，AI 层通过端口获取配置。",tags:["依赖倒置"]},
       {id:"settings",label:"SettingsService",sub:"生效配置 · SettingsCache",c:"purple",file:"src/SmartKB.Application/Services/SettingsService.cs",desc:"管理端通过 HandlerR 查询、保存、重置配置，测试模型或控制重建。配置与重建任务一起提交，成功后刷新缓存。SettingsService 为问答和入库读取生效配置，后台重建完成后切换向量和模型。",tags:["配置","CQRS"]},

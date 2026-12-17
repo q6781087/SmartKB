@@ -5,7 +5,7 @@ using SmartKB.Api.Audit;
 using SmartKB.Application.Dtos;
 using SmartKB.Application.Features.Permissions;
 using SmartKB.Application.Features.KnowledgeBases;
-using SmartKB.Domain.Entities;
+using SmartKB.Abstractions.Domain.Entities;
 
 namespace SmartKB.Api.Endpoints;
 

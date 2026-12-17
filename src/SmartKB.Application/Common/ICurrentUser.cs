@@ -1,4 +1,4 @@
-namespace SmartKB.Application;
+namespace SmartKB.Application.Common;
 
 /// <summary>
 /// 当前登录用户抽象。接口定义在 Application 层，由 Api 层用 IHttpContextAccessor 实现，

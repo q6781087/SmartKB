@@ -7,8 +7,8 @@ using SmartKB.Abstractions.Embedding;
 using SmartKB.Abstractions.Persistence;
 using SmartKB.AI.Embedding;
 using SmartKB.AI.Parsing;
-using SmartKB.Domain.Entities;
-using SmartKB.Domain.Enums;
+using SmartKB.Abstractions.Domain.Enums;
+using SmartKB.Abstractions.Domain.Entities;
 
 namespace SmartKB.AI.Ingestion;
 

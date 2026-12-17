@@ -1,4 +1,4 @@
-namespace SmartKB.Domain.Entities;
+namespace SmartKB.Abstractions.Domain.Entities;
 
 /// <summary>非密钥模型配置及其持久化重建任务。只有成功提交后才替换当前向量。</summary>
 public class EmbeddingRebuildJob

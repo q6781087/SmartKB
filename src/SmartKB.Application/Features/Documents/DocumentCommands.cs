@@ -1,9 +1,10 @@
 using HandlerR.Abstractions;
 using HandlerR.Contracts;
+using SmartKB.Application.Common;
+using SmartKB.Abstractions.Domain.Enums;
 using SmartKB.Abstractions.Ingestion;
 using SmartKB.Abstractions.Persistence;
 using SmartKB.Application.Services;
-using SmartKB.Domain.Enums;
 
 namespace SmartKB.Application.Features.Documents;
 
