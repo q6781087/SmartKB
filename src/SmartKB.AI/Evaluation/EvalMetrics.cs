@@ -18,12 +18,15 @@ public static class EvalMetrics
         // 检索结果按 TopK 截断后再判——候选层命中不算命中，口径必须跟线上一致
         var top = retrieved.Take(topK).Select(r => r.DocumentId).Distinct().ToList();
 
-        var hitDoc = top.FirstOrDefault(expectedDocIds.Contains);
-        var hit = expectedDocIds.Count > 0 && hitDoc != 0;
-        var rank = hit ? top.IndexOf(hitDoc) + 1 : (int?)null;
+        // 用下标判命中，不用「DocumentId == 0 当哨兵」：文档 ID 目前从 1 自增是隐式约定，
+        // 拿约定当逻辑，约定一变就是静默错判
+        var hitIndex = top.FindIndex(expectedDocIds.Contains);
+        var hit = hitIndex >= 0;
+        var rank = hit ? hitIndex + 1 : (int?)null;
+        var hitDocId = hit ? top[hitIndex] : (long?)null;
         var missing = expectedDocIds.Where(d => !top.Contains(d)).ToList();
 
-        return new EvalCaseResult(caseId, question, hit, rank, hit ? hitDoc : null,
+        return new EvalCaseResult(caseId, question, hit, rank, hitDocId,
             missing, top);
     }
 

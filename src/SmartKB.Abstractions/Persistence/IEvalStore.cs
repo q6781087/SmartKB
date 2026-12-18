@@ -10,4 +10,6 @@ public interface IEvalStore : IStore
     void RemoveCase(EvalCase item);
     void AddRun(EvalRun run);
     Task<(int Total, List<EvalRun> Items)> ListRunsAsync(int skip, int take, CancellationToken ct);
+    void AddAnswerRun(EvalAnswerRun run);
+    Task<(int Total, List<EvalAnswerRun> Items)> ListAnswerRunsAsync(int skip, int take, CancellationToken ct);
 }

@@ -618,7 +618,7 @@ public sealed class MinimalApiEndpointTests
         // 未注册的接口参数会被当成 body 并对第二个 body 参数报错。
         // 本文件的 401 用例在授权阶段就被拦下、不会进入 handler，因此这里注册 null 实例即可，
         // 不必为十个接口各造一个桩。
-        builder.Services.AddScoped<IEvalService>(_ => new EvalService(null!, null!, null!));
+        builder.Services.AddScoped<IEvalService>(_ => new EvalService(null!, null!, null!, null!));
         builder.Services.AddScoped<IChatService>(_ => null!);
         builder.Services.AddScoped<IRoleService>(_ => null!);
         builder.Services.AddScoped<IAiUsageService>(_ => null!);

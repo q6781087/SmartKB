@@ -114,8 +114,12 @@ public static class DependencyInjection
         services.AddSingleton<Agent.IQueryRewriter, Agent.QueryRewriter>();
 
         // ---------- 评测 ----------
-        // 评测跑检索层指标（HitRate@K、MRR），不走 LLM——确定性判分不花钱也不抖动
+        // 检索层评测：纯函数判分，不走 LLM——确定性指标不花钱也不抖动
         services.AddScoped<IEvalRunner, Evaluation.EvalRunner>();
+        // 回答层评测：固定证据生成答案 + 两层判分（关键词确定性 + LLM 裁判）。
+        // 裁判复用同一个可切换 IChatClient——评测的模型与被评的模型始终是部署里那一个
+        services.AddScoped<IAnswerJudge, Evaluation.LlmAnswerJudge>();
+        services.AddScoped<IAnswerEvalRunner, Evaluation.AnswerEvalRunner>();
 
         return services;
     }

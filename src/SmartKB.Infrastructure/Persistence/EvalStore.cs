@@ -28,4 +28,14 @@ public sealed class EvalStore(SmartKbDbContext db) : StoreBase(db), IEvalStore
             .Skip(skip).Take(take).ToListAsync(ct);
         return (total, items);
     }
+
+    public void AddAnswerRun(EvalAnswerRun run) => Db.EvalAnswerRuns.Add(run);
+
+    public async Task<(int Total, List<EvalAnswerRun> Items)> ListAnswerRunsAsync(int skip, int take, CancellationToken ct)
+    {
+        var total = await Db.EvalAnswerRuns.CountAsync(ct);
+        var items = await Db.EvalAnswerRuns.AsNoTracking().OrderByDescending(r => r.Id)
+            .Skip(skip).Take(take).ToListAsync(ct);
+        return (total, items);
+    }
 }

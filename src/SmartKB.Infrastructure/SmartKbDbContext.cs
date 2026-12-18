@@ -37,6 +37,7 @@ public class SmartKbDbContext(DbContextOptions<SmartKbDbContext> options) : DbCo
     public DbSet<EmbeddingRebuildVector> EmbeddingRebuildVectors => Set<EmbeddingRebuildVector>();
     public DbSet<EvalCase> EvalCases => Set<EvalCase>();
     public DbSet<EvalRun> EvalRuns => Set<EvalRun>();
+    public DbSet<EvalAnswerRun> EvalAnswerRuns => Set<EvalAnswerRun>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -260,6 +261,16 @@ public class SmartKbDbContext(DbContextOptions<SmartKbDbContext> options) : DbCo
         {
             e.ToTable("sys_eval_runs");
             e.HasIndex(x => x.CreatedAt);
+            e.Property(x => x.DetailsJson).HasColumnType("jsonb").IsRequired();
+            e.Property(x => x.TriggeredBy).HasMaxLength(64).IsRequired();
+        });
+
+        // 回答层评测历史：与检索层分表——两者成本结构不同，趋势要分开看
+        modelBuilder.Entity<EvalAnswerRun>(e =>
+        {
+            e.ToTable("sys_eval_answer_runs");
+            e.HasIndex(x => x.CreatedAt);
+            e.Property(x => x.Model).HasMaxLength(128).IsRequired();
             e.Property(x => x.DetailsJson).HasColumnType("jsonb").IsRequired();
             e.Property(x => x.TriggeredBy).HasMaxLength(64).IsRequired();
         });
