@@ -84,6 +84,8 @@ public sealed class MinimalApiEndpointTests
     [InlineData("DELETE", "/api/eval/cases/1")]
     [InlineData("POST", "/api/eval/runs")]
     [InlineData("GET", "/api/eval/runs")]
+    [InlineData("POST", "/api/eval/answer-runs")]
+    [InlineData("GET", "/api/eval/answer-runs")]
     [InlineData("GET", "/api/kbs")]
     [InlineData("POST", "/api/kbs")]
     [InlineData("PUT", "/api/kbs/1")]
@@ -170,6 +172,8 @@ public sealed class MinimalApiEndpointTests
     [InlineData("DELETE", "/api/eval/cases/1")]
     [InlineData("POST", "/api/eval/runs")]
     [InlineData("GET", "/api/eval/runs")]
+    [InlineData("POST", "/api/eval/answer-runs")]
+    [InlineData("GET", "/api/eval/answer-runs")]
     public async Task 评测接口拒绝非管理员且写操作留审计(string method, string path)
     {
         var ct = TestContext.Current.CancellationToken;
