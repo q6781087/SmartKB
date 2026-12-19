@@ -276,6 +276,19 @@ public class AgentToolValidatorTests
         Assert.True(doc.RootElement.GetProperty("deep").GetBoolean());
     }
 
+    [Theory]
+    [InlineData("1")]
+    [InlineData("null")]
+    [InlineData("false")]
+    [InlineData("[]")]
+    [InlineData("\"text\"")]
+    public void 参数数组中的非对象返回具体位置(string item)
+    {
+        var error = Assert.Throws<ArgumentException>(() =>
+            AgentToolValidator.ParseParameters("[{\"name\":\"valid\"}," + item + "]"));
+        Assert.Equal("参数定义第 2 项必须是 JSON 对象", error.Message);
+    }
+
     [Fact]
     public void 参数DSL解析与白名单主机解析()
     {

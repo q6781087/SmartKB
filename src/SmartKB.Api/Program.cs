@@ -7,6 +7,7 @@ using Serilog;
 using SmartKB.Abstractions.Auth;
 using SmartKB.AI;
 using SmartKB.Api;
+using SmartKB.Api.ApiDocs;
 using SmartKB.Api.Audit;
 using SmartKB.Api.Endpoints;
 using SmartKB.Api.Gateway;
@@ -30,6 +31,7 @@ builder.Host.UseSerilog((ctx, cfg) => cfg
 // ---------- 分层注册 ----------
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddApplication();
+builder.Services.AddApplicationCqrs();
 builder.Services.AddAiInfrastructure(builder.Configuration);
 
 // 当前用户抽象：让 Application 服务层能自己设防（对象级授权守卫依赖它）
@@ -52,7 +54,6 @@ builder.Services.AddSingleton<ILdapDirectory, LdapDirectoryService>();
 builder.Services.AddSingleton<IBearerTokenReader, AuthorizationHeaderBearerReader>();
 builder.Services.AddScoped<IGatewayAuthenticator, GatewayAuthenticator>();
 builder.Services.AddScoped<GatewayEndpoints>();
-builder.Services.AddScoped<SettingsEndpoints>();
 
 // 审计：字段推导与落库各只有一份，MVC 过滤器与服务未迁移/已迁移的 Minimal API 端点共用
 builder.Services.AddSingleton<IAuditLogWriter, AuditLogWriter>();
@@ -141,10 +142,10 @@ app.UseMiddleware<ExceptionProblemMiddleware>();
 app.UseAuthentication();
 app.UseAuthorization();
 
-if (app.Environment.IsDevelopment())
-{
-    app.MapOpenApi(); // /openapi/v1.json
-}
+// API 文档（Scalar UI + OpenAPI JSON）：默认关闭，由 ApiDocs 配置节控制（不再硬编码环境）；
+// 开启后强制 Basic 鉴权——文档会暴露全部内部路由结构。
+var apiDocs = builder.Configuration.GetSection(ApiDocsOptions.SectionName).Get<ApiDocsOptions>() ?? new ApiDocsOptions();
+app.MapApiDocs(apiDocs);
 
 app.MapDefaultEndpoints();
 

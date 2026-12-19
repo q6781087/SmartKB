@@ -13,15 +13,11 @@ public static class DependencyInjection
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IUserService, UserService>();
         services.AddScoped<IRoleService, RoleService>();
-        services.AddScoped<IKnowledgeBaseService, KnowledgeBaseService>();
-        services.AddScoped<IPermissionService, PermissionService>();
-        services.AddScoped<IDocumentService, DocumentService>();
         services.AddScoped<IChatService, ChatService>();
         services.AddScoped<IAiUsageService, AiUsageService>();
         services.AddScoped<IEvalService, EvalService>();
         services.AddScoped<IKbAccessGuard, KbAccessGuard>();
         services.AddScoped<IAuditService, AuditService>();
-        services.AddScoped<IAgentToolService, AgentToolService>();
         // 网关鉴权：只做「凭据 → 身份」，Bearer 提取与 JWT 验签留在接入层
         services.AddScoped<IGatewayAuthService, GatewayAuthService>();
 
@@ -31,9 +27,9 @@ public static class DependencyInjection
         services.AddScoped<ModelConfigurationMigration>();
         services.AddScoped<EmbeddingRebuildService>();
         services.AddHostedService<EmbeddingRebuildHost>();
-        services.AddScoped<ISettingsService, SettingsService>();
-        services.AddScoped<IRagSettingsProvider>(sp => sp.GetRequiredService<ISettingsService>());
-        services.AddScoped<ILlmSettingsProvider>(sp => sp.GetRequiredService<ISettingsService>());
+        services.AddScoped<SettingsService>();
+        services.AddScoped<IRagSettingsProvider>(sp => sp.GetRequiredService<SettingsService>());
+        services.AddScoped<ILlmSettingsProvider>(sp => sp.GetRequiredService<SettingsService>());
         return services;
     }
 }

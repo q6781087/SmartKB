@@ -1,0 +1,83 @@
+using HandlerR.Abstractions;
+using HandlerR.Contracts;
+using Microsoft.Extensions.Configuration;
+using SmartKB.Abstractions.Ingestion;
+using SmartKB.Abstractions.Persistence;
+using SmartKB.Application.Dtos;
+using SmartKB.Application.Services;
+using SmartKB.Domain.Entities;
+using SmartKB.Domain.Enums;
+
+namespace SmartKB.Application.Features.Documents;
+
+/// <summary>输入流由调用方持有，须在 SendAsync 完成后释放。</summary>
+public sealed record UploadDocumentCommand(long KbId, Stream Content, string FileName, string? MetadataJson)
+    : IRequest<DocumentDto>;
+
+public sealed class UploadDocumentHandler(
+    IDocumentStore documents, IKnowledgeBaseStore kbs, IDocumentQueue queue,
+    IConfiguration configuration, IKbAccessGuard guard, ICurrentUser currentUser)
+    : IRequestHandler<UploadDocumentCommand, DocumentDto>
+{
+    private static readonly Dictionary<string, DocumentType> ExtensionMap = new(StringComparer.OrdinalIgnoreCase)
+    {
+        [".docx"] = DocumentType.Docx,
+        [".pdf"] = DocumentType.Pdf,
+        [".xlsx"] = DocumentType.Xlsx,
+        [".txt"] = DocumentType.Txt,
+        [".md"] = DocumentType.Md
+    };
+
+    public async ValueTask<DocumentDto> HandleAsync(UploadDocumentCommand request, CancellationToken ct)
+    {
+        var (kbId, content, fileName, metadataJson) = request;
+        await guard.AssertManageAsync(kbId, ct);
+        if (!await kbs.ExistsAsync(kbId, ct))
+            throw new BusinessRuleException("知识库不存在");
+
+        var ext = Path.GetExtension(fileName);
+        if (!ExtensionMap.TryGetValue(ext, out var docType))
+            throw new BusinessRuleException("仅支持 docx / pdf / xlsx / txt / md 格式");
+
+        var root = configuration["SmartKB:FileStoragePath"] ?? "AppData/files";
+        var dir = Path.Combine(root, kbId.ToString(), DateTime.UtcNow.ToString("yyyyMM"));
+        Directory.CreateDirectory(dir);
+        var filePath = Path.Combine(dir, $"{Guid.NewGuid():N}{ext}");
+
+        var doc = new KbDocument
+        {
+            KbId = kbId,
+            FileName = fileName,
+            FilePath = filePath,
+            DocType = docType,
+            Status = DocumentStatus.Uploaded,
+            MetadataJson = string.IsNullOrWhiteSpace(metadataJson) ? "{}" : metadataJson,
+            UploadedBy = currentUser.UserId
+        };
+
+        try
+        {
+            await using (var output = File.Create(filePath))
+                await content.CopyToAsync(output, ct);
+
+            // 仅建档时锁定知识库，避免文件复制期间长时间占锁或删库后写入孤立文档。
+            await using var tx = await kbs.BeginWriteAsync(kbId, ct);
+            await guard.AssertManageAsync(kbId, ct);
+            if (!await kbs.ExistsAsync(kbId, ct))
+                throw new BusinessRuleException("知识库不存在");
+            documents.Add(doc);
+            await documents.SaveChangesAsync(ct);
+            if (tx is not null) await tx.CommitAsync(ct);
+        }
+        catch
+        {
+            // 复制中断或建档失败时清理临时文件，保留原异常。
+            DocumentFiles.TryDelete(filePath);
+            throw;
+        }
+
+        // 建档后即使客户端断开也要入队。数据库队列按 Uploaded 状态自行认领。
+        await queue.EnqueueAsync(doc.Id);
+        return doc.ToDto(0);
+    }
+}

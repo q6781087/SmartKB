@@ -20,7 +20,7 @@ public record RetrievedChunk(
 /// 知识库检索：向量余弦 +（可选）PostgreSQL 全文/精确词双路，RRF 融合 + 可选重排。
 ///
 /// 安全边界（都在数据层强制，不是前端隐藏）：
-/// 1. accessibleKbIds 由调用方从 IPermissionService 取得，null 表示管理员不过滤；
+/// 1. accessibleKbIds 由调用方按已认证身份查询，null 表示管理员不过滤；
 /// 2. 元数据过滤先算出允许的 documentId 集合，两路召回都带 DocumentId 白名单条件；
 /// 3. 文档级授权（v1.6）：有授权记录的文档仅白名单用户/角色可见，无记录的文档跟随库权限。
 ///

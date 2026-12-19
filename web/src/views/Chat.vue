@@ -2,7 +2,10 @@
   <el-container class="chat-page">
     <!-- 顶栏 -->
     <el-header class="topbar">
-      <div class="brand">SmartKB · 企业知识库智能问答</div>
+      <div class="brand">
+        <img src="/smartkb.svg" width="32" height="32" alt="" />
+        <span>SmartKB · 企业知识库智能问答</span>
+      </div>
       <div class="topbar-right">
         <el-select v-model="selectedKbIds" multiple collapse-tags placeholder="全部有权限的知识库"
                    style="width: 300px" size="default">
@@ -316,7 +319,9 @@ onBeforeUnmount(() => {
   display: flex; align-items: center; justify-content: space-between;
   background: #1f3a5f; color: #fff; height: 56px;
 }
-.brand { font-size: 17px; font-weight: 600; }
+.brand { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 17px; font-weight: 600; }
+.brand img { flex: none; background: white; border-radius: 7px; padding: 4px; box-sizing: border-box; }
+.brand span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .topbar-right { display: flex; align-items: center; gap: 12px; }
 .user-name { color: #d7e3f4; }
 

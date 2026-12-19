@@ -19,30 +19,6 @@ public sealed class EmbeddingRebuildService(
     SettingsCache cache,
     ILogger<EmbeddingRebuildService>? logger = null)
 {
-    public async Task QueueAsync(CancellationToken ct = default)
-    {
-        await using var gate = await rebuild.AcquireModelLockAsync(exclusive: true, ct);
-        var job = await rebuild.GetLatestJobAsync(ct);
-        if (job is not { Status: "pending" or "failed" })
-            throw new BusinessRuleException("没有待应用的嵌入模型配置，或任务已经在运行");
-        job.Status = "queued";
-        job.Error = null;
-        job.UpdatedAt = DateTime.UtcNow;
-        await rebuild.SaveChangesAsync(ct);
-    }
-
-    public async Task CancelAsync(CancellationToken ct = default)
-    {
-        await using var gate = await rebuild.AcquireModelLockAsync(exclusive: true, ct);
-        var job = await rebuild.GetLatestJobAsync(ct);
-        if (job is not { Status: "pending" or "failed" })
-            throw new BusinessRuleException("只能放弃尚未开始或已失败的重建任务");
-        job.Status = "cancelled";
-        job.Error = null;
-        job.UpdatedAt = DateTime.UtcNow;
-        await rebuild.SaveChangesAsync(ct);
-    }
-
     public async Task RunOnceAsync(CancellationToken ct = default)
     {
         // 非 PostgreSQL 环境返回空操作句柄；抢不到选主锁返回 null，放弃本轮

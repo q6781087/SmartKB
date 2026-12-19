@@ -53,20 +53,15 @@
   }
   body[data-theme="light"] .canvas-wrap { border-color: #cbd5e1; background: #fff; }
   #diagram { width: 100%; height: 100%; display: block; touch-action: none; }
-  .zoom-hint {
-    position: absolute; right: 12px; bottom: 10px; font-size: 11px;
-    color: #94a3b8; background: #0b1220cc; padding: 4px 9px; border-radius: 999px; pointer-events: none;
-  }
-  body[data-theme="light"] .zoom-hint { background: #eef2f7cc; color: #64748b; }
   aside {
-    width: 300px; flex: none; border-radius: 14px; padding: 16px;
+    width: clamp(230px, 19vw, 300px); flex: none; border-radius: 14px; padding: 16px;
     background: #111c2e; border: 1px solid #233148; overflow-y: auto;
   }
   body[data-theme="light"] aside { background: #fff; border-color: #cbd5e1; }
   aside h2 { margin: 0 0 4px; font-size: 15px; font-weight: 600; }
   aside .kind { font-size: 11px; color: #38bdf8; margin-bottom: 12px; }
   body[data-theme="light"] aside .kind { color: #0284c7; }
-  aside .empty { color: #94a3b8; font-size: 12px; line-height: 1.7; }
+  aside .empty { white-space: pre-line; color: #94a3b8; font-size: 12px; line-height: 1.7; }
   body[data-theme="light"] aside .empty { color: #64748b; }
   aside p { font-size: 12.5px; line-height: 1.75; margin: 0 0 14px; color: #cbd5e1; }
   body[data-theme="light"] aside p { color: #334155; }
@@ -81,6 +76,12 @@
   body[data-theme="light"] aside .tag { background: #f1f5f9; color: #475569; }
   footer { font-size: 11px; color: #64748b; display: flex; gap: 18px; flex-wrap: wrap; padding: 0 4px; }
   .key { display: inline-flex; align-items: center; gap: 6px; }
+  @media (max-width: 900px) {
+    body { height: auto; padding: 10px; }
+    .main { flex-direction: column; }
+    .canvas-wrap { flex: none; height: 60vh; }
+    aside { width: 100%; }
+  }
   .swatch { width: 18px; height: 0; border-top: 2px solid #64748b; }
   .swatch.dash { border-top-style: dashed; }
   .swatch.hi { border-top-color: #f59e0b; border-top-width: 3px; }
@@ -89,15 +90,19 @@
 <body data-theme="dark">
 
 <header>
-  <h1>SmartKB · 企业知识库智能问答系统</h1>
-  <span class="sub">基于实际代码依赖与调用链绘制 · .NET 10 + MAF + PostgreSQL/pgvector + Vue 3</span>
-  <span class="badge">Archify 1.0.0</span>
+  <h1><svg width="24" height="24" viewBox="0 0 600 600" aria-hidden="true" style="vertical-align:middle;margin-right:8px">
+    <path fill="#063BFA" d="M580 0H248C116 0 24 90 24 213C24 298 76 340 158 377L310 437V348L182 273C139 248 139 223 187 199C242 171 289 158 355 158L475 156Z"/>
+    <path fill="#009FFA" d="M312 179V240L445 315C490 341 490 371 445 397C390 430 344 450 268 452L117 458L18 600H366C492 600 580 506 580 386C580 297 530 276 448 241Z"/>
+  </svg>SmartKB · 企业知识库智能问答系统</h1>
+  <span class="sub">Clean Architecture · CQRS 与应用服务并存 · .NET 10 + MAF + PostgreSQL/pgvector</span>
+  <span class="badge">HandlerR 1.0.1</span>
 </header>
 
 <div class="toolbar">
   <label for="viewSelect">视图</label>
   <select id="viewSelect">
     <option value="architecture">架构总览</option>
+    <option value="cqrs">CQRS 业务接口</option>
     <option value="workflow">问答链路（Flow）</option>
     <option value="dataflow">文档入库（Data flow）</option>
     <option value="deployment">部署拓扑</option>
@@ -118,7 +123,7 @@
   <div class="canvas-wrap">
     <svg id="diagram" xmlns="http://www.w3.org/2000/svg" data-theme="dark" role="img" aria-label="SmartKB 交互式架构图">
       <title>SmartKB 交互式架构图</title>
-      <desc>四个可切换视图：架构总览、问答链路、文档入库与部署拓扑；支持搜索、链路追踪与导出。</desc>
+      <desc>架构总览、CQRS 业务接口、问答链路、文档入库与部署拓扑。支持搜索、链路追踪与导出。</desc>
       <style>
         #diagram { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", Roboto, sans-serif; }
         #diagram[data-theme="dark"] {
@@ -140,7 +145,7 @@
           --gray:#64748b; --gray-bg:#f1f5f9;
         }
         .group rect { fill:var(--group-bg); stroke:var(--group-border); stroke-width:1; stroke-dasharray:6 5; }
-        .group-title { fill:var(--text-sub); font-size:12.5px; font-weight:600; letter-spacing:.4px; }
+        .group-title { fill:var(--text-sub); font-size:14px; font-weight:600; letter-spacing:.4px; }
         .node { cursor:pointer; }
         .node rect { fill:var(--node-bg); stroke-width:1.5; rx:9; }
         .node.c-blue rect { stroke:var(--blue); fill:var(--blue-bg); }
@@ -150,13 +155,11 @@
         .node.c-green rect { stroke:var(--green); fill:var(--green-bg); }
         .node.c-coral rect { stroke:var(--coral); fill:var(--coral-bg); }
         .node.c-gray rect { stroke:var(--gray); fill:var(--gray-bg); }
-        .node-title { fill:var(--text); font-size:13px; font-weight:600; }
-        .node-sub { fill:var(--text-sub); font-size:10.5px; }
+        .node-title { fill:var(--text); font-size:15px; font-weight:600; }
+        .node-sub { fill:var(--text-sub); font-size:13px; }
         .node:hover rect { stroke-width:2.6; }
         .edge { fill:none; stroke:var(--edge); stroke-width:1.35; marker-end:url(#arrow); opacity:.85; }
         .edge.secondary { stroke-dasharray:5 4; }
-        .edge-label { fill:var(--text-sub); font-size:10px; text-anchor:middle; }
-        .edge-label-bg { fill:var(--label-bg); }
         .dimmed { opacity:.13 !important; }
         .matched rect { stroke:var(--highlight) !important; stroke-width:3 !important; }
         .route-active rect { stroke:var(--highlight) !important; stroke-width:3 !important; }
@@ -173,12 +176,11 @@
       <rect id="bgRect" x="0" y="0" fill="var(--canvas)"></rect>
       <g id="viewport"></g>
     </svg>
-    <div class="zoom-hint">滚轮缩放 · 拖拽平移 · 点击节点看详情</div>
   </div>
   <aside id="detail">
     <h2>节点详情</h2>
-    <div class="kind" id="detailKind">尚未选择节点</div>
-    <div class="empty" id="detailEmpty">点击图中任意节点，可查看它的职责说明、所属分层以及对应的源码位置。所有描述均依据当前仓库实际代码整理。</div>
+    <div class="kind" id="detailKind">架构总览</div>
+    <div class="empty" id="detailEmpty">点击图中任意节点，可查看它的职责说明、所属分层以及对应的源码位置。</div>
     <p id="detailDesc" style="display:none"></p>
     <span class="src" id="detailSrc" style="display:none"></span>
     <div class="tags" id="detailTags"></div>
@@ -187,9 +189,9 @@
 
 <footer>
   <span class="key"><span class="swatch"></span>主调用 / 数据流</span>
-  <span class="key"><span class="swatch dash"></span>可选或降级路径</span>
+  <span class="key"><span class="swatch dash"></span>可选分支</span>
   <span class="key"><span class="swatch hi"></span>当前追踪链路</span>
-  <span>节点颜色区分分层；源码路径为可溯源依据</span>
+  <span>滚轮缩放 · 拖拽平移 · 点击节点查看职责与源码路径</span>
 </footer>
 
 <script>
@@ -198,272 +200,293 @@ const svg = document.getElementById('diagram');
 const viewport = document.getElementById('viewport');
 const bgRect = document.getElementById('bgRect');
 
+// 每行按阅读顺序排列。跨行流程可从右向左折返，分支共用同一组节点。
+function makeView(title, summary, rows, routes, optional = []) {
+  const w = 1440, pitch = 124, gap = 36;
+  const groups = [], nodes = [];
+  rows.forEach(({label, items, reverse}, i) => {
+    const y = 12 + i * pitch;
+    groups.push({label, x:12, y, w:w-24, h:114});
+    const width = (w - 60 - (items.length - 1) * gap) / items.length;
+    items.forEach((item, j) => {
+      const col = reverse ? items.length - 1 - j : j;
+      nodes.push({...item, x:30 + col * (width + gap), y:y+34, w:width, h:62});
+    });
+  });
+
+  // 路径用节点 ID 表示，自动生成并复用有向边。单节点表示参与用例的独立组件。
+  const links = new Map();
+  const traces = routes.map(([id, label, ...paths]) => {
+    const members = new Set(), edges = new Set();
+    for (const path of paths) {
+      const ids = path.split(' ');
+      ids.forEach((to, i) => {
+        members.add(to);
+        if (!i) return;
+        const from = ids[i-1], key = from + '>' + to;
+        edges.add(key);
+        links.set(key, {key, from, to, optional:optional.includes(key)});
+      });
+    }
+    return {id, label, nodes:[...members], edges:[...edges]};
+  });
+  return {title, summary, w, h:pitch * rows.length + 14, groups, nodes, edges:[...links.values()], routes:traces};
+}
+
 const VIEWS = {
-  architecture: {
-    w: 1480, h: 1046,
-    groups: [
-      {label:'客户端 · web（Vue 3.5 + Vite 6 + Pinia）', x:60,y:36,w:1360,h:118},
-      {label:'接入层 · SmartKB.Api（ASP.NET Core 10 · 唯一组合根）', x:60,y:176,w:1360,h:124},
-      {label:'业务层 · SmartKB.Application（业务服务 + 对象级授权守卫）', x:60,y:322,w:1360,h:132},
-      {label:'AI 层 · SmartKB.AI（MAF 编排 / RAG / 解析入库 / 工具）', x:60,y:476,w:1360,h:150},
-      {label:'契约与领域 · SmartKB.Abstractions / Domain（内层零第三方依赖）', x:60,y:648,w:1360,h:112},
-      {label:'基础设施 · SmartKB.Infrastructure（EF Core + Npgsql + pgvector）', x:60,y:782,w:1360,h:106},
-      {label:'数据与外部依赖（可选能力默认关闭，失败不中断主流程）', x:60,y:910,w:1360,h:104}
-    ],
-    nodes: [
-      {id:'browser',label:'浏览器',sub:'用户访问',x:80,y:66,w:140,h:64,c:'gray',desc:'用户通过浏览器访问系统。生产环境由 Nginx 同源反代，开发环境由 Vite 代理 /api 与 /hubs。',file:'web/src/main.js',tags:['入口']},
-      {id:'vue',label:'Vue 3 SPA',sub:'Chat / Admin / Login',x:250,y:66,w:250,h:64,c:'blue',desc:'单页应用：问答页、七个管理面板、登录页。路由守卫按登录态与 canManage 放行，管理后台后端同样强制角色。',file:'web/src/router/index.js:19',tags:['前端','Vue']},
-      {id:'axios',label:'Axios 客户端',sub:'REST /api · Bearer JWT',x:530,y:66,w:200,h:64,c:'blue',desc:'请求拦截器附加 Bearer JWT；响应拦截统一处理 401 跳登录，并把 ProblemDetails 的 message/errors 转成可读提示。',file:'web/src/api/index.js:5',tags:['HTTP']},
-      {id:'signalr',label:'SignalR Client',sub:'WS /hubs/chat',x:760,y:66,w:230,h:64,c:'blue',desc:'通过 ?access_token= 建立 WebSocket 连接，接收 token / citations / done / error 与工具审批请求，并回传 Approve。',file:'web/src/views/Chat.vue:100',tags:['WebSocket','流式']},
-      {id:'pinia',label:'Pinia 状态',sub:'登录态 / canManage',x:1020,y:66,w:200,h:64,c:'blue',desc:'保存 JWT 与派生权限标记，决定「管理后台」入口是否可见；仅前端提示，真正鉴权在服务端。',file:'web/src/stores/auth.js',tags:['前端']},
-      {id:'nginx',label:'Nginx :80',sub:'静态 + 反代 /api /hubs',x:1250,y:66,w:150,h:64,c:'gray',desc:'生产环境托管前端静态资源并反向代理。当前仅反代 /api/ 与 /hubs/；/v1/ 网关与 /health 需另配才能对外使用。',file:'web/nginx.conf',tags:['部署','边界']},
+  architecture: makeView("架构总览",
+    "共 56 个业务端点。54 个 /api 端点中，28 个通过 HandlerR 分发，26 个直接调用应用服务。另有 2 个 /v1 协议端点。\n\n可对照「修改知识库」和「检索与回答层评测」两条链路，查看命令处理器与应用服务如何分别使用持久化端口。", [
+    {label:"01   客户端与接入   /   Vue 3.5 · Vite 8.4.2 · Pinia   →   SmartKB.Api", items:[
+      {id:"vue",label:"Vue 3 SPA",sub:"Chat · Admin · Login",c:"blue",file:"web/src/router/index.js",desc:"路由守卫按登录态和 canManage 决定页面入口。管理后台包含九个面板，其中检索与回答层评测仅向管理员展示。服务端独立执行鉴权。",tags:["前端","Vue"]},
+      {id:"axios",label:"Axios 客户端",sub:"REST /api · Bearer JWT",c:"blue",file:"web/src/api/index.js",desc:"请求拦截器附加 Bearer JWT。响应拦截统一处理 401 跳登录，并把 ProblemDetails 的 message/errors 转成可读提示。",tags:["HTTP"]},
+      {id:"nginx",label:"Nginx 同源反代",sub:"/api/ · /hubs/ · /v1/ · /health",c:"gray",file:"web/nginx.conf",desc:"生产环境托管静态页面，为 SignalR 升级 WebSocket，为 /v1/ 关闭响应缓冲，并精确代理 /health。",tags:["部署","边界"]},
+      {id:"jwt",label:"JWT Bearer",sub:"身份校验与角色策略",c:"teal",file:"src/SmartKB.Api/Program.cs",desc:"受保护的 /api 路由校验 JWT。SignalR 可从查询串读取令牌。兼容网关独立校验访问密钥。",tags:["认证"]},
+      {id:"endpoints",label:"Minimal API",sub:"/api 下 11 组 · 54 个端点",c:"teal",file:"src/SmartKB.Api/Program.cs",desc:"Program.cs 挂载端点、审计过滤器和异常映射。另有 2 个 /v1 网关端点。健康检查和 SignalR 不计入这 56 个业务端点。",tags:["接入层"]}
+    ]},
+    {label:"02   管理接口   /   SmartKB.Api → SmartKB.Application · Features   /   以修改知识库为例", items:[
+      {id:"kb",label:"知识库管理",sub:"PUT /api/kbs/{id}",c:"blue",file:"src/SmartKB.Api/Endpoints/KnowledgeBaseEndpoints.cs",desc:"端点校验角色，绑定路由和请求体，传递取消令牌并映射结果。",tags:[]},
+      {id:"sender",label:"ISender.SendAsync",sub:"HandlerR 1.0.1 · 28 个端点",c:"purple",file:"src/SmartKB.Api/ApplicationCqrsRegistration.cs",desc:"AddApplicationCqrs 集中注册 HandlerR 和 FluentValidation。按请求类型选择处理器，只有注册了校验器的请求才执行对应规则。",tags:["CQRS"]},
+      {id:"kbsvc",label:"UpdateKnowledgeBaseHandler",sub:"命令处理器 · 目标库行锁",c:"teal",file:"src/SmartKB.Application/Features/KnowledgeBases/KnowledgeBaseCommands.cs",desc:"工具、文档、知识库、权限、配置及模型管理采用 CQRS。修改知识库时先调用 BeginWriteAsync，再核验管理权。",tags:["命令处理器","CQRS"]},
+      {id:"guard",label:"IKbAccessGuard",sub:"AssertManageAsync · 403",c:"coral",file:"src/SmartKB.Application/Services/KbAccessGuard.cs",desc:"对目标库校验管理权。用户直接授权与角色授权取并集，管理员可直接通过。校验失败终止写入。",tags:["权限","守卫"]},
+      {id:"write",label:"更新并提交",sub:"IKnowledgeBaseStore",c:"green",file:"src/SmartKB.Application/Features/KnowledgeBases/KnowledgeBaseCommands.cs",desc:"处理器验证字段、库名和文档数，通过同一作用域的 Store 保存，再提交事务。",tags:[]}
+    ]},
+    {label:"03   应用服务与兼容网关   /   26 个 /api 端点直接调用服务，右侧以用户管理为例", items:[
+      {id:"authsvc",label:"其他应用服务",sub:"认证 · 角色 · 会话 · 审计 · AI 用量",c:"purple",file:"src/SmartKB.Application/DependencyInjection.cs",desc:"IAuthService 和 IRoleService 管理认证与角色，IChatService 处理会话与历史消息，IAuditService 和 IAiUsageService 提供审计和用量查询。",tags:["业务服务"]},
+      {id:"gateway",label:"OpenAI 兼容网关",sub:"/v1 · 2 个协议端点",c:"teal",file:"src/SmartKB.Api/Endpoints/GatewayEndpoints.cs",desc:"网关默认关闭。/v1/models 与 /v1/chat/completions 都按密钥绑定的服务账号解析可访问库，后者支持 SSE。",tags:["集成","运维"]},
+      {id:"users",label:"UserEndpoints",sub:"/api/users · 4 个端点",c:"blue",file:"src/SmartKB.Api/Endpoints/UserEndpoints.cs",desc:"用户列表、创建、修改和重置密码沿用 IUserService。",tags:[]},
+      {id:"user",label:"IUserService",sub:"UserService · Scoped",c:"teal",file:"src/SmartKB.Application/Services/UserService.cs",desc:"应用服务处理用户和角色关系，按请求作用域访问持久化端口。",tags:[]},
+      {id:"userstore",label:"IUserStore",sub:"用户读写端口",c:"gray",file:"src/SmartKB.Abstractions/Persistence/IUserStore.cs",desc:"用户持久化接口定义在 Abstractions，基础设施层提供实现。",tags:[]}
+    ]},
+    {label:"04   问答   /   SignalR 与网关复用权限查询", items:[
+      {id:"hub",label:"ChatHub.Ask",sub:"/hubs/chat · SignalR",c:"teal",file:"src/SmartKB.Api/Hubs/ChatHub.cs",desc:"Ask 做会话归属校验、历史加载、权限解析、流式回推。Approve 处理工具人工确认。在 finally 中尝试写入观测，未完成的回答补占位消息。",tags:["SignalR","编排入口"]},
+      {id:"scope",label:"可访问库查询",sub:"GetAccessibleKbIdsQuery",c:"coral",file:"src/SmartKB.Application/Features/Permissions/PermissionQueries.cs",desc:"ChatHub 与两个 /v1 端点根据已认证用户 ID 查询库范围。聊天请求把结果传给编排器。",tags:["CQRS","Query"]},
+      {id:"orch",label:"ChatOrchestrator",sub:"MAF · 流式 · 工具注入",c:"amber",file:"src/SmartKB.AI/Agent/ChatOrchestrator.cs",desc:"预检索注入、追问改写、内置与配置化工具注入、MAF ChatClientAgent 流式生成。权限范围由调用方传入，AI 层不感知用户体系。",tags:["AI 编排","核心"]},
+      {id:"retrieval",label:"混合检索 + 重排",sub:"HNSW 向量 + GIN 关键词 · RRF",c:"amber",file:"src/SmartKB.AI/Retrieval/KnowledgeRetrievalService.cs",desc:"元数据白名单与文档级 ACL 在 SQL 层同源下推。向量路与关键词路 RRF 融合，可选重排失败自动降级，引用带出处与得分。",tags:["RAG","检索"]},
+      {id:"sqlstore",label:"RetrievalStore",sub:"范围与白名单下推 SQL",c:"gray",file:"src/SmartKB.Infrastructure/Persistence/RetrievalStore.cs",desc:"向量路和关键词路使用同一权限范围与文档级过滤条件。",tags:["SQL"]}
+    ]},
+    {label:"05   检索与回答层评测   /   7 个端点直接调用 EvalService，先算检索指标、再判分回答并分别落库", items:[
+      {id:"evalPanel",label:"检索与回答层评测面板",sub:"管理员 · 用例与两层历史",c:"blue",file:"web/src/components/EvalPanel.vue",desc:"管理员选择知识库和应命中文档，维护评测用例与期望关键词，分别触发检索层评测和回答层评测，并查看未命中、缺关键词与裁判理由。",tags:["前端","EvalPanel"]},
+      {id:"evalApi",label:"EvalEndpoints",sub:"/api/eval · 7 个端点",c:"blue",file:"src/SmartKB.Api/Endpoints/EvalEndpoints.cs",desc:"用例查询、保存、删除，检索层运行与历史，回答层运行与历史共 7 个端点。端点组要求登录，检查管理员身份并审计写操作。",tags:["Minimal API","管理员"]},
+      {id:"evalService",label:"IEvalService",sub:"EvalService · 管理员复核",c:"teal",file:"src/SmartKB.Application/Services/EvalService.cs",desc:"应用服务复核管理员身份并清洗关键词（Trim、去空、去重，最多 10 个、单个 50 字符）。分别调用 IEvalRunner 或 IAnswerEvalRunner 评分，再经 IEvalStore 保存。",tags:["应用服务","检索评测"]},
+      {id:"evalRunner",label:"IEvalRunner",sub:"EvalRunner · 命中率与 MRR",c:"amber",file:"src/SmartKB.AI/Evaluation/EvalRunner.cs",desc:"按当前 TopK 和用例指定的知识库检索。跳过追问改写和普通用户的文档白名单过滤，按期望文档 ID 判断命中及首个命中排名。",tags:["AI","EvalMetrics"]},
+      {id:"evalAnswer",label:"IAnswerEvalRunner",sub:"固定证据 + 两层判分",c:"amber",file:"src/SmartKB.AI/Evaluation/AnswerEvalRunner.cs",desc:"每题按 TopK 检索一次并固定证据生成答案（温度 0、60 秒、1024 token），先由 KeywordJudge 做确定性关键词判定，再由 LlmAnswerJudge（温度 0、15 秒、200 token，仅接受 pass|fail JSON）裁判。失败或不可解析记 Error（fail-closed），单题失败不中断整轮。",tags:["AI","AnswerJudge"]},
+      {id:"evalStore",label:"IEvalStore",sub:"EvalStore · 三类评测表",c:"green",file:"src/SmartKB.Infrastructure/Persistence/EvalStore.cs",desc:"通过 SmartKbDbContext 读写 sys_eval_cases、sys_eval_runs 与 sys_eval_answer_runs，保存 TopK 快照、汇总指标和每道题的明细。",tags:["持久化","PostgreSQL"]}
+    ]},
+    {label:"06   AI 能力   /   SmartKB.AI · 文档处理、模型适配与受控工具", items:[
+      {id:"queue",label:"入库队列 + Host",sub:"Memory / SKIP LOCKED",c:"amber",file:"src/SmartKB.AI/Ingestion/DocumentProcessingHost.cs",desc:"Memory 用进程内 Channel 并在启动时恢复 Uploaded/Parsing。Database 用 FOR UPDATE SKIP LOCKED 逐条认领，多实例不重复消费。",tags:["后台服务","队列"]},
+      {id:"parse",label:"解析 / 切分",sub:"docx·pdf·xlsx·txt·md",c:"amber",file:"src/SmartKB.AI/Parsing/IDocumentParser.cs",desc:"全托管解析器按 DocType 分发，扫描件 PDF 可选调 OCR sidecar。切分为 600 字 + 100 overlap 的片段。",tags:["入库","解析"]},
+      {id:"embext",label:"Embedding",sub:"IEmbeddingProvider · 1024 维",c:"teal",file:"src/SmartKB.AI/Embedding/ConfiguredEmbeddingProvider.cs",desc:"按生效配置获取模型快照，每批最多处理 32 个片段。",tags:["外部","AI"]},
+      {id:"embed",label:"Chat 模型",sub:"SwitchableChatClient",c:"amber",file:"src/SmartKB.AI/Chat/SwitchableChatClient.cs",desc:"按运行时聊天配置复用客户端，独立于向量模型。",tags:["模型","AI"]},
+      {id:"tools",label:"HTTP 工具执行",sub:"IHttpToolExecutor · 审批",c:"amber",file:"src/SmartKB.AI/Tools/HttpToolExecutor.cs",desc:"后台登记的 HTTP 接口动态成为 AIFunction：host 固定防 SSRF、密钥只走环境变量、响应限长、失败降级为文本。可开启人工确认。",tags:["工具","安全边界"]}
+    ]},
+    {label:"07   内层契约   /   SmartKB.Domain 与 SmartKB.Abstractions 定义实体和端口", items:[
+      {id:"domain",label:"Domain 实体 / 枚举",sub:"KnowledgeBase · KbPermission",c:"green",file:"src/SmartKB.Domain/Entities/KnowledgeBase.cs",desc:"用户、知识库、文档、分块、会话、审计、工具等实体与枚举。向量以 float[] 表达，pgvector 映射归基础设施层。",tags:["领域层"]},
+      {id:"abs",label:"持久化端口",sub:"IStore · SaveChangesAsync",c:"green",file:"src/SmartKB.Abstractions/Persistence/IStore.cs",desc:"IStore 定义保存变更的公共契约。Abstractions 还定义各业务 Store、工具、队列和向量服务的端口。",tags:["契约层"]},
+      {id:"configport",label:"运行时配置端口",sub:"RAG 与 LLM 配置",c:"green",file:"src/SmartKB.Abstractions/Configuration/RagSettings.cs",desc:"IRagSettingsProvider 和 ILlmSettingsProvider 分别定义在 Abstractions 的 RagSettings.cs 和 LlmSettings.cs。Application 注册 SettingsService，AI 层通过端口获取配置。",tags:["依赖倒置"]},
+      {id:"settings",label:"SettingsService",sub:"生效配置 · SettingsCache",c:"purple",file:"src/SmartKB.Application/Services/SettingsService.cs",desc:"管理端通过 HandlerR 查询、保存、重置配置，测试模型或控制重建。配置与重建任务一起提交，成功后刷新缓存。SettingsService 为问答和入库读取生效配置，后台重建完成后切换向量和模型。",tags:["配置","CQRS"]},
+      {id:"testport",label:"模型探测端口",sub:"IModelConnectionTester",c:"gray",file:"src/SmartKB.Abstractions/Configuration/IModelConnectionTester.cs",desc:"应用层的模型连接测试命令通过此端口调用 AI 层实现。",tags:[]}
+    ]},
+    {label:"08   基础设施   /   SmartKB.Infrastructure · 同一请求内共享工作单元", items:[
+      {id:"storeports",label:"Scoped Stores",sub:"Scoped 共享同一工作单元",c:"green",file:"src/SmartKB.Infrastructure/DependencyInjection.cs",desc:"同一作用域内所有 Store 复用同一 DbContext，任一 Store 的 SaveChangesAsync 提交全部挂起变更，与改造前语义一致。",tags:["端口","工作单元"]},
+      {id:"ef",label:"SmartKbDbContext",sub:"EF Core · Npgsql · pgvector",c:"gray",file:"src/SmartKB.Infrastructure/SmartKbDbContext.cs",desc:"float[] 到 vector 的 ValueConverter、HNSW 余弦索引、全文表达式 GIN 索引。InMemory 供单测使用且忽略向量列。",tags:["ORM"]},
+      {id:"pg",label:"PostgreSQL 17 + pgvector",sub:"业务表 + 向量 + GIN",c:"teal",file:"deploy/docker-compose.yaml",desc:"kb_documents / kb_chunks / kb_ledger_rows / kb_permissions / kb_document_grants / chat_* / sys_settings / ai_invocation_logs / sys_audit_logs / sys_agent_tools。",tags:["数据层"]},
+      {id:"filestore",label:"文件存储",sub:"/app/storage",c:"teal",file:"deploy/docker-compose.yaml",desc:"上传文档落盘的持久卷，队列记录文档 ID 而非文件内容。Api 不直接对外暴露文件系统。",tags:["存储"]},
+      {id:"observe",label:"ServiceDefaults",sub:"Serilog · OTel · 服务发现",c:"gray",file:"hosting/SmartKB.ServiceDefaults/Extensions.cs",desc:"统一日志、指标、链路与服务发现，暴露 /health/ready 与 /alive。OTLP 端点可选，Npgsql 埋点在 Api 层单独补充。",tags:["可观测性"]}
+    ]}
+  ], [
+    ["manage","修改知识库","vue axios nginx jwt endpoints","kb sender kbsvc guard write","storeports ef pg"],
+    ["service","用户管理","vue axios nginx jwt endpoints","users user userstore","storeports ef pg"],
+    ["evaluation","检索与回答层评测","vue axios nginx jwt endpoints","evalPanel evalApi evalService","evalService evalRunner","evalService evalAnswer","evalRunner evalStore","evalAnswer evalStore","evalStore storeports ef pg"],
+    ["ask","SignalR 问答","hub scope orch retrieval sqlstore","embed","tools"],
+    ["gateway","网关问答","gateway scope orch retrieval sqlstore","embed"],
+    ["ingest","文档入库","queue parse embext","storeports ef pg"],
+    ["config","读取运行时配置","configport settings"]
+  ]),
 
-      {id:'jwt',label:'JWT Bearer',sub:'query access_token',x:80,y:206,w:170,h:66,c:'teal',desc:'校验 Issuer/Audience/Lifetime/SigningKey；SignalR 从 query string 取 token，因为 WebSocket 无法设置自定义 header。',file:'src/SmartKB.Api/Program.cs:65',tags:['认证']},
-      {id:'endpoints',label:'Minimal API 端点',sub:'11 组 /api · ProblemDetails',x:280,y:206,w:290,h:66,c:'teal',desc:'49 个业务端点已全部迁至 Minimal API；统一异常中间件把 400/403/500 包成 RFC 9110 ProblemDetails，参数绑定失败开启 ThrowOnBadRequest。',file:'src/SmartKB.Api/Program.cs:151',tags:['接入层']},
-      {id:'hub',label:'ChatHub',sub:'Ask / Approve',x:600,y:206,w:200,h:66,c:'teal',desc:'Ask 做会话归属校验、历史加载、权限解析、流式回推；Approve 处理工具人工确认。任何路径都落观测，未完回答补占位消息。',file:'src/SmartKB.Api/Hubs/ChatHub.cs:33',tags:['SignalR','编排入口']},
-      {id:'auditfilter',label:'审计过滤器',sub:'仅写操作元数据',x:830,y:206,w:200,h:66,c:'teal',desc:'按端点组挂载，自动记录 /api 写操作的动作、路径、用户、IP 与结果；只记元数据，不记请求/响应体。',file:'src/SmartKB.Api/Audit/AuditLogEndpointFilter.cs',tags:['审计']},
-      {id:'gateway',label:'网关 · 健康 · OpenAPI',sub:'/v1/*（可选）· /health',x:1060,y:206,w:340,h:66,c:'teal',desc:'OpenAI 兼容网关默认关闭，Key 绑定服务账号且权限不因协议放宽；/health 四分项 healthy/degraded/unhealthy，unhealthy 返回 503。',file:'src/SmartKB.Api/Endpoints/GatewayEndpoints.cs',tags:['集成','运维']},
+  cqrs: makeView("CQRS 业务接口",
+    "首行是共用的请求管线，下方各行是具体用例。同一行中没有箭头连接的操作可以独立调用。\n\n20 个命令和 8 个查询对应 28 个 REST 端点。另有 1 个内部权限查询。命令和查询共享同一个 PostgreSQL 数据库。", [
+    {label:"01   请求分发   /   Program.cs 调用 AddApplicationCqrs() 注册 HandlerR 1.0.1 与 HandlerR.FluentValidation 1.0.1", items:[
+      {id:"api",label:"Minimal API",sub:"角色策略 · 绑定参数 · 审计",c:"blue",file:"src/SmartKB.Api/Program.cs",desc:"接入层负责授权策略、请求绑定、审计和 HTTP 响应。以下各行列举调用管线后的具体用例。",tags:[]},
+      {id:"sender",label:"ISender.SendAsync",sub:"Command / Query · 取消令牌",c:"purple",file:"src/SmartKB.Api/Endpoints/SettingsEndpoints.cs",desc:"端点构造请求，将 CancellationToken 传给 HandlerR。命令也可以返回 DTO。",tags:[]},
+      {id:"pipeline",label:"HandlerR 管线",sub:"按注册情况执行 FluentValidation",c:"purple",file:"src/SmartKB.Api/ApplicationCqrsRegistration.cs",desc:"只扫描一次 Application 程序集。工具创建、更新、试运行和配置更新注册了请求校验器。授权、事务与业务规则由具体处理器负责。",tags:[]},
+      {id:"handler",label:"Application Handler",sub:"20 个命令 · 8 个端点查询",c:"teal",file:"src/SmartKB.Api/ApplicationCqrsRegistration.cs",desc:"四个阶段迁移了 28 个 /api 端点。另有 GetAccessibleKbIdsQuery，供问答和兼容网关内部复用。",tags:[]},
+      {id:"error",label:"校验失败时返回 400",sub:"ProblemDetails · message + errors",c:"coral",file:"src/SmartKB.Api/Problems/ExceptionProblemMiddleware.cs",desc:"RequestValidationException 由异常中间件映射，保留 message 并按字段分组返回 errors。输入校验失败时不会调用处理器。",tags:[]}
+    ]},
+    {label:"02   工具管理   /   9 个端点 · 以创建工具为例", items:[
+      {id:"tool",label:"CreateAgentToolCommand",sub:"POST /api/agent-tools",c:"purple",file:"src/SmartKB.Application/Features/AgentTools/AgentToolCommands.cs",desc:"6 个命令负责新建、修改、删除、启停、试运行及覆盖授权。3 个查询读取列表、详情与授权。",tags:[]},
+      {id:"validate",label:"校验工具定义",sub:"参数 JSON · 保留名称 · 目标库",c:"amber",file:"src/SmartKB.Application/Features/AgentTools/AgentToolValidators.cs",desc:"创建与修改复用 AgentToolUpsertDto 校验器。参数数组中遇到非对象元素会指出错误位置。",tags:[]},
+      {id:"quota",label:"检查业务限制",sub:"名称唯一 · 启用配额",c:"teal",file:"src/SmartKB.Application/Features/AgentTools/AgentToolCommands.cs",desc:"处理器按当前存储状态核验名称和配额。",tags:[]},
+      {id:"toolstore",label:"保存工具",sub:"SaveChangesAsync",c:"green",file:"src/SmartKB.Application/Features/AgentTools/AgentToolCommands.cs",desc:"持久化工具定义和允许访问的库范围，凭据仅保存环境变量名。",tags:[]},
+      {id:"invalidate",label:"失效工具缓存",sub:"保存成功后通知注册表",c:"green",file:"src/SmartKB.Application/Features/AgentTools/AgentToolCommands.cs",desc:"工具注册表在后续读取时重新加载配置。试运行路径独立复核已保存配置。",tags:[]}
+    ]},
+    {label:"03   知识库与权限   /   4 + 3 个端点 · 建库和授权是两个独立用例", items:[
+      {id:"create",label:"CreateKnowledgeBaseCommand",sub:"创建知识库",c:"purple",file:"src/SmartKB.Application/Features/KnowledgeBases/KnowledgeBaseCommands.cs",desc:"校验名称与字段定义后加入知识库和创建者授权记录。",tags:[]},
+      {id:"creator",label:"库与创建者 Manage",sub:"一次 SaveChangesAsync",c:"green",file:"src/SmartKB.Application/Features/KnowledgeBases/KnowledgeBaseCommands.cs",desc:"通过外键传播新库 ID，同一工作单元原子保存两条记录。",tags:[]},
+      {id:"grant",label:"GrantPermissionCommand",sub:"BeginWriteAsync · 锁定目标库",c:"purple",file:"src/SmartKB.Application/Features/Permissions/PermissionCommands.cs",desc:"按库串行化授权。撤权时先查授权实际所属库，锁定后再复核归属。",tags:[]},
+      {id:"manage",label:"IKbAccessGuard",sub:"先校验目标库 Manage 权限",c:"amber",file:"src/SmartKB.Application/Features/Permissions/PermissionCommands.cs",desc:"通过 AssertManageAsync 后才查询被授权用户或角色，防止泄露其他对象信息。",tags:[]},
+      {id:"commit",label:"授权写入与提交",sub:"主体二选一 · 级别 · 去重",c:"green",file:"src/SmartKB.Application/Features/Permissions/PermissionCommands.cs",desc:"校验主体存在性、Read 或 Manage 级别以及重复授权，保存后提交事务。",tags:[]}
+    ]},
+    {label:"04   文档管理   /   6 个端点 · 文件系统与数据库分别处理", items:[
+      {id:"upload",label:"UploadDocumentCommand",sub:"multipart · 当前上传人",c:"purple",file:"src/SmartKB.Application/Features/Documents/UploadDocumentCommand.cs",desc:"上传、重试、删除、覆盖授权由命令处理。列表与文档授权由查询处理。",tags:[]},
+      {id:"before",label:"首次授权与落盘",sub:"Manage · 校验文件及元数据",c:"amber",file:"src/SmartKB.Application/Features/Documents/UploadDocumentCommand.cs",desc:"先检查权限和知识库，再复制文件流。中断或建档失败时尝试清理文件。",tags:[]},
+      {id:"again",label:"锁内复核",sub:"再次检查权限与库状态",c:"amber",file:"src/SmartKB.Application/Features/Documents/UploadDocumentCommand.cs",desc:"文件复制完成后再开启数据库写事务，避免长时间占用行锁。",tags:[]},
+      {id:"doc",label:"持久化 Uploaded",sub:"保存并提交文档记录",c:"green",file:"src/SmartKB.Application/Features/Documents/UploadDocumentCommand.cs",desc:"上传人由 ICurrentUser 提供。事务提交后才触发后续队列操作。",tags:[]},
+      {id:"queue",label:"按文档 ID 入队",sub:"后台解析与向量化",c:"teal",file:"src/SmartKB.Application/Features/Documents/UploadDocumentCommand.cs",desc:"后续处理见文档入库视图。删除命令在数据库事务中清理关联行，提交后再清理物理文件。",tags:[]}
+    ]},
+    {label:"05   配置管理   /   GET、PUT 与 POST reset · 管理端读写和运行时读取分离", items:[
+      {id:"read",label:"GetSettingsQuery",sub:"共享模型锁 · 配置来源与任务",c:"blue",file:"src/SmartKB.Application/Features/Settings/GetSettingsQuery.cs",desc:"管理端查询核验管理员身份并返回当前配置及待生效任务。运行时读取继续使用 SettingsService。",tags:[]},
+      {id:"update",label:"UpdateSettingsCommand",sub:"管理员 · 白名单 · 值校验",c:"purple",file:"src/SmartKB.Application/Features/Settings/SettingsCommands.cs",desc:"拒绝空更新和忽略大小写后重复的键。ResetSettingsCommand 与保存共用嵌入配置暂存与提交逻辑。",tags:[]},
+      {id:"lock",label:"独占模型锁",sub:"判断嵌入模型是否需要重建",c:"amber",file:"src/SmartKB.Application/Features/Settings/SettingsCommands.cs",desc:"已有向量且需要更换嵌入模型时暂存目标配置，重建成功前继续使用原模型。",tags:[]},
+      {id:"save",label:"一次保存",sub:"配置与待重建任务",c:"green",file:"src/SmartKB.Application/Features/Settings/SettingsCommands.cs",desc:"配置 Store 和重建 Store 共享 Scoped DbContext。保存失败时不触发缓存失效。",tags:[]},
+      {id:"cache",label:"SettingsCache",sub:"提交后失效 · 版本保护",c:"green",file:"src/SmartKB.Application/Services/SettingsService.cs",desc:"缓存版本阻止较早发起的读取在配置更新后回填旧值。",tags:[]}
+    ]},
+    {label:"06   模型管理   /   POST test、rebuild、cancel · 探测与后台重建相互独立", items:[
+      {id:"test",label:"TestModelConnectionCommand",sub:"连接测试 · 不保存配置",c:"purple",file:"src/SmartKB.Application/Features/Settings/TestModelConnectionCommand.cs",desc:"校验管理员身份与模型类别，通过 IModelConnectionTester 调用 AI 层。",tags:[]},
+      {id:"probe",label:"IModelConnectionTester",sub:"20 秒超时 · 向量维度 1024",c:"teal",file:"src/SmartKB.AI/ModelConnectionTester.cs",desc:"无效配置返回 400，远程模型调用失败仍通过 HTTP 200 返回测试结果。",tags:[]},
+      {id:"job",label:"重建任务命令",sub:"Queue / Cancel · pending 或 failed",c:"purple",file:"src/SmartKB.Application/Features/Settings/EmbeddingRebuildCommands.cs",desc:"QueueEmbeddingRebuildCommand 排队并返回 202。CancelEmbeddingRebuildCommand 放弃待应用配置，不能中止运行中的任务。",tags:[]},
+      {id:"worker",label:"EmbeddingRebuildHost",sub:"后台处理已排队任务",c:"teal",file:"src/SmartKB.Application/Services/EmbeddingRebuildService.cs",desc:"后台服务处理重建任务并暂存新向量。",tags:[]},
+      {id:"activate",label:"切换生效模型",sub:"重建成功后原子切换",c:"green",file:"src/SmartKB.Application/Services/EmbeddingRebuildService.cs",desc:"切换向量和模型配置，失败时保留当前生效模型。",tags:[]}
+    ]}
+  ], [
+    ["request","请求分发","api sender pipeline handler"],
+    ["invalid","校验失败","api sender pipeline error"],
+    ["tool","创建工具","api sender pipeline handler","tool validate quota toolstore invalidate"],
+    ["kb","建库并授予管理权","api sender pipeline handler","create creator"],
+    ["grant","授予权限","api sender pipeline handler","grant manage commit"],
+    ["upload","上传文档","api sender pipeline handler","upload before again doc queue"],
+    ["get","查询配置","api sender pipeline handler","read"],
+    ["set","保存配置","api sender pipeline handler","update lock save cache"],
+    ["test","测试模型连接","api sender pipeline handler","test probe"],
+    ["rebuild","排队与后台重建","api sender pipeline handler","job worker activate"]
+  ], ["pipeline>error"]),
 
-      {id:'authsvc',label:'认证 / 用户 / 角色',sub:'AuthService · TokenService',x:80,y:352,w:180,h:68,c:'purple',desc:'登录、密码、用户与角色管理。admin 角色是管理员唯一真相源，IsAdmin 只是派生冗余列并在启动时自愈。',file:'src/SmartKB.Application/Services/AuthService.cs',tags:['业务服务']},
-      {id:'kbsvc',label:'知识库 / 文档',sub:'KbService · DocService',x:290,y:352,w:210,h:68,c:'purple',desc:'知识库 CRUD、字段 schema、库级与文档级授权、上传与重试；针对具体库的写操作一律先过对象级守卫。',file:'src/SmartKB.Application/Services/DocumentService.cs',tags:['业务服务']},
-      {id:'chatsvc',label:'会话 / 消息',sub:'ChatService',x:530,y:352,w:170,h:68,c:'purple',desc:'会话创建与归属校验、历史消息读取、助手消息落库（citations 存 jsonb），未完成的轮次写占位消息。',file:'src/SmartKB.Application/Services/ChatService.cs',tags:['业务服务']},
-      {id:'guard',label:'IKbAccessGuard',sub:'对象级授权 403',x:730,y:352,w:200,h:68,c:'coral',desc:'AssertManage/AssertRead：用户直接授权 ∪ 角色授权，管理员短路；越权直接抛 ForbiddenException，不依赖前端隐藏。',file:'src/SmartKB.Application/Services/KbAccessGuard.cs:24',tags:['权限','守卫']},
-      {id:'settings',label:'配置中心',sub:'SettingsCache · 热更新',x:960,y:352,w:200,h:68,c:'purple',desc:'sys_settings 覆盖 rag.*/llm.*；缓存 Singleton、服务 Scoped，保存后对新请求生效，模型切换由独立后台服务应用。',file:'src/SmartKB.Application/Services/SettingsService.cs',tags:['配置']},
-      {id:'auxsvc',label:'审计 / 观测 / 工具',sub:'Audit · AiUsage · Tools',x:1190,y:352,w:210,h:68,c:'purple',desc:'审计查询、AI 观测聚合、工具注册表与调用白名单；AgentToolService 只依赖最小缓存失效端口。',file:'src/SmartKB.Application/Services/AgentToolService.cs',tags:['业务服务']},
+  workflow: makeView("问答链路",
+    "沿箭头从上往下阅读。ChatHub 负责会话与事件，兼容网关负责协议转换。两者都复用权限查询和 AI 编排。\n\n管理员的可访问库集合为 null，表示不限制。普通用户没有授权时返回空集合。", [
+    {label:"01   ChatHub.Ask   /   建立上下文与解析权限", items:[
+      {id:"a1",label:"SignalR Ask",sub:"sessionId / kbIds / question",c:"blue",file:"src/SmartKB.Api/Hubs/ChatHub.cs",desc:"客户端调用 Ask。sessionId 为 null 自动建会话，kbIds 为空数组表示检索全部有权限的库。",tags:["入口"]},
+      {id:"a2",label:"创建或校验会话",sub:"IChatService · 当前用户",c:"blue",file:"src/SmartKB.Api/Hubs/ChatHub.cs",desc:"复用 sessionId 时先校验归属，防止跨用户读取历史。JWT 中的 userId 是唯一依据。",tags:["安全"]},
+      {id:"a3",label:"历史加载",sub:"HistoryMessages 条",c:"blue",file:"src/SmartKB.Api/Hubs/ChatHub.cs",desc:"在写入本轮用户消息之前读取历史，避免重复。条数来自配置中心，可在后台调整。",tags:["多轮"]},
+      {id:"a4",label:"共享权限查询",sub:"ISender · GetAccessibleKbIdsQuery",c:"coral",file:"src/SmartKB.Application/Features/Permissions/PermissionQueries.cs",desc:"聊天和网关按已认证用户查询直接授权与角色授权的并集。管理员返回 null，普通用户无授权时返回空列表。",tags:["权限","CQRS"]},
+      {id:"a5",label:"用户消息落库",sub:"push session 事件",c:"blue",file:"src/SmartKB.Api/Hubs/ChatHub.cs",desc:"用户消息先落库，再推送 session（会话 ID）给客户端，之后才开始生成，便于前端关联流式片段。",tags:["会话"]}
+    ]},
+    {label:"02   ChatOrchestrator   /   限定检索范围并执行预检索", reverse:true, items:[
+      {id:"b1",label:"计算本轮库范围",sub:"请求库 ∩ 可访问库",c:"coral",file:"src/SmartKB.AI/Agent/ChatOrchestrator.cs",desc:"未指定库时沿用可访问集合。指定库时与权限集合取交集，管理员仍遵循本轮指定范围。",tags:["权限"]},
+      {id:"a6",label:"按需改写",sub:"失败时沿用原问题",c:"amber",file:"src/SmartKB.AI/Agent/QueryRewriter.cs",desc:"有历史且开启改写时，将追问改写为独立检索问题。",tags:["RAG","降级"]},
+      {id:"c2",label:"检索范围与文档 ACL",sub:"库范围 · 元数据 · 文档白名单",c:"coral",file:"src/SmartKB.AI/Retrieval/KnowledgeRetrievalService.cs",desc:"元数据白名单先算出允许文档 ID，文档级授权解析用户与角色 ACL。两条召回路共用同一 Scope 构造。",tags:["权限","SQL"]},
+      {id:"c1",label:"向量检索与混合召回",sub:"可选关键词 → RRF 融合",c:"amber",file:"src/SmartKB.AI/Retrieval/KnowledgeRetrievalService.cs",desc:"先等待向量召回，再视配置执行关键词召回。两路使用相同过滤条件，以 RRF 融合结果。",tags:["RAG"]},
+      {id:"c3",label:"按需重排",sub:"外部 API 失败时使用启发式排序",c:"amber",file:"src/SmartKB.AI/Retrieval/RerankProviders.cs",desc:"外部 /rerank 可用时精排候选，失败自动降级为零依赖启发式。结果不足时用融合顺序补齐，不丢内容。",tags:["重排","降级"]}
+    ]},
+    {label:"03   上下文与生成   /   工具注入前先过滤权限", items:[
+      {id:"c5",label:"累积引用并注入上下文",sub:"CitationAccumulator · 按片段复用序号",c:"amber",file:"src/SmartKB.AI/Agent/ChatOrchestrator.cs",desc:"预检索和工具检索共用引用编号。相同 chunkId 复用序号，批量返回与输入逐一对应。",tags:["溯源"]},
+      {id:"b2",label:"过滤 HTTP 工具",sub:"调用白名单与知识库范围",c:"coral",file:"src/SmartKB.AI/Agent/ChatOrchestrator.cs",desc:"配置化工具先过调用白名单与知识库范围，再与本次请求范围求交，无交集不注入 ChatOptions.Tools。",tags:["工具","安全"]},
+      {id:"b3",label:"AIFunction 注入",sub:"search_knowledge / query_ledger",c:"amber",file:"src/SmartKB.AI/Agent/ChatOrchestrator.cs",desc:"内置检索与台账工具以 AIFunction 注入。台账仅接受字段+操作符+值，由数据库计算聚合，杜绝 Text2SQL。",tags:["工具"]},
+      {id:"b4",label:"ChatClientAgent",sub:"MAF · RunStreamingAsync",c:"amber",file:"src/SmartKB.AI/Agent/ChatOrchestrator.cs",desc:"ChatClientAgent 按运行时配置的系统提示词、温度与 max tokens 构建，自动执行模型发起的工具调用。",tags:["AI 编排","核心"]},
+      {id:"d1",label:"token 推送",sub:"打字机增量",c:"blue",file:"src/SmartKB.Api/Hubs/ChatHub.cs",desc:"每收到一段文本即推 token 事件。首个 token 的时间记为 TTFT，随观测一起落库。",tags:["流式"]}
+    ]},
+    {label:"04   ChatHub   /   正常完成与异常结束", reverse:true, items:[
+      {id:"d2",label:"按需推送 citations",sub:"有引用时推送出处数组",c:"blue",file:"src/SmartKB.Api/Hubs/ChatHub.cs",desc:"推送文档名、片段序号、标题、摘录与匹配得分，前端据此渲染可点击的引用来源。",tags:["溯源"]},
+      {id:"d4",label:"保存助手消息",sub:"完整回答 · 引用快照",c:"purple",file:"src/SmartKB.Api/Hubs/ChatHub.cs",desc:"正常完成写完整回答与引用。报错、异常或断连时写「本次回答未完成，请重新提问」占位，避免历史里出现孤立问题。",tags:["会话"]},
+      {id:"d3",label:"推送 done",sub:"sessionId · 完整回答",c:"blue",file:"src/SmartKB.Api/Hubs/ChatHub.cs",desc:"助手消息保存成功后发送 done。流式失败时走 error 分支，断连时停止推送。",tags:["流式"]},
+      {id:"d5",label:"记录 AI 观测",sub:"finally · TTFT · token · 工具",c:"purple",file:"src/SmartKB.Api/Hubs/ChatHub.cs",desc:"finally 中尝试写入 ai_invocation_logs，包括断连和异常路径。",tags:["可观测"]},
+      {id:"f5",label:"异常或断开",sub:"未完成时补占位消息",c:"green",file:"src/SmartKB.Api/Hubs/ChatHub.cs",desc:"捕获 OperationCanceledException，不向已断开的连接推错误，但仍写占位消息与观测记录。",tags:["降级"]}
+    ]},
+    {label:"05   可选分支   /   模型调用工具或通过 OpenAI 兼容网关发起问答", items:[
+      {id:"c4",label:"query_ledger",sub:"参数化查询 · 数据库聚合",c:"amber",file:"src/SmartKB.AI/Retrieval/LedgerQueryService.cs",desc:"最多 8 个结构化条件，字段与操作符白名单校验后拼参数化查询。sum/avg/min/max 由数据库一条语句算出。",tags:["台账"]},
+      {id:"b5",label:"敏感工具人工确认",sub:"ApprovalBroker · SignalR",c:"coral",file:"src/SmartKB.AI/Tools/ToolApproval.cs",desc:"开启确认的工具调用只推给发起问答的连接，回传只认同一用户。问答结束作废遗留请求。",tags:["审批"]},
+      {id:"f3",label:"HTTP 工具调用",sub:"执行失败时返回可读文本",c:"green",file:"src/SmartKB.AI/Tools/HttpToolExecutor.cs",desc:"开启审批的工具获得允许后才会执行。失败时返回可读文本。",tags:["降级"]},
+      {id:"gw",label:"/v1/chat/completions",sub:"服务账号 · 网关鉴权",c:"blue",file:"src/SmartKB.Api/Endpoints/GatewayEndpoints.cs",desc:"网关按已认证服务账号执行 GetAccessibleKbIdsQuery，复用 ChatOrchestrator。",tags:[]},
+      {id:"sse",label:"协议响应",sub:"普通响应或 SSE",c:"teal",file:"src/SmartKB.Api/Endpoints/GatewayEndpoints.cs",desc:"网关把生成结果映射到 OpenAI 兼容协议。SignalR 的会话事件仅用于 ChatHub。",tags:[]}
+    ]}
+  ], [
+    ["ask","问答与消息保存","a1 a2 a3 a4 a5 b1 a6 c2 c1 c3 c5 b2 b3 b4 d1 d2 d4 d3 d5"],
+    ["ledger","台账查询","a4","b1","b3 b4","c4"],
+    ["tool","HTTP 工具与审批","b2 b3 b4","b5 f3"],
+    ["fail","异常或断开","d1","f5 d5"],
+    ["gw","兼容网关","gw sse","a4","b1 a6 c2 c1 c3 c5 b2 b3 b4"]
+  ], ["b5>f3"]),
 
-      {id:'parse',label:'解析 / 切分',sub:'docx·pdf·xlsx·txt·md',x:80,y:506,w:205,h:82,c:'amber',desc:'全托管解析器按 DocType 分发，扫描件 PDF 可选调 OCR sidecar；切分为 600 字 + 100 overlap 的片段。',file:'src/SmartKB.AI/Parsing/IDocumentParser.cs',tags:['入库','解析']},
-      {id:'queue',label:'入库队列 + Host',sub:'Memory / SKIP LOCKED',x:297,y:506,w:205,h:82,c:'amber',desc:'Memory 用进程内 Channel 并在启动时恢复 Uploaded/Parsing；Database 用 FOR UPDATE SKIP LOCKED 逐条认领，多实例不重复消费。',file:'src/SmartKB.AI/Ingestion/DocumentProcessingHost.cs:15',tags:['后台服务','队列']},
-      {id:'orch',label:'ChatOrchestrator',sub:'MAF · 流式 · 工具注入',x:514,y:506,w:205,h:82,c:'amber',desc:'预检索注入、追问改写、内置与配置化工具注入、MAF ChatClientAgent 流式生成；权限范围由调用方传入，AI 层不感知用户体系。',file:'src/SmartKB.AI/Agent/ChatOrchestrator.cs:107',tags:['AI 编排','核心']},
-      {id:'retrieval',label:'混合检索 + 重排',sub:'HNSW 向量 + GIN 关键词 · RRF',x:731,y:506,w:205,h:82,c:'amber',desc:'元数据白名单与文档级 ACL 在 SQL 层同源下推；向量路与关键词路 RRF 融合，可选重排失败自动降级，引用带出处与得分。',file:'src/SmartKB.AI/Retrieval/KnowledgeRetrievalService.cs:49',tags:['RAG','检索']},
-      {id:'tools',label:'工具注册 / 执行',sub:'HTTP 白名单 · 审批门',x:948,y:506,w:205,h:82,c:'amber',desc:'后台登记的 HTTP 接口动态成为 AIFunction：host 固定防 SSRF、密钥只走环境变量、响应限长、失败降级为文本；可开启人工确认。',file:'src/SmartKB.AI/Tools/HttpToolExecutor.cs',tags:['工具','安全边界']},
-      {id:'embed',label:'Embedding / 模型切换',sub:'Local / Online · 1024 维',x:1165,y:506,w:235,h:82,c:'amber',desc:'Embedding 与 Chat 独立配置，Local/Online 任意组合；SwitchableChatClient 按运行时配置复用客户端，模型切换受锁保护且需重建向量。',file:'src/SmartKB.AI/Chat/SwitchableChatClient.cs',tags:['模型','AI']},
+  dataflow: makeView("文档入库",
+    "文件复制后会再次检查管理权和知识库状态。只有文档记录提交成功，才会进入后台处理流程。\n\n两种队列模式二选一。OCR 和 Excel 台账按条件执行，失败文档可单独重试。", [
+    {label:"01   上传   /   POST /api/kbs/{kbId}/documents · multipart · 50 MB", items:[
+      {id:"e1",label:"DocumentEndpoints",sub:"角色策略 · ISender.SendAsync",c:"blue",file:"src/SmartKB.Api/Endpoints/DocumentEndpoints.cs",desc:"端点绑定上传表单、限制请求体大小并分发命令。",tags:["入口"]},
+      {id:"cmd",label:"UploadDocumentCommand",sub:"文件名 · 内容流 · 元数据",c:"purple",file:"src/SmartKB.Application/Features/Documents/UploadDocumentCommand.cs",desc:"应用层通过 ICurrentUser 获取上传人。",tags:[]},
+      {id:"e3",label:"首次检查 Manage",sub:"IKbAccessGuard · 检查库是否存在",c:"coral",file:"src/SmartKB.Application/Services/KbAccessGuard.cs",desc:"上传、重试、删除、授权全部先过对象级守卫。documentId 与 kbId 强制绑定查询，杜绝跨库删改。",tags:["权限"]},
+      {id:"e2",label:"校验后复制文件",sub:"失败时尝试清理",c:"blue",file:"src/SmartKB.Application/Features/Documents/UploadDocumentCommand.cs",desc:"先验证文件和元数据，再将数据复制到存储目录。数据库事务在文件落盘后开启。",tags:["存储"]},
+      {id:"tx",label:"锁内复核并建档",sub:"Manage · 库存在 · 提交 Uploaded",c:"green",file:"src/SmartKB.Application/Features/Documents/UploadDocumentCommand.cs",desc:"BeginWriteAsync 锁定目标库，在事务内再次检查管理权与库状态。文档记录提交成功后再入队。",tags:[]}
+    ]},
+    {label:"02   后台消费   /   SmartKB:QueueMode 决定队列模式", reverse:true, items:[
+      {id:"enqueue",label:"EnqueueAsync",sub:"仅传递文档 ID",c:"purple",file:"src/SmartKB.Application/Features/Documents/UploadDocumentCommand.cs",desc:"Memory 模式通知进程内队列。Database 模式由后台服务认领已提交的记录。",tags:[]},
+      {id:"q1",label:"Memory",sub:"默认 · 进程内 Channel",c:"amber",file:"src/SmartKB.AI/Ingestion/DocumentQueue.cs",desc:"单实例默认。启动时扫描 Uploaded/Parsing 历史文档重新入队。进程重启后可恢复未完成任务。",tags:["队列"]},
+      {id:"q2",label:"Database",sub:"多实例 · SKIP LOCKED",c:"amber",file:"src/SmartKB.AI/Ingestion/DocumentProcessingHost.cs",desc:"多实例通过 FOR UPDATE SKIP LOCKED 认领待处理记录，避免多个实例同时认领同一条记录。",tags:["队列","多实例"]},
+      {id:"q3",label:"DocumentProcessingHost",sub:"BackgroundService 逐个消费",c:"amber",file:"src/SmartKB.AI/Ingestion/DocumentProcessingHost.cs",desc:"常驻后台服务，按配置选择消费循环。每条文档开独立 scope，单条失败只记日志并继续消费。",tags:["后台服务"]},
+      {id:"q4",label:"共享模型锁",sub:"获取 Embedding 快照",c:"coral",file:"src/SmartKB.Infrastructure/EmbeddingModelLock.cs",desc:"入库处理时持有共享模型锁，并在整篇文档中复用同一代向量模型。",tags:["并发"]}
+    ]},
+    {label:"03   解析与切分   /   解析后清理旧的派生数据", items:[
+      {id:"p1",label:"状态 → Parsing",sub:"保存处理状态",c:"amber",file:"src/SmartKB.AI/Ingestion/DocumentIngestionService.cs",desc:"写入 Parsing 状态后开始解析。失败时记录错误，允许重试。",tags:["状态机"]},
+      {id:"p2",label:"文档解析",sub:"docx / pdf / xlsx / txt / md",c:"amber",file:"src/SmartKB.AI/Parsing/IDocumentParser.cs",desc:"按 DocType 分发到对应解析器，全托管实现无外部依赖。xlsx 同时产出结构化台账行。",tags:["解析"]},
+      {id:"p3",label:"OCR 按需补充",sub:"PDF 文本低于阈值 · 默认 120 字符",c:"green",file:"src/SmartKB.AI/Parsing/OcrSidecar.cs",desc:"疑似扫描件时调用客户自备 OCR 服务补文本。未启用或失败均维持原解析结果，不改变主流程语义。",tags:["可选","降级"]},
+      {id:"purge",label:"清理旧分块和台账",sub:"PurgeDerivedAsync",c:"amber",file:"src/SmartKB.AI/Ingestion/DocumentIngestionService.cs",desc:"完成解析和可选 OCR 后清理旧数据，避免重试时累积重复片段。",tags:[]},
+      {id:"s1",label:"TextChunker",sub:"默认 600 字 · 重叠 100 字",c:"amber",file:"src/SmartKB.AI/Chunking/TextChunker.cs",desc:"按标题路径与页码切分，保留来源信息用于引用展示。无有效文本时抛 NotSupportedException。",tags:["切分"]}
+    ]},
+    {label:"04   写入   /   按批保存向量，符合条件的 Excel 另存台账行", reverse:true, items:[
+      {id:"s2",label:"批量向量化",sub:"批 32",c:"amber",file:"src/SmartKB.AI/Ingestion/DocumentIngestionService.cs",desc:"每批 32 个片段调用 /embeddings，逐批写库以控制内存。取消令牌在每批前检查。",tags:["向量化"]},
+      {id:"s3",label:"kb_chunks",sub:"vector(1024) + metadata jsonb",c:"teal",file:"src/SmartKB.Infrastructure/SmartKbDbContext.cs",desc:"分块内容、序号、标题、页码及向量按批写入，供检索和引用展示。",tags:["数据"]},
+      {id:"s4",label:"kb_ledger_rows",sub:"每行一个 JSON 对象",c:"teal",file:"src/SmartKB.AI/Ingestion/DocumentIngestionService.cs",desc:"启用台账双轨的 Excel 库逐行入库。查询时转 jsonb 取键，支持字段白名单下的参数化筛选与聚合。",tags:["数据"]},
+      {id:"z1",label:"状态 → Indexed",sub:"IndexedAt · 清空错误",c:"green",file:"src/SmartKB.AI/Ingestion/DocumentIngestionService.cs",desc:"全部批次成功后写 Indexed 与索引时间。失败则写 Failed 与截断到 500 字符的错误信息，可手动重试。",tags:["状态机"]},
+      {id:"e5",label:"列表与状态轮询",sub:"按权限过滤 · 失败可重试",c:"blue",file:"web/src/components/KbPanel.vue",desc:"管理面板展示 Uploaded/Parsing/Indexed/Failed 状态，失败可点重试。列表本身也按权限过滤。",tags:["前端"]}
+    ]},
+    {label:"05   失败重试与检索   /   重试独立提交，检索只使用可见文档", items:[
+      {id:"z2",label:"状态 → Failed",sub:"记录错误摘要",c:"coral",file:"src/SmartKB.AI/Ingestion/DocumentIngestionService.cs",desc:"解析失败、无有效文本或向量化异常都会标记 Failed。前端「重试」按钮重新入队，清旧分块保证幂等。",tags:["异常"]},
+      {id:"retry",label:"RetryDocumentCommand",sub:"Manage · 归属 · 仅限 Failed",c:"purple",file:"src/SmartKB.Application/Features/Documents/DocumentCommands.cs",desc:"核对知识库和文档归属，仅失败状态可以重试。",tags:[]},
+      {id:"requeue",label:"恢复 Uploaded 并入队",sub:"清除错误 · 先保存后入队",c:"green",file:"src/SmartKB.Application/Features/Documents/DocumentCommands.cs",desc:"保存成功后按文档 ID 重新触发后台消费流程。",tags:[]},
+      {id:"z3",label:"HNSW 余弦索引",sub:"vector_cosine_ops",c:"teal",file:"src/SmartKB.Infrastructure/SmartKbDbContext.cs",desc:"分块向量列使用 HNSW 余弦索引。全文关键词检索另有 GIN 索引。",tags:["索引"]},
+      {id:"z4",label:"检索可见",sub:"向量 + 关键词双路",c:"teal",file:"src/SmartKB.AI/Retrieval/KnowledgeRetrievalService.cs",desc:"Indexed 文档进入检索范围。两路召回共用权限 Scope，回答带文档与片段级引用出处。",tags:["结果"]}
+    ]}
+  ], [
+    ["mem","上传与内存队列","e1 cmd e3 e2 tx enqueue q1 q3 q4 p1 p2 p3 purge s1 s2 s3 s4 z1 e5"],
+    ["db","多实例与数据库认领","e1 cmd e3 e2 tx enqueue q2 q3 q4 p1 p2 p3 purge s1 s2 s3 s4 z1 e5"],
+    ["retry","失败重试","z2 retry requeue","enqueue","q3 q4 p1 p2 p3 purge s1 s2 s3 s4 z1"],
+    ["search","索引与检索","s3","z1","z3 z4"]
+  ], ["enqueue>q2","q2>q3","p2>p3","s3>s4"]),
 
-      {id:'abs',label:'Abstractions 端口',sub:'IStore · ITool · IEmbedding',x:80,y:678,w:300,h:62,c:'green',desc:'端口与读模型集中于此：IStore 基约、各聚合 Store、工具/队列/Embedding 接口。内外依赖反转的枢纽，只依赖 Domain。',file:'src/SmartKB.Abstractions/Persistence/IStore.cs',tags:['契约层']},
-      {id:'domain',label:'Domain 实体 / 枚举',sub:'零第三方依赖',x:410,y:678,w:280,h:62,c:'green',desc:'用户、知识库、文档、分块、会话、审计、工具等实体与枚举；向量以 float[] 表达，pgvector 映射归基础设施层。',file:'src/SmartKB.Domain/Entities/',tags:['领域层']},
-      {id:'configport',label:'配置端口',sub:'IRagSettingsProvider / ILlmSettingsProvider',x:720,y:678,w:330,h:62,c:'green',desc:'接口定义在 AI 侧契约，实现在 Application（SettingsService）。AI 层因此不反向依赖业务层，同时仍可独立单测。',file:'src/SmartKB.Application/DependencyInjection.cs:34',tags:['依赖倒置']},
-      {id:'storeports',label:'Store 端口族',sub:'Scoped 共享同一工作单元',x:1080,y:678,w:320,h:62,c:'green',desc:'同一作用域内所有 Store 复用同一 DbContext，任一 Store 的 SaveChangesAsync 提交全部挂起变更，与改造前语义一致。',file:'src/SmartKB.Infrastructure/DependencyInjection.cs:26',tags:['端口','工作单元']},
-
-      {id:'dbctx',label:'DbContext + Stores',sub:'迁移 · 种子 · IsAdmin 自愈',x:80,y:812,w:330,h:56,c:'gray',desc:'启动时 MigrateAsync + ReloadTypesAsync（空库建 vector 扩展的承重代码）+ 默认角色与管理员种子 + IsAdmin 一致性自愈。',file:'src/SmartKB.Infrastructure/DependencyInjection.cs:52',tags:['基础设施']},
-      {id:'ef',label:'EF Core / Npgsql / pgvector',sub:'vector(1024) · HNSW 余弦索引',x:440,y:812,w:300,h:56,c:'gray',desc:'float[] 到 vector 的 ValueConverter、HNSW 余弦索引、全文表达式 GIN 索引；InMemory 供单测使用且忽略向量列。',file:'src/SmartKB.Infrastructure/SmartKbDbContext.cs:98',tags:['ORM']},
-      {id:'sqlstore',label:'原生 SQL 检索',sub:'<=> · tsvector · jsonb · SKIP LOCKED',x:770,y:812,w:280,h:56,c:'gray',desc:'向量距离、关键词召回、元数据过滤与队列认领的 SQL 全部收敛在 Store 内；纯算法留在 AI 层，避免安全边界漂移。',file:'src/SmartKB.Infrastructure/Persistence/RetrievalStore.cs',tags:['SQL']},
-      {id:'observe',label:'ServiceDefaults',sub:'Serilog · OTel · 服务发现',x:1080,y:812,w:320,h:56,c:'gray',desc:'统一日志、指标、链路与服务发现，暴露 /health/ready 与 /alive；OTLP 端点可选，Npgsql 埋点在 Api 层单独补充。',file:'hosting/SmartKB.ServiceDefaults/Extensions.cs:21',tags:['可观测性']},
-
-      {id:'pg',label:'PostgreSQL 17 + pgvector',sub:'业务表 + 向量 + GIN',x:80,y:940,w:250,h:56,c:'teal',desc:'kb_documents / kb_chunks / kb_ledger_rows / kb_permissions / kb_document_grants / chat_* / sys_settings / ai_invocation_logs / sys_audit_logs / sys_agent_tools。',file:'deploy/docker-compose.yaml:4',tags:['数据层']},
-      {id:'filestore',label:'文件存储',sub:'/app/storage',x:360,y:940,w:180,h:56,c:'teal',desc:'上传文档落盘的持久卷，队列记录文档 ID 而非文件内容；Api 不直接对外暴露文件系统。',file:'deploy/docker-compose.yaml:76',tags:['存储']},
-      {id:'llm',label:'Chat LLM',sub:'Online / Local · 运行时切换',x:570,y:940,w:240,h:56,c:'teal',desc:'Chat 支持在线 OpenAI 兼容接口（智谱/Agnes）与本地服务（Ollama），在后台「RAG 配置 → 模型」保存即生效。',file:'README.md:58',tags:['外部','AI']},
-      {id:'embext',label:'Embedding 服务',sub:'Local / Online · 批 32',x:840,y:940,w:200,h:56,c:'teal',desc:'Embedding 与 Chat 完全解耦，默认组合为在线聊天 + 本地 bge-m3；已有向量时配置先存为待应用值，重建成功后原子切换。',file:'src/SmartKB.AI/DependencyInjection.cs:53',tags:['外部','AI']},
-      {id:'extall',label:'Rerank · OCR · HTTP 工具 · OTLP',sub:'可选 · 失败自动降级',x:1070,y:940,w:330,h:56,c:'teal',desc:'外部重排 API、客户自备 OCR、配置化业务接口与 OTLP 观测后端均为可选；Rerank、OCR、工具失败都不中断主流程。',file:'deploy/docker-compose.yaml:44',tags:['外部依赖']}
-    ],
-    edges: [
-      {from:'browser',to:'vue',label:'HTTPS'},
-      {from:'vue',to:'axios',label:'REST'},
-      {from:'vue',to:'signalr',label:'WS'},
-      {from:'vue',to:'pinia'},
-      {from:'axios',to:'nginx',label:'/api'},
-      {from:'signalr',to:'nginx',label:'/hubs'},
-      {from:'nginx',to:'jwt'},
-      {from:'jwt',to:'endpoints',label:'Bearer'},
-      {from:'jwt',to:'hub',label:'query token'},
-      {from:'endpoints',to:'authsvc',label:'DI'},
-      {from:'endpoints',to:'kbsvc',label:'DI'},
-      {from:'endpoints',to:'guard',label:'写操作'},
-      {from:'endpoints',to:'auditfilter'},
-      {from:'hub',to:'chatsvc',label:'会话/历史'},
-      {from:'hub',to:'orch',label:'AskStream'},
-      {from:'chatsvc',to:'retrieval',label:'权限范围'},
-      {from:'orch',to:'retrieval',label:'预检索'},
-      {from:'orch',to:'tools',label:'工具注入'},
-      {from:'orch',to:'llm',label:'MAF 流式'},
-      {from:'retrieval',to:'pg',label:'向量+关键词'},
-      {from:'kbsvc',to:'queue',label:'上传入队'},
-      {from:'queue',to:'parse',label:'消费'},
-      {from:'parse',to:'embed',label:'切分'},
-      {from:'embed',to:'pg',label:'写入 chunks',kind:'secondary'},
-      {from:'tools',to:'extall',label:'受控 HTTP',kind:'secondary'},
-      {from:'retrieval',to:'extall',label:'重排',kind:'secondary'},
-      {from:'guard',to:'abs',label:'端口'},
-      {from:'settings',to:'configport',label:'实现'},
-      {from:'abs',to:'storeports'},
-      {from:'storeports',to:'dbctx',label:'实现'},
-      {from:'dbctx',to:'pg',label:'Npgsql'},
-      {from:'observe',to:'extall',label:'OTLP',kind:'secondary'},
-      {from:'embext',to:'embed',label:'Provider',kind:'secondary'},
-      {from:'domain',to:'abs',label:'实体',kind:'secondary'}
-    ],
-    routes: [
-      {id:'chat',label:'问答主链路：SignalR → 权限 → RAG → LLM → 流式回推',nodes:['browser','vue','signalr','nginx','jwt','hub','chatsvc','orch','retrieval','pg','llm'],edges:[2,5,8,13,14,15,16,17,19,29]},
-      {id:'ingest',label:'入库链路：上传 → 队列 → 解析 → 嵌入 → 双轨入库',nodes:['vue','axios','nginx','jwt','endpoints','kbsvc','queue','parse','embed','filestore','pg'],edges:[1,4,7,10,20,21,22,23,29]},
-      {id:'auth',label:'权限闭包：角色粗筛 → 对象级守卫 → SQL 过滤',nodes:['vue','axios','nginx','jwt','endpoints','guard','abs','storeports','dbctx','pg'],edges:[1,4,7,11,26,27,28,29]},
-      {id:'degrade',label:'降级路径：改写 / 重排 / 工具 / OCR 失败不中断',nodes:['orch','retrieval','parse','tools','extall','llm'],edges:[17,24,25,32]}
-    ]
-  },
-
-  workflow: {
-    w: 1480, h: 826,
-    groups: [
-      {label:'① 接入与上下文（ChatHub）',x:50,y:36,w:1380,h:140},
-      {label:'② 编排与工具闭包（ChatOrchestrator）',x:50,y:196,w:1380,h:140},
-      {label:'③ 检索与生成',x:50,y:356,w:1380,h:140},
-      {label:'④ 流式输出与落库',x:50,y:516,w:1380,h:140},
-      {label:'⑤ 降级与兜底（任何一步失败都不中断问答）',x:50,y:676,w:1380,h:128}
-    ],
-    nodes: [
-      {id:'a1',label:'SignalR Ask',sub:'sessionId / kbIds / question',x:80,y:66,w:200,h:82,c:'blue',desc:'客户端调用 Ask。sessionId 为 null 自动建会话，kbIds 为空数组表示检索全部有权限的库。',file:'src/SmartKB.Api/Hubs/ChatHub.cs:33',tags:['入口']},
-      {id:'a2',label:'会话归属校验',sub:'GetOwnedSessionAsync',x:310,y:66,w:200,h:82,c:'blue',desc:'复用 sessionId 时先校验归属，防止跨用户读取历史；JWT 中的 userId 是唯一依据。',file:'src/SmartKB.Api/Hubs/ChatHub.cs:49',tags:['安全']},
-      {id:'a3',label:'历史加载',sub:'HistoryMessages 条',x:540,y:66,w:200,h:82,c:'blue',desc:'在写入本轮用户消息之前读取历史，避免重复；条数来自配置中心，可在后台调整。',file:'src/SmartKB.Api/Hubs/ChatHub.cs:60',tags:['多轮']},
-      {id:'a4',label:'权限解析',sub:'GetAccessibleKbIdsAsync',x:770,y:66,w:210,h:82,c:'coral',desc:'解析可访问知识库集合。null 表示管理员不过滤；该范围随后传给编排器与所有工具，LLM 无法越权。',file:'src/SmartKB.Application/Services/PermissionService.cs',tags:['权限']},
-      {id:'a5',label:'用户消息落库',sub:'push session 事件',x:1010,y:66,w:200,h:82,c:'blue',desc:'用户消息先落库，再推送 session（会话 ID）给客户端，之后才开始生成，便于前端关联流式片段。',file:'src/SmartKB.Api/Hubs/ChatHub.cs:67',tags:['会话']},
-      {id:'a6',label:'追问改写 + 预检索',sub:'失败回退原问题',x:1240,y:66,w:170,h:82,c:'amber',desc:'有历史时先把追问改写为独立检索问题，改写失败回退原句；预检索结果注入消息上下文，省掉一次工具往返。',file:'src/SmartKB.AI/Agent/ChatOrchestrator.cs:306',tags:['RAG','降级']},
-
-      {id:'b1',label:'权限 ∩ 库范围',sub:'admin 不过滤',x:120,y:226,w:230,h:82,c:'coral',desc:'请求指定的 kbIds 与可访问集合求交；交集为空直接推 error：「没有可访问的知识库」。',file:'src/SmartKB.AI/Agent/ChatOrchestrator.cs:157',tags:['权限']},
-      {id:'b2',label:'工具闭包过滤',sub:'内置 + HTTP 工具白名单',x:400,y:226,w:250,h:82,c:'coral',desc:'配置化工具先过调用白名单与知识库范围，再与本次请求范围求交，无交集不注入 ChatOptions.Tools。',file:'src/SmartKB.AI/Agent/ChatOrchestrator.cs:321',tags:['工具','安全']},
-      {id:'b3',label:'AIFunction 注入',sub:'search_knowledge / query_ledger',x:700,y:226,w:260,h:82,c:'amber',desc:'内置检索与台账工具以 AIFunction 注入；台账仅接受字段+操作符+值，由数据库计算聚合，杜绝 Text2SQL。',file:'src/SmartKB.AI/Agent/ChatOrchestrator.cs:198',tags:['工具']},
-      {id:'b4',label:'MAF Agent',sub:'UseFunctionInvocation',x:1000,y:226,w:200,h:82,c:'amber',desc:'ChatClientAgent 按运行时配置的系统提示词、温度与 max tokens 构建，自动执行模型发起的工具调用。',file:'src/SmartKB.AI/Agent/ChatOrchestrator.cs:290',tags:['AI 编排','核心']},
-      {id:'b5',label:'人工审批门',sub:'ApprovalGate / Broker',x:1240,y:226,w:170,h:82,c:'coral',desc:'开启确认的工具调用只推给发起问答的连接，回传只认同一用户；问答结束作废遗留请求。',file:'src/SmartKB.AI/Tools/ApprovalBroker.cs',tags:['审批']},
-
-      {id:'c1',label:'混合检索',sub:'向量 + 关键词 + RRF',x:120,y:386,w:230,h:82,c:'amber',desc:'pgvector HNSW 余弦路与 PostgreSQL 全文/ILIKE 路并行召回，RRF 融合；候选池大小受配置约束。',file:'src/SmartKB.AI/Retrieval/KnowledgeRetrievalService.cs:92',tags:['RAG']},
-      {id:'c2',label:'同源权限过滤',sub:'元数据 + 文档白名单',x:400,y:386,w:250,h:82,c:'coral',desc:'元数据白名单先算出允许文档 ID，文档级授权解析用户与角色 ACL；两条召回路共用同一 Scope 构造。',file:'src/SmartKB.AI/Retrieval/KnowledgeRetrievalService.cs:78',tags:['权限','SQL']},
-      {id:'c3',label:'可选重排',sub:'API 失败 → 启发式',x:700,y:386,w:260,h:82,c:'amber',desc:'外部 /rerank 可用时精排候选，失败自动降级为零依赖启发式；结果不足时用融合顺序补齐，不丢内容。',file:'src/SmartKB.AI/Retrieval/RerankProviders.cs',tags:['重排','降级']},
-      {id:'c4',label:'台账查询',sub:'过滤 + 数据库聚合',x:1000,y:386,w:200,h:82,c:'amber',desc:'最多 8 个结构化条件，字段与操作符白名单校验后拼参数化查询；sum/avg/min/max 由数据库一条语句算出。',file:'src/SmartKB.AI/Retrieval/LedgerQueryService.cs',tags:['台账']},
-      {id:'c5',label:'引用累积',sub:'chunkId / 文件 / 得分',x:1240,y:386,w:170,h:82,c:'amber',desc:'预检索与工具命中累积为 Citation，流式过程中随 citations 事件推送，最终完整版随回答落库。',file:'src/SmartKB.AI/Agent/ChatOrchestrator.cs:183',tags:['溯源']},
-
-      {id:'d1',label:'token 推送',sub:'打字机增量',x:120,y:546,w:230,h:82,c:'blue',desc:'每收到一段文本即推 token 事件；首个 token 的时间记为 TTFT，随观测一起落库。',file:'src/SmartKB.Api/Hubs/ChatHub.cs:88',tags:['流式']},
-      {id:'d2',label:'citations 推送',sub:'出处数组',x:400,y:546,w:250,h:82,c:'blue',desc:'推送文档名、片段序号、标题、摘录与匹配得分，前端据此渲染可点击的引用来源。',file:'src/SmartKB.Api/Hubs/ChatHub.cs:96',tags:['溯源']},
-      {id:'d3',label:'done / error',sub:'完整回答',x:700,y:546,w:260,h:82,c:'blue',desc:'done 带 sessionId 与完整回答并落助手消息；error 终止流并记录失败原因。',file:'src/SmartKB.Api/Hubs/ChatHub.cs:103',tags:['流式']},
-      {id:'d4',label:'助手消息落库',sub:'未完补占位消息',x:1000,y:546,w:200,h:82,c:'purple',desc:'正常完成写完整回答与引用；报错、异常或断连时写「本次回答未完成，请重新提问」占位，避免历史里出现孤立问题。',file:'src/SmartKB.Api/Hubs/ChatHub.cs:143',tags:['会话']},
-      {id:'d5',label:'AI 观测',sub:'token / TTFT / 耗时 / 工具',x:1240,y:546,w:170,h:82,c:'purple',desc:'InvocationTracker 与流生命周期解耦，finally 中任何路径都落一条 ai_invocation_logs，包括断连与异常。',file:'src/SmartKB.Api/Hubs/ChatHub.cs:157',tags:['可观测']},
-
-      {id:'f1',label:'改写失败',sub:'回退原问题',x:120,y:706,w:230,h:70,c:'green',desc:'追问改写失败时直接用原问题检索，保证可用性优先于改写质量。',file:'src/SmartKB.AI/Agent/QueryRewriter.cs',tags:['降级']},
-      {id:'f2',label:'重排失败',sub:'启发式降级',x:400,y:706,w:250,h:70,c:'green',desc:'外部重排 API 不可用时自动退回零依赖启发式排序，问答不中断。',file:'src/SmartKB.AI/Retrieval/RerankProviders.cs',tags:['降级']},
-      {id:'f3',label:'工具失败',sub:'转为可读文本',x:700,y:706,w:260,h:70,c:'green',desc:'HTTP 工具加载或执行失败被吞掉并转成可读文本，台账失败兜底为「请稍后重试，或改用知识库检索」。',file:'src/SmartKB.AI/Tools/HttpToolExecutor.cs',tags:['降级']},
-      {id:'f4',label:'OCR 失败',sub:'维持原解析结果',x:1000,y:706,w:200,h:70,c:'green',desc:'OCR sidecar 未启用或调用失败都维持原解析文本，不改变入库主流程的失败语义。',file:'src/SmartKB.AI/Parsing/OcrSidecar.cs',tags:['降级']},
-      {id:'f5',label:'客户端断连',sub:'占位消息 + 观测',x:1240,y:706,w:170,h:70,c:'green',desc:'捕获 OperationCanceledException，不向已断开的连接推错误，但仍写占位消息与观测记录。',file:'src/SmartKB.Api/Hubs/ChatHub.cs:122',tags:['降级']}
-    ],
-    edges: [
-      {from:'a1',to:'a2'},{from:'a2',to:'a3'},{from:'a3',to:'a4'},{from:'a4',to:'a5'},{from:'a5',to:'a6'},
-      {from:'a6',to:'b1'},{from:'a6',to:'f1',kind:'secondary'},
-      {from:'b1',to:'b2'},{from:'b2',to:'b3'},{from:'b2',to:'b5',kind:'secondary'},
-      {from:'b3',to:'b4'},{from:'b5',to:'b4',kind:'secondary'},
-      {from:'b4',to:'c1',label:'工具调用'},{from:'b3',to:'c4'},{from:'b3',to:'c1'},
-      {from:'c1',to:'c2'},{from:'c2',to:'c3'},{from:'c3',to:'c5'},{from:'c4',to:'c5'},
-      {from:'c3',to:'f2',kind:'secondary'},{from:'b3',to:'f3',kind:'secondary'},
-      {from:'b4',to:'d1',label:'流式'},{from:'c5',to:'d2'},{from:'b4',to:'d3'},
-      {from:'d3',to:'d4'},{from:'d3',to:'d5'},{from:'d1',to:'f5',kind:'secondary'}
-    ],
-    routes: [
-      {id:'main',label:'主链路：Ask → 权限 → 编排 → 检索 → LLM → 落库',nodes:['a1','a2','a3','a4','a5','a6','b1','b2','b3','b4','c1','c2','c3','c5','d1','d2','d3','d4','d5'],edges:[0,1,2,3,4,5,7,8,10,12,15,16,17,22,23,24,25,26]},
-      {id:'ledger',label:'台账分支：query_ledger → 参数化查询 → 聚合',nodes:['a4','b1','b2','b3','c4','c5','d3','d4'],edges:[3,5,7,8,13,18,24,25]},
-      {id:'fallback',label:'降级闭环：五类失败均不中断问答',nodes:['a6','b2','b3','c3','f1','f2','f3','f4','f5','d4','d5'],edges:[6,9,10,19,20,26]}
-    ]
-  },
-
-  dataflow: {
-    w: 1480, h: 776,
-    groups: [
-      {label:'① 上传与授权',x:50,y:36,w:1380,h:120},
-      {label:'② 队列（两种模式，按 SmartKB:QueueMode 切换）',x:50,y:176,w:1380,h:120},
-      {label:'③ 解析与可选增强',x:50,y:316,w:1380,h:120},
-      {label:'④ 切分与向量化',x:50,y:456,w:1380,h:120},
-      {label:'⑤ 双轨入库与状态流转',x:50,y:596,w:1380,h:150}
-    ],
-    nodes: [
-      {id:'e1',label:'POST /kbs/{id}/documents',sub:'multipart · 50MB 限制',x:80,y:66,w:250,h:66,c:'blue',desc:'上传前做 Manage 权限校验；Minimal API 下需手动设置 IHttpMaxRequestBodySizeFeature，否则会受 Kestrel 默认 30MB 限制。',file:'src/SmartKB.Api/Endpoints/DocumentEndpoints.cs',tags:['入口']},
-      {id:'e2',label:'落盘 + 状态 Uploaded',sub:'/app/storage',x:370,y:66,w:230,h:66,c:'blue',desc:'文件写入持久卷，数据库记录文档元数据、字段 schema 与状态 Uploaded；队列只传 documentId。',file:'src/SmartKB.Application/Services/DocumentService.cs',tags:['存储']},
-      {id:'e3',label:'IKbAccessGuard',sub:'AssertManageAsync',x:640,y:66,w:210,h:66,c:'coral',desc:'上传、重试、删除、授权全部先过对象级守卫；documentId 与 kbId 强制绑定查询，杜绝跨库删改。',file:'src/SmartKB.Application/Services/KbAccessGuard.cs:33',tags:['权限']},
-      {id:'e4',label:'字段 schema',sub:'jsonb · filterable 标记',x:890,y:66,w:240,h:66,c:'green',desc:'知识库的自定义元数据字段定义，filterable 字段进入检索白名单并在工具描述中暴露给模型。',file:'src/SmartKB.Domain/Entities/KnowledgeBase.cs',tags:['配置']},
-      {id:'e5',label:'返回列表',sub:'前端轮询状态',x:1170,y:66,w:230,h:66,c:'blue',desc:'管理面板展示 Uploaded/Parsing/Indexed/Failed 状态，失败可点重试；列表本身也按权限过滤。',file:'web/src/components/KbPanel.vue',tags:['前端']},
-
-      {id:'q1',label:'Memory 模式',sub:'进程内 Channel',x:120,y:206,w:270,h:66,c:'amber',desc:'单实例默认。启动时扫描 Uploaded/Parsing 历史文档重新入队；进程重启后可恢复未完成任务。',file:'src/SmartKB.AI/Ingestion/DocumentQueue.cs',tags:['队列']},
-      {id:'q2',label:'Database 模式',sub:'FOR UPDATE SKIP LOCKED',x:430,y:206,w:300,h:66,c:'amber',desc:'多实例部署时使用。认领与状态推进在一条 UPDATE 内完成，不会重复消费；遗留 Parsing 任务可崩溃恢复。',file:'src/SmartKB.AI/Ingestion/DocumentProcessingHost.cs:60',tags:['队列','多实例']},
-      {id:'q3',label:'DocumentProcessingHost',sub:'BackgroundService 逐个消费',x:780,y:206,w:280,h:66,c:'amber',desc:'常驻后台服务，按配置选择消费循环；每条文档开独立 scope，单条失败只记日志并继续消费。',file:'src/SmartKB.AI/Ingestion/DocumentProcessingHost.cs:112',tags:['后台服务']},
-      {id:'q4',label:'EmbeddingModelLock',sub:'模型切换读写屏障',x:1100,y:206,w:250,h:66,c:'coral',desc:'入库与检索取共享锁，配置保存与向量重建取独占锁，保证查询向量与库内向量始终同代。',file:'src/SmartKB.Infrastructure/EmbeddingModelLock.cs',tags:['并发']},
-
-      {id:'p1',label:'状态 → Parsing',sub:'清空旧分块（重试幂等）',x:120,y:346,w:270,h:66,c:'amber',desc:'开始处理前先清掉该文档旧分块与台账行，使重试天然幂等；失败时统一标记 Failed 并记录错误摘要。',file:'src/SmartKB.AI/Ingestion/DocumentIngestionService.cs:54',tags:['状态机']},
-      {id:'p2',label:'文档解析',sub:'docx / pdf / xlsx / txt / md',x:430,y:346,w:300,h:66,c:'amber',desc:'按 DocType 分发到对应解析器，全托管实现无外部依赖；xlsx 同时产出结构化台账行。',file:'src/SmartKB.AI/Parsing/IDocumentParser.cs',tags:['解析']},
-      {id:'p3',label:'OCR 兜底',sub:'PDF 文本 < 120 字符触发',x:780,y:346,w:280,h:66,c:'green',desc:'疑似扫描件时调用客户自备 OCR 服务补文本；未启用或失败均维持原解析结果，不改变主流程语义。',file:'src/SmartKB.AI/Parsing/OcrGate.cs',tags:['可选','降级']},
-      {id:'p4',label:'Embedding Provider',sub:'Local / Online · 1024 维',x:1100,y:346,w:250,h:66,c:'amber',desc:'入库开始即对 provider 拍快照，整篇文档用同一代模型；避免中途切换导致向量维度或语义不一致。',file:'src/SmartKB.AI/Embedding/ConfiguredEmbeddingProvider.cs',tags:['模型']},
-
-      {id:'s1',label:'TextChunker',sub:'600 字 + 100 overlap',x:120,y:486,w:270,h:66,c:'amber',desc:'按标题路径与页码切分，保留来源信息用于引用展示；无有效文本时抛 NotSupportedException。',file:'src/SmartKB.AI/Chunking/TextChunker.cs',tags:['切分']},
-      {id:'s2',label:'批量向量化',sub:'批 32',x:430,y:486,w:300,h:66,c:'amber',desc:'每批 32 个片段调用 /embeddings，逐批写库以控制内存；取消令牌在每批前检查。',file:'src/SmartKB.AI/Ingestion/DocumentIngestionService.cs:64',tags:['向量化']},
-      {id:'s3',label:'kb_chunks',sub:'vector(1024) + metadata jsonb',x:780,y:486,w:280,h:66,c:'teal',desc:'分块内容、序号、token 数、标题/页码元数据与向量落库；metadata 供过滤与引用展示。',file:'src/SmartKB.Infrastructure/SmartKbDbContext.cs:98',tags:['数据']},
-      {id:'s4',label:'kb_ledger_rows',sub:'每行一个 JSON 对象',x:1100,y:486,w:250,h:66,c:'teal',desc:'启用台账双轨的 Excel 库逐行入库；查询时转 jsonb 取键，支持字段白名单下的参数化筛选与聚合。',file:'src/SmartKB.Infrastructure/Persistence/LedgerStore.cs',tags:['数据']},
-
-      {id:'z1',label:'状态 → Indexed',sub:'IndexedAt · 清空错误',x:120,y:626,w:270,h:66,c:'green',desc:'全部批次成功后写 Indexed 与索引时间；失败则写 Failed 与截断到 500 字符的错误信息，可手动重试。',file:'src/SmartKB.AI/Ingestion/DocumentIngestionService.cs:108',tags:['状态机']},
-      {id:'z2',label:'状态 → Failed',sub:'可重试',x:430,y:626,w:300,h:66,c:'coral',desc:'解析失败、无有效文本或向量化异常都会标记 Failed；前端「重试」按钮重新入队，清旧分块保证幂等。',file:'src/SmartKB.AI/Ingestion/DocumentIngestionService.cs:115',tags:['异常']},
-      {id:'z3',label:'HNSW 余弦索引',sub:'vector_cosine_ops',x:780,y:626,w:280,h:66,c:'teal',desc:'分块向量列建 HNSW 索引；元数据字段上另有表达式 GIN 索引支撑全文关键词路。',file:'src/SmartKB.Infrastructure/SmartKbDbContext.cs:109',tags:['索引']},
-      {id:'z4',label:'检索可见',sub:'向量 + 关键词双路',x:1100,y:626,w:250,h:66,c:'teal',desc:'Indexed 文档进入检索范围；两路召回共用权限 Scope，回答带文档与片段级引用出处。',file:'src/SmartKB.AI/Retrieval/KnowledgeRetrievalService.cs:65',tags:['结果']}
-    ],
-    edges: [
-      {from:'e1',to:'e3',label:'校验'},{from:'e3',to:'e2'},{from:'e4',to:'e2',label:'schema'},
-      {from:'e2',to:'q1'},{from:'e2',to:'q2'},{from:'q1',to:'q3'},{from:'q2',to:'q3'},
-      {from:'q4',to:'q3',label:'共享锁',kind:'secondary'},
-      {from:'q3',to:'p1'},{from:'p1',to:'p2'},
-      {from:'p2',to:'p3',kind:'secondary'},{from:'p2',to:'p4'},
-      {from:'p4',to:'s1'},{from:'s1',to:'s2'},
-      {from:'s2',to:'s3'},{from:'p2',to:'s4',label:'xlsx',kind:'secondary'},
-      {from:'s3',to:'z3'},{from:'s3',to:'z1'},
-      {from:'z2',to:'q1',label:'重试',kind:'secondary'},{from:'z2',to:'q2',label:'重试',kind:'secondary'},
-      {from:'z3',to:'z4'},{from:'s4',to:'z4',kind:'secondary'},{from:'z1',to:'e5'}
-    ],
-    routes: [
-      {id:'normal',label:'主链路：上传 → 队列 → 解析 → 切分 → 嵌入 → Indexed',nodes:['e1','e3','e2','q1','q3','p1','p2','p4','s1','s2','s3','z3','z1','e5'],edges:[0,1,3,5,8,9,12,13,14,18,19]},
-      {id:'multi',label:'多实例：Database 队列 + SKIP LOCKED + 崩溃恢复',nodes:['e2','q2','q3','q4','p1','s3','z3'],edges:[4,6,7,8,9,14,18,20]},
-      {id:'retry',label:'失败闭环：Failed → 清旧分块 → 重试',nodes:['p1','p2','p3','z2','q1','q2','s3'],edges:[9,10,16,17,8,6]}
-    ]
-  },
-
-  deployment: {
-    w: 1480, h: 730,
-    groups: [
-      {label:'开发编排 · Aspire 17.0.1（aspire run）',x:60,y:36,w:1360,h:112},
-      {label:'生产部署 · Docker Compose（deploy/docker-compose.yaml，三容器）',x:60,y:168,w:1360,h:390},
-      {label:'外部依赖（可选，密钥只走环境变量）',x:60,y:578,w:1360,h:126}
-    ],
-    nodes: [
-      {id:'d0',label:'AppHost',sub:'Dashboard 统一启动',x:90,y:66,w:300,h:62,c:'blue',desc:'Aspire 编排 pgvector 数据库、API 与 Vite 前端；支持 User Secrets、参数注入与 Compose 发布。',file:'hosting/SmartKB.AppHost/AppHost.cs:6',tags:['开发']},
-      {id:'d1',label:'pgvector 容器',sub:'pg17 + 卷 / Ephemeral',x:430,y:66,w:250,h:62,c:'teal',desc:'WithImage pgvector/pg17，健康检查 pg_isready；非 ephemeral 时挂载 smartkb-aspire-pgdata。',file:'hosting/SmartKB.AppHost/AppHost.cs:33',tags:['开发']},
-      {id:'d2',label:'Vite App',sub:'pnpm --frozen-lockfile',x:720,y:66,w:250,h:62,c:'blue',desc:'前端资源由 Vite 启动并引用 API 端点，Dashboard 暴露 web 入口。',file:'hosting/SmartKB.AppHost/AppHost.cs:79',tags:['开发']},
-      {id:'d3',label:'dotnet api',sub:'http profile · /health/ready',x:1010,y:66,w:300,h:62,c:'blue',desc:'注入连接串、JWT、管理员初始密码与 LLM 密钥；等待数据库就绪后启动，并配置 /health/ready 健康检查。',file:'hosting/SmartKB.AppHost/AppHost.cs:52',tags:['开发']},
-
-      {id:'p-browser',label:'浏览器',sub:'http://host:${WEB_PORT:-80}',x:90,y:208,w:170,h:70,c:'blue',desc:'外部唯一入口。生产默认 80 端口，可用 WEB_PORT 覆盖。',file:'deploy/docker-compose.yaml:89',tags:['入口']},
-      {id:'p-web',label:'web · Nginx :80',sub:'静态资源 + 反代',x:310,y:208,w:230,h:70,c:'blue',desc:'多阶段构建由 pnpm 12.26.0 冻结安装并打包静态资源，Nginx 托管；仅反代 /api/ 与 /hubs/。',file:'web/Dockerfile',tags:['生产']},
-      {id:'p-api',label:'api · .NET 10 :8080',sub:'JWT · 迁移 + 种子',x:590,y:208,w:280,h:70,c:'purple',desc:'容器启动时自动应用 EF Core 迁移并初始化角色与管理员；数据库与 API 端口默认不映射宿主机。',file:'src/SmartKB.Api/Program.cs:125',tags:['生产','核心']},
-      {id:'p-db',label:'db · pgvector:pg17',sub:'内部 :5432',x:920,y:208,w:260,h:70,c:'teal',desc:'pgdata 卷持久化；api 通过 Host=db 连接串访问，健康检查 pg_isready，depends_on 等其 healthy。',file:'deploy/docker-compose.yaml:4',tags:['生产','数据']},
-      {id:'p-env',label:'.env 环境变量',sub:'密钥唯一来源',x:90,y:330,w:460,h:70,c:'coral',desc:'POSTGRES_PASSWORD、JWT_SECRET_KEY、ADMIN_INITIAL_PASSWORD 必填；LLM/网关/LDAP/OCR/Rerank 密钥只从环境变量注入。',file:'deploy/.env.example',tags:['配置','安全']},
-      {id:'p-storage',label:'kbstorage 卷',sub:'/app/storage',x:590,y:330,w:280,h:70,c:'teal',desc:'上传文档的文件持久化卷，挂载到 api 容器；单实例默认，多实例需调整共享存储与容器名。',file:'deploy/docker-compose.yaml:76',tags:['存储']},
-      {id:'p-health',label:'分项健康 / 就绪',sub:'/health · /health/ready',x:920,y:330,w:260,h:70,c:'green',desc:'/health 检查 database、pgvector、storage、llm 四分项；unhealthy 返回 503，degraded 返回 200 避免误重启。',file:'src/SmartKB.Api/Health/HealthProbe.cs',tags:['运维']},
-      {id:'p-ops',label:'重新发布',sub:'dotnet run --file deploy/publish.cs',x:1240,y:208,w:160,h:192,c:'gray',desc:'Release 构建 → 打包 → 上传 → 备份远端 .env 与数据库 → 替换源码 → 重建指定服务；支持 api / web / 全量与 dry-run。',file:'deploy/publish.cs',tags:['运维']},
-      {id:'p-net',label:'网络边界',sub:'仅 web 暴露端口',x:1240,y:420,w:160,h:88,c:'gray',desc:'api 仅 expose 8080，db 不映射宿主机；对外只有 Nginx 的 80 端口。',file:'deploy/docker-compose.yaml:78',tags:['安全']},
-
-      {id:'x-llm',label:'Chat / Embedding',sub:'智谱 · Agnes · Ollama',x:90,y:608,w:250,h:64,c:'teal',desc:'Chat 默认在线 glm-4.7，Embedding 默认本地 bge-m3；模式、地址与模型名在后台管理，密钥走环境变量。',file:'README.md:58',tags:['外部']},
-      {id:'x-rerank',label:'Rerank / OCR',sub:'失败自动降级',x:380,y:608,w:230,h:64,c:'green',desc:'外部重排与 OCR 均默认关闭；未配置或失败时分别退回启发式排序与原解析文本。',file:'README.md:22',tags:['外部','降级']},
-      {id:'x-tools',label:'配置化 HTTP 工具',sub:'host 白名单',x:650,y:608,w:250,h:64,c:'coral',desc:'Tools__AllowedHosts 可锁死目标主机；密钥只存环境变量名，值运行时读取且不进日志与前端。',file:'README.md:197',tags:['外部','安全']},
-      {id:'x-otlp',label:'OTLP',sub:'指标 / 链路',x:940,y:608,w:220,h:64,c:'green',desc:'OTEL_EXPORTER_OTLP_ENDPOINT 或 OpenTelemetry:OtlpEndpoint 可选导出，ServiceDefaults 统一装配。',file:'hosting/SmartKB.ServiceDefaults/Extensions.cs:24',tags:['可观测']},
-      {id:'x-ldap',label:'LDAP / AD',sub:'可选登录',x:1200,y:608,w:180,h:64,c:'green',desc:'默认关闭；本地密码优先，失败后 search-then-bind 验证域控并自动开通本地账号。',file:'src/SmartKB.Api/Ldap/LdapDirectoryService.cs',tags:['外部']}
-    ],
-    edges: [
-      {from:'d0',to:'d1'},{from:'d0',to:'d3'},{from:'d0',to:'d2'},
-      {from:'p-browser',to:'p-web',label:'HTTP'},
-      {from:'p-web',to:'p-api',label:'/api /hubs'},
-      {from:'p-api',to:'p-db',label:'Npgsql'},
-      {from:'p-api',to:'p-storage'},
-      {from:'p-api',to:'p-health'},
-      {from:'p-env',to:'p-api',label:'注入',kind:'secondary'},
-      {from:'p-api',to:'x-llm',label:'OpenAI 兼容'},
-      {from:'p-api',to:'x-rerank',kind:'secondary'},
-      {from:'p-api',to:'x-tools',kind:'secondary'},
-      {from:'p-api',to:'x-otlp',kind:'secondary'},
-      {from:'p-api',to:'x-ldap',kind:'secondary'},
-      {from:'p-ops',to:'p-api',label:'重建',kind:'secondary'},
-      {from:'p-ops',to:'p-web',label:'重建',kind:'secondary'},
-      {from:'d3',to:'p-api',label:'同一镜像',kind:'secondary'}
-    ],
-    routes: [
-      {id:'request',label:'请求链路：浏览器 → Nginx → API → 数据库',nodes:['p-browser','p-web','p-api','p-db','p-storage'],edges:[3,4,5,6]},
-      {id:'dev',label:'开发启动：AppHost → pgvector + api + Vite',nodes:['d0','d1','d2','d3'],edges:[0,1,2]},
-      {id:'external',label:'外部集成：LLM / 重排 / 工具 / LDAP / OTLP',nodes:['p-api','x-llm','x-rerank','x-tools','x-otlp','x-ldap','p-env'],edges:[8,9,10,11,12,13]}
-    ]
-  }
+  deployment: makeView("部署拓扑",
+    "生产环境仍由 Nginx 同源反代。HandlerR 在 API 进程内分发请求，沿用原有的数据库、存储卷和部署方式。\n\n开发环境由 Aspire 编排。生产环境的 /health 与开发就绪探针 /health/ready 用途不同。", [
+    {label:"01   开发环境   /   Aspire 17.0.1 · AppHost 编排资源", items:[
+      {id:"d0",label:"AppHost",sub:"编排数据库、API 和 Vite",c:"blue",file:"hosting/SmartKB.AppHost/AppHost.cs",desc:"Aspire 编排 pgvector 数据库、API 与 Vite 前端。支持 User Secrets、参数注入与 Compose 发布。",tags:["开发"]},
+      {id:"d1",label:"pgvector 容器",sub:"pg17 + 卷 / Ephemeral",c:"teal",file:"hosting/SmartKB.AppHost/AppHost.cs",desc:"WithImage pgvector/pg17，健康检查 pg_isready。非 ephemeral 时挂载 smartkb-aspire-pgdata。",tags:["开发"]},
+      {id:"d3",label:"dotnet api",sub:"http profile · /health/ready",c:"blue",file:"hosting/SmartKB.AppHost/AppHost.cs",desc:"注入连接串、JWT、管理员初始密码与 LLM 密钥。等待数据库就绪后启动，并配置 /health/ready 健康检查。",tags:["开发"]},
+      {id:"d2",label:"Vite 8.4.2",sub:"Vue 3.5 · 开发代理",c:"blue",file:"hosting/SmartKB.AppHost/AppHost.cs",desc:"前端资源由 Vite 启动并引用 API 端点，Dashboard 暴露 web 入口。",tags:["开发"]}
+    ]},
+    {label:"02   生产访问   /   Docker Compose · 仅 web 对外映射端口", items:[
+      {id:"p-browser",label:"浏览器",sub:"http://host:${WEB_PORT:-80}",c:"blue",file:"deploy/docker-compose.yaml",desc:"外部唯一入口。生产默认 80 端口，可用 WEB_PORT 覆盖。",tags:["入口"]},
+      {id:"p-web",label:"web · Nginx :80",sub:"/api/ · /hubs/ · /v1/ · /health",c:"blue",file:"web/nginx.conf",desc:"托管静态资源。反代 /api/、/hubs/（WebSocket）、/v1/（SSE 不缓冲）和精确路径 /health。",tags:["生产"]},
+      {id:"p-api",label:"api · .NET 10 :8080",sub:"JWT · 迁移 + 种子",c:"purple",file:"src/SmartKB.Api/Program.cs",desc:"容器启动时自动应用 EF Core 迁移并初始化角色与管理员。数据库与 API 端口默认不映射宿主机。",tags:["生产","核心"]},
+      {id:"p-db",label:"db · pgvector:pg17",sub:"内部 :5432",c:"teal",file:"deploy/docker-compose.yaml",desc:"pgdata 卷持久化。api 通过 Host=db 连接串访问，健康检查 pg_isready，depends_on 等其 healthy。",tags:["生产","数据"]}
+    ]},
+    {label:"03   部署与运维   /   api 挂载存储卷，敏感值从环境变量注入", items:[
+      {id:"p-ops",label:"重新发布",sub:"dotnet run --file deploy/publish.cs",c:"gray",file:"deploy/publish.cs",desc:"Release 构建 → 打包 → 上传 → 备份远端 .env 与数据库 → 替换源码 → 重建指定服务。支持 api / web / 全量与 dry-run。",tags:["运维"]},
+      {id:"p-env",label:".env 环境变量",sub:"密钥唯一来源",c:"coral",file:"deploy/.env.example",desc:"POSTGRES_PASSWORD、JWT_SECRET_KEY、ADMIN_INITIAL_PASSWORD 必填。LLM/网关/LDAP/OCR/Rerank 密钥只从环境变量注入。",tags:["配置","安全"]},
+      {id:"p-storage",label:"kbstorage 卷",sub:"/app/storage",c:"teal",file:"deploy/docker-compose.yaml",desc:"上传文档的文件持久化卷，挂载到 api 容器。单实例默认，多实例需调整共享存储与容器名。",tags:["存储"]},
+      {id:"p-health",label:"分项健康 / 就绪",sub:"/health · /health/ready",c:"green",file:"src/SmartKB.Api/Health/HealthProbe.cs",desc:"/health 检查 database、pgvector、storage、llm 四分项。unhealthy 返回 503，degraded 返回 200 避免误重启。",tags:["运维"]}
+    ]},
+    {label:"04   构建与观测   /   前端冻结安装，API 通过 ServiceDefaults 接入遥测", items:[
+      {id:"build",label:"pnpm 12.29.0",sub:"install --frozen-lockfile",c:"blue",file:"web/Dockerfile",desc:"镜像中的 pnpm 与 web/package.json 版本一致。构建产物交给 Nginx 托管。",tags:[]},
+      {id:"p-net",label:"网络边界",sub:"仅 web 暴露端口",c:"gray",file:"deploy/docker-compose.yaml",desc:"api 仅 expose 8080，db 不映射宿主机。对外只有 Nginx 的 80 端口。",tags:["安全"]},
+      {id:"otel",label:"ServiceDefaults",sub:"日志 · 链路 · 指标",c:"purple",file:"hosting/SmartKB.ServiceDefaults/Extensions.cs",desc:"可配置 OTLP 导出。",tags:[]},
+      {id:"x-otlp",label:"OTLP",sub:"指标 / 链路",c:"green",file:"hosting/SmartKB.ServiceDefaults/Extensions.cs",desc:"OTEL_EXPORTER_OTLP_ENDPOINT 或 OpenTelemetry:OtlpEndpoint 可选导出，ServiceDefaults 统一装配。",tags:["可观测"]}
+    ]},
+    {label:"05   API 的外部依赖   /   聊天与向量模型分别配置，其余集成按需开启", items:[
+      {id:"x-llm",label:"Chat / Embedding",sub:"智谱 · Agnes · Ollama",c:"teal",file:"src/SmartKB.Abstractions/Configuration/LlmSettings.cs",desc:"分别配置聊天与向量服务，支持本地和在线模式，密钥从环境变量读取。",tags:["外部"]},
+      {id:"x-rerank",label:"Rerank / OCR",sub:"失败自动降级",c:"green",file:"README.md",desc:"外部重排与 OCR 均默认关闭。未配置或失败时分别退回启发式排序与原解析文本。",tags:["外部","降级"]},
+      {id:"x-tools",label:"配置化 HTTP 工具",sub:"host 白名单",c:"coral",file:"README.md",desc:"Tools__AllowedHosts 可锁死目标主机。密钥只存环境变量名，值运行时读取且不进日志与前端。",tags:["外部","安全"]},
+      {id:"x-ldap",label:"LDAP / AD",sub:"可选登录",c:"green",file:"src/SmartKB.Api/Ldap/LdapDirectoryService.cs",desc:"默认关闭。本地密码优先，失败后 search-then-bind 验证域控并自动开通本地账号。",tags:["外部"]}
+    ]}
+  ], [
+    ["access","生产请求","p-browser p-web p-api p-db","p-api p-storage"],
+    ["dev","开发资源","d0 d1","d3","d2"],
+    ["ops","部署与运维","p-ops","build","p-net","p-env","p-api p-storage","p-health"],
+    ["ext","外部集成","p-api","x-llm","x-rerank","x-tools","x-ldap","otel x-otlp"]
+  ], ["otel>x-otlp"])
 };
 
 let currentKey = 'architecture';
@@ -476,17 +499,21 @@ function el(tag, attrs, parent) {
   return e;
 }
 
-function anchors(a, b) {
-  const ac = {x:a.x+a.w/2, y:a.y+a.h/2}, bc = {x:b.x+b.w/2, y:b.y+b.h/2};
-  const dx = bc.x-ac.x, dy = bc.y-ac.y;
-  if (Math.abs(dy) >= Math.abs(dx) * 0.75) {
-    const out = dy > 0 ? {x:ac.x,y:a.y+a.h} : {x:ac.x,y:a.y};
-    const inn = dy > 0 ? {x:bc.x,y:b.y} : {x:bc.x,y:b.y+b.h};
-    return {d:`M${out.x} ${out.y} V${(out.y+inn.y)/2} H${inn.x} V${inn.y}`, mid:{x:ac.x,y:(out.y+inn.y)/2}};
+function anchors(a, b, optional) {
+  if (a.y !== b.y) {
+    // 垂直连线靠近节点边缘，避开下方分组标题。
+    const x = a.x < 100 ? a.x + 14 : a.x + a.w - 14;
+    return `M${x} ${a.y+a.h} V${b.y}`;
   }
-  const out = dx > 0 ? {x:a.x+a.w,y:ac.y} : {x:a.x,y:ac.y};
-  const inn = dx > 0 ? {x:b.x,y:bc.y} : {x:b.x+b.w,y:bc.y};
-  return {d:`M${out.x} ${out.y} H${(out.x+inn.x)/2} V${inn.y} H${inn.x}`, mid:{x:(out.x+inn.x)/2,y:ac.y}};
+  const right = b.x > a.x, y = a.y + a.h/2;
+  const start = right ? a.x+a.w : a.x, end = right ? b.x : b.x+b.w;
+  if (Math.abs(end-start) < a.w) return `M${start} ${y} H${end}`;
+  // 跨过同一行中间节点的分支分别走上、下留白。
+  if (!right && optional) {
+    return `M${start+32} ${a.y} v-7 H${end-32} V${b.y}`;
+  }
+  const offset = right ? 32 : -32;
+  return `M${start-offset} ${a.y+a.h} v10 H${end+offset} V${b.y+b.h}`;
 }
 
 function clearStates() {
@@ -497,6 +524,7 @@ function clearStates() {
 function render(key) {
   currentKey = key;
   const v = VIEWS[key];
+  svg.querySelector('title').textContent = 'SmartKB · ' + v.title;
   svg.setAttribute('viewBox', `0 0 ${v.w} ${v.h}`);
   bgRect.setAttribute('width', v.w);
   bgRect.setAttribute('height', v.h);
@@ -507,24 +535,15 @@ function render(key) {
   v.groups.forEach(g => {
     const grp = el('g', {class:'group'}, gl);
     el('rect', {x:g.x,y:g.y,width:g.w,height:g.h,rx:14}, grp);
-    const t = el('text', {x:g.x+16,y:g.y+22,class:'group-title'}, grp);
+    const t = el('text', {x:g.x+52,y:g.y+22,class:'group-title'}, grp);
     t.textContent = g.label;
   });
 
   const byId = Object.fromEntries(v.nodes.map(n => [n.id, n]));
   const edgeLayer = el('g', {}, viewport);
-  v.edges.forEach((e, i) => {
-    const a = byId[e.from], b = byId[e.to];
-    if (!a || !b) return;
-    const info = anchors(a, b);
-    const p = el('path', {d:info.d, class:'edge' + (e.kind === 'secondary' ? ' secondary' : '')}, edgeLayer);
-    edgeEls[i] = p;
-    if (e.label) {
-      const w = e.label.length * 6 + 10;
-      el('rect', {x:info.mid.x-w/2, y:info.mid.y-7, width:w, height:14, rx:4, class:'edge-label-bg'}, edgeLayer);
-      const t = el('text', {x:info.mid.x, y:info.mid.y+3.5, class:'edge-label'}, edgeLayer);
-      t.textContent = e.label;
-    }
+  v.edges.forEach(e => {
+    const d = anchors(byId[e.from], byId[e.to], e.optional);
+    edgeEls[e.key] = el('path', {d, class:'edge' + (e.optional ? ' secondary' : '')}, edgeLayer);
   });
 
   const nodeLayer = el('g', {}, viewport);
@@ -542,6 +561,7 @@ function render(key) {
   });
 
   const routeSel = document.getElementById('routeSelect');
+  routeSel.dataset.active = '';
   routeSel.innerHTML = '<option value="">— 全部 —</option>' + v.routes.map(r => `<option value="${r.id}">${r.label}</option>`).join('');
   document.getElementById('searchInput').value = '';
   resetTransform();
@@ -556,12 +576,14 @@ function showDetail(n) {
   const tags = document.getElementById('detailTags');
   tags.innerHTML = '';
   if (!n) {
-    kind.textContent = '尚未选择节点';
+    const view = VIEWS[currentKey];
+    kind.textContent = view.title;
+    empty.textContent = view.summary + '\n\n点击节点查看职责与源码路径。';
     empty.style.display = ''; desc.style.display = 'none'; src.style.display = 'none';
     return;
   }
   const g = VIEWS[currentKey].groups.find(g => n.x >= g.x && n.x < g.x+g.w && n.y >= g.y && n.y < g.y+g.h);
-  kind.textContent = (g ? g.label.split('（')[0] : '节点') + ' · ' + n.label;
+  kind.textContent = (g ? g.label.split('/')[0].trim() : '节点') + ' · ' + n.label;
   empty.style.display = 'none';
   desc.style.display = ''; desc.textContent = n.desc;
   src.style.display = ''; src.textContent = n.file;
@@ -570,6 +592,8 @@ function showDetail(n) {
 
 function searchNodes(q) {
   clearStates();
+  const selector = document.getElementById('routeSelect');
+  selector.value = selector.dataset.active = '';
   if (!q) return;
   const v = VIEWS[currentKey], ql = q.toLowerCase();
   v.nodes.forEach(n => {
@@ -583,23 +607,23 @@ function searchNodes(q) {
 function traceRoute(id, toggle) {
   clearStates();
   const v = VIEWS[currentKey];
+  document.getElementById('searchInput').value = '';
   const r = v.routes.find(x => x.id === id);
   if (!r) return r;
-  const active = toggle && r && document.getElementById('routeSelect').dataset.active === id;
+  const active = toggle && document.getElementById('routeSelect').dataset.active === id;
   if (active) { document.getElementById('routeSelect').dataset.active = ''; return r; }
   document.getElementById('routeSelect').dataset.active = id;
   r.nodes.forEach(n => nodeEls[n] && nodeEls[n].classList.add('route-active'));
   r.edges.forEach(i => edgeEls[i] && edgeEls[i].classList.add('route-active'));
   Object.entries(nodeEls).forEach(([nid, e]) => { if (!r.nodes.includes(nid)) e.classList.add('dimmed'); });
-  Object.entries(edgeEls).forEach(([i, e]) => { if (!r.edges.includes(Number(i))) e.classList.add('dimmed'); });
+  Object.entries(edgeEls).forEach(([i, e]) => { if (!r.edges.includes(i)) e.classList.add('dimmed'); });
   return r;
 }
 
 function resetTransform() { scale = 1; tx = 0; ty = 0; viewport.setAttribute('transform', 'translate(0 0) scale(1)'); }
 function applyTransform() { viewport.setAttribute('transform', `translate(${tx} ${ty}) scale(${scale})`); }
 function toSvg(e) {
-  const r = svg.getBoundingClientRect(), v = VIEWS[currentKey];
-  return {x:(e.clientX-r.left)/r.width*v.w, y:(e.clientY-r.top)/r.height*v.h};
+  return new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse());
 }
 
 svg.addEventListener('wheel', e => {
@@ -611,19 +635,20 @@ svg.addEventListener('wheel', e => {
 }, {passive:false});
 
 let dragging = false, last = null;
-svg.addEventListener('mousedown', e => { dragging = true; last = {x:e.clientX,y:e.clientY}; });
+svg.addEventListener('mousedown', e => { dragging = true; last = toSvg(e); });
 window.addEventListener('mousemove', e => {
   if (!dragging || !last) return;
-  const r = svg.getBoundingClientRect(), v = VIEWS[currentKey];
-  tx += (e.clientX-last.x)/r.width*v.w; ty += (e.clientY-last.y)/r.height*v.h;
-  last = {x:e.clientX,y:e.clientY}; applyTransform();
+  const point = toSvg(e);
+  tx += point.x-last.x; ty += point.y-last.y;
+  last = point; applyTransform();
 });
 window.addEventListener('mouseup', () => { dragging = false; last = null; });
 
 function serialize() {
   const clone = svg.cloneNode(true);
-  clone.setAttribute('xmlns', NS);
-  clone.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink');
+  clone.querySelector('#viewport').removeAttribute('transform');
+  clone.setAttribute('width', VIEWS[currentKey].w);
+  clone.setAttribute('height', VIEWS[currentKey].h);
   clone.querySelectorAll('.matched,.dimmed,.route-active').forEach(e => e.classList.remove('matched','dimmed','route-active'));
   return '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(clone);
 }
@@ -634,16 +659,17 @@ function download(blob, name) {
 }
 document.getElementById('svgBtn').onclick = () => download(new Blob([serialize()], {type:'image/svg+xml;charset=utf-8'}), `smartkb-${currentKey}.svg`);
 document.getElementById('pngBtn').onclick = () => {
+  const key = currentKey, v = VIEWS[key];
   const url = URL.createObjectURL(new Blob([serialize()], {type:'image/svg+xml;charset=utf-8'}));
   const img = new Image();
   img.onload = () => {
-    const v = VIEWS[currentKey], c = document.createElement('canvas');
+    const c = document.createElement('canvas');
     c.width = v.w*2; c.height = v.h*2;
     const ctx = c.getContext('2d');
     ctx.fillStyle = document.body.dataset.theme === 'light' ? '#ffffff' : '#0f172a';
     ctx.fillRect(0,0,c.width,c.height);
     ctx.drawImage(img, 0, 0, c.width, c.height);
-    c.toBlob(b => { if (b) download(b, `smartkb-${currentKey}.png`); URL.revokeObjectURL(url); });
+    c.toBlob(b => { if (b) download(b, `smartkb-${key}.png`); URL.revokeObjectURL(url); });
   };
   img.onerror = () => { URL.revokeObjectURL(url); alert('PNG 导出失败，请使用 SVG 导出。'); };
   img.src = url;

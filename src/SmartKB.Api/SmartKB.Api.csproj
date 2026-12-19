@@ -14,6 +14,7 @@
     <!-- 可观测性装配（OTLP 导出、AspNetCore/Http 埋点）统一由 SmartKB.ServiceDefaults 负责，
          本层只额外注册 Npgsql 埋点，故 OTel 相关包不再重复声明 -->
     <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
+    <PackageReference Include="Scalar.AspNetCore" />
     <PackageReference Include="Serilog.AspNetCore" />
     <PackageReference Include="System.DirectoryServices.Protocols" />
   </ItemGroup>

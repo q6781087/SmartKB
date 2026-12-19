@@ -106,6 +106,9 @@ public static class AgentToolValidator
         var list = new List<ToolParameter>();
         foreach (var item in doc.RootElement.EnumerateArray())
         {
+            if (item.ValueKind != JsonValueKind.Object)
+                throw new ArgumentException($"参数定义第 {list.Count + 1} 项必须是 JSON 对象");
+
             static string? S(JsonElement e, string k) =>
                 e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
             static bool B(JsonElement e, string k) =>

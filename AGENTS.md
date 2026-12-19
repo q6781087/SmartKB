@@ -23,7 +23,7 @@
 
 SmartKB 是可私有化交付的企业知识库智能问答系统：上传文档 → 解析/切分/向量化 → 带出处的 RAG 问答；另含 Excel 台账结构化查询、配置化 HTTP 工具、OpenAI 兼容网关、LDAP/OCR 可选集成、审计与 AI 观测。
 
-默认交付形态是 Docker Compose 三容器：`db`（pgvector/pg17）+ `api`（ASP.NET Core :8080）+ `web`（Nginx :80）。Nginx 同源反代 `/api/`、`/hubs/`（WS 升级）、`/v1/`（SSE 不缓冲）、`/health`（精确匹配）；**当前继续用 Nginx，不做 YARP 迁移**。
+默认交付形态是 Docker Compose 三容器：`db`（pgvector/pg17）+ `api`（ASP.NET Core :8080）+ `web`（Nginx :80）。Nginx 同源反代 `/api/`、`/hubs/`（WS 升级）、`/v1/`（SSE 不缓冲）、`/health`（精确匹配），以及可选的 API 文档前缀 `/openapi/` 与 `/scalar`（默认关闭，开启后强制 Basic 鉴权）；**当前继续用 Nginx，不做 YARP 迁移**。
 
 ### 1.2 当前工作分支
 
@@ -163,7 +163,7 @@ SignalR Ask(sessionId, kbIds, question)
 
 - 角色粗筛在接入层；**对象级写权限必须在 Application 服务层通过 `IKbAccessGuard.AssertManageAsync` 强制**，端点只做粗筛。
 - `Read = 1`、`Manage = 2`，`Manage` 隐含 `Read`；用户直接授权 ∪ 角色授权。
-- `admin` 是管理员唯一真相源：`GetAccessibleKbIdsAsync` 对 admin 返回 `null` 表示不过滤；`IsAdmin` 是角色派生的冗余列，启动时自愈。
+- `admin` 是管理员唯一真相源：聊天与网关共用 `GetAccessibleKbIdsQuery`，对 admin 返回 `null` 表示不过滤，无授权的普通用户返回空列表。`IsAdmin` 是角色派生的冗余列，启动时自愈。
 - 文档级白名单 `kb_document_grants`：无记录 = 跟随库权限；有记录 = 仅白名单用户/角色 + 库管理员可检索。过滤在向量路、关键词路、台账、文档列表同源下推。
 - JWT `ExpireMinutes = 720`；撤销角色后已签发令牌仍可能有效，需要重新登录或等待过期。
 
@@ -190,7 +190,7 @@ Llm:Embedding { Mode, BaseUrl, EmbeddingModel, EmbeddingDims, ApiKey }
 
 ### 4.6 可选集成
 
-默认关闭：OpenAI 兼容 `/v1` 网关、LDAP/AD、OCR sidecar、外部 Rerank API。网关 Key 绑定真实服务账号，**不要绑 admin**。队列模式 `Memory` / `Database`，多实例必须 `Database`。
+默认关闭：OpenAI 兼容 `/v1` 网关、LDAP/AD、OCR sidecar、外部 Rerank API、API 文档（`/scalar` 与 `/openapi/v1.json`，`ApiDocs` 配置节开启并需 Basic 鉴权）。网关 Key 绑定真实服务账号，**不要绑 admin**。队列模式 `Memory` / `Database`，多实例必须 `Database`。
 
 ### 4.7 引用溯源（答案与片段对应）
 
@@ -210,6 +210,28 @@ Llm:Embedding { Mode, BaseUrl, EmbeddingModel, EmbeddingDims, ApiKey }
 - 前端序号取 `v-for` 的 index（`web/src/views/Chat.vue`），所以后端 `citations` 的顺序就是展示序号，**落库前不要重排或去重**。
 - 回归用例：`tests/SmartKB.Tests/CitationNumberingTests.cs`（跨调用重复命中、整批重复、混合错位、并发一致、摘要按码点截断）。
 
+### 4.8 检索评测与回答层评测（仅管理员）
+
+```text
+管理后台「检索评测」面板（EvalPanel.vue）
+  → EvalEndpoints：/api/eval/cases（增删查）· /runs（检索层）· /answer-runs（回答层）
+    组级：RequireAuthorization + 管理员过滤器 + 审计过滤器；IEvalService 内再 RequireAdmin 复核
+  → IEvalService：关键词清洗入库（Trim / 去空 / 去重 / ≤10 个 / 单个 ≤50 字符）
+  ├─ 检索层：EvalRunner → 按当前 TopK 检索，HitRate@K / MRR，落 sys_eval_runs
+  └─ 回答层：AnswerEvalRunner → 每条用例按 TopK 检索一次，固定证据生成答案（温度 0，60s / 1024 tokens）
+        → KeywordJudge 确定性判定（大小写不敏感，空关键词视为通过）
+        → LlmAnswerJudge 裁判（温度 0，15s / 200 tokens，仅接受 JSON pass|fail）
+        → 落 sys_eval_answer_runs
+```
+
+回答层判分口径（改动必须保持）：
+
+1. **fail-closed**：检索失败、答案生成失败、裁判调用失败或输出不可解析/verdict 不在白名单，一律 `AnswerVerdict.Error`；单题失败记 Error 不中断整轮，也不得把 Error 当 pass。
+2. **分母口径**：`AnswerPassRate = Pass / (CaseCount - JudgeErrorCount)`；`KeywordPassRate = 关键词全命中数 / CaseCount`；空评测集指标为 0，不是满分。
+3. **证据口径**：评测证据拼装复用 `EvidenceFormatter`（与线上同源）；评测不带追问改写/多轮/工具，`caller=null`（管理员视角，不套用户文档白名单）。
+4. **成本与边界**：回答层每题最多两次模型调用，与检索层分端点；关键词上限常量在 `EvalService`，写入必须经过 `EvalService` 清洗。
+5. **测试**：`AnswerJudgeTests`（关键词与裁判解析）、`EvalServiceKeywordTests`（关键词校验与运行器降级）；调用带 `CancellationToken` 的异步方法要传 `TestContext.Current.CancellationToken`（xUnit1051）。
+
 ---
 
 ## 5. 修改入口速查
@@ -217,15 +239,19 @@ Llm:Embedding { Mode, BaseUrl, EmbeddingModel, EmbeddingDims, ApiKey }
 | 需求 | 优先修改 | 不要遗漏 |
 |---|---|---|
 | 新增/修改 API | `src/SmartKB.Api/Endpoints/<X>Endpoints.cs`，`Program.cs` 的 `Map*Endpoints()` | 鉴权策略、审计过滤器、`ProblemDetails` 错误信封、Application Service 与 Abstractions 接口、测试 |
-| 改权限 | `KbAccessGuard.cs`、`PermissionService.cs`、`KnowledgeBaseService.cs` | `RetrievalStore` / `DocumentStore` / `LedgerStore` 同源过滤；`KbPanel.vue` 授权 UI；回归测试 |
-| 改 LLM 配置 | `Abstractions/Configuration/LlmSettings.cs`、`AI/Chat/*`、`AI/Embedding/*` | `SettingsService.cs`、`SettingsPanel.vue`、`.env.example`、`docker-compose.yaml`；密钥不入库 |
+| 改权限 | `KbAccessGuard.cs`、`Application/Features/Permissions/*`、`Application/Features/KnowledgeBases/*` | `RetrievalStore` / `DocumentStore` / `LedgerStore` 同源过滤；`KbPanel.vue` 授权 UI；建库和创建者 Manage 授权原子提交，文档计数按 `KbId` |
+| 改 LLM 配置 | `Application/Features/Settings/*`、`Abstractions/Configuration/LlmSettings.cs`、`AI/ModelConnectionTester.cs` | `SettingValues.cs`、`SettingsService.cs`、`AI/Chat/*`、`AI/Embedding/*`、`SettingsPanel.vue`、`.env.example`、`docker-compose.yaml`；密钥不入库 |
 | 改切分/解析 | `AI/Chunking/TextChunker.cs`、`AI/Parsing/*` | `HistoryAndParsingTests.cs`、`TextChunkerTests.cs`、文档状态流转 |
 | 改向量/重建 | `EmbeddingRebuildService.cs`、`EmbeddingModelLock.cs`、相关 Store/迁移 | 1024 维约束、引用与授权不变、失败保留旧向量、进程重启恢复 |
-| 改工具注册/执行 | `AI/Tools/*`、`Application/Services/AgentToolService.cs` | host 白名单、密钥变量名、响应截断、审批日志、`ToolsPanel.vue` |
+| 改 CQRS 注册 | `Api/ApplicationCqrsRegistration.cs` 统一注册 HandlerR 与 FluentValidation，处理器位于 `Application/Features/*` | 工具、文档、知识库、权限、配置和模型管理共用同一管线，测试使用相同的 `AddApplicationCqrs()` |
+| 改文档管理 | `Api/Endpoints/DocumentEndpoints.cs`、`Application/Features/Documents/*` | 先校验库权限与文档归属，再处理授权名单；上传和重试先建档或更新状态再入队，删除需持有模型独占锁 |
+| 改工具注册/执行 | `AI/Tools/*`、`Application/Features/AgentTools/*`（HandlerR 命令、查询与校验）、`Abstractions/Tools/AgentToolDefinition.cs` | host 白名单、密钥变量名、响应截断、审批日志、`ToolsPanel.vue` |
+| 改评测（检索 / 回答层） | `src/SmartKB.AI/Evaluation/*`、`Application/Services/EvalService.cs`、`Api/Endpoints/EvalEndpoints.cs`、`Infrastructure/Persistence/EvalStore.cs` | 端点组与 Service 双重管理员校验、关键词清洗与上限（≤10 个 / 单个 ≤50 字符）、Error fail-closed 与分母口径、单题失败不中断整轮、回答层每题最多两次模型调用、`EvalPanel.vue`、`sys_eval_cases` / `sys_eval_runs` / `sys_eval_answer_runs` 迁移、`AnswerJudgeTests` / `EvalServiceKeywordTests` |
 | 改 NuGet 版本 | `Directory.Packages.props` | CPM 下 `csproj` 禁止写 `Version`（NU1008）；测试工程如出现 EF Core 程序集混用，显式引用 EF Core 三件套 |
 | 改前端依赖 | `web/package.json` + `web/pnpm-lock.yaml` | 用 pnpm 12.29.0；`pnpm audit`、`pnpm peers check`、`pnpm build` |
 | 改架构图 | `docs/design/architecture.html` | 只保留这一份；不要恢复 `architecture-archify.html` 或 YARP 迁移文档 |
-| 改部署 | `deploy/docker-compose.yaml`、`deploy/.env.example`、`web/nginx.conf`、`hosting/*` | Nginx 反代四类前缀（`/api/` `/hubs/` `/v1/` `/health`）；改 `nginx.conf` 后必须重建 web 镜像（`restart` 不生效）；密钥映射是否遗漏；`docker compose config --quiet` |
+| 改 API 文档 | `src/SmartKB.Api/ApiDocs/*`、`appsettings*.json` 的 `ApiDocs` 节、`web/nginx.conf` | 默认关闭；开启必须同时配 `Username`/`Password`（Basic 鉴权，缺一拒绝启动）；`/openapi/`、`/scalar` 前缀需 nginx 反代；改 `nginx.conf` 后重建 web 镜像 |
+| 改部署 | `deploy/docker-compose.yaml`、`deploy/.env.example`、`web/nginx.conf`、`hosting/*` | Nginx 反代四类前缀（`/api/` `/hubs/` `/v1/` `/health`）+ 可选 API 文档（`/openapi/` `/scalar`）；改 `nginx.conf` 后必须重建 web 镜像（`restart` 不生效）；密钥映射是否遗漏；`docker compose config --quiet` |
 
 ---
 

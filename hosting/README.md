@@ -55,7 +55,7 @@ JWT 和管理员密码未设置时会生成随机值并持久化到 AppHost 的�
 | `/health/ready` | 就绪检查，数据库/文件存储故障返回 503，LLM 降级返回 200 |
 | `/alive` | 进程存活检查 |
 
-新增端点在 Development 环境或 `ServiceDefaults__ExposeHealthEndpoints=true` 时映射；AppHost 会显式启用。生产 Nginx 反代 `/api/`、`/hubs/`、`/v1/`、`/health` 四类路径；`/health/ready` 与 `/alive` 这两个诊断端点仅在该条件下映射，默认不经前端对外暴露。
+新增端点在 Development 环境或 `ServiceDefaults__ExposeHealthEndpoints=true` 时映射；AppHost 会显式启用。生产 Nginx 反代 `/api/`、`/hubs/`、`/v1/`、`/health` 四类路径，以及可选的 API 文档前缀 `/openapi/` 与 `/scalar`（API 端默认关闭，开启后需 Basic 鉴权）；`/health/ready` 与 `/alive` 这两个诊断端点仅在该条件下映射，默认不经前端对外暴露。
 
 ## Docker Compose 发布
 

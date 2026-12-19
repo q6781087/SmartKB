@@ -1,7 +1,7 @@
 using System.Text.Json;
-using Microsoft.Extensions.Configuration;
 using SmartKB.Abstractions.Configuration;
 using SmartKB.Application;
+using SmartKB.Application.Features.Settings;
 using SmartKB.Application.Services;
 
 namespace SmartKB.Tests;
@@ -40,13 +40,6 @@ public class LlmSwitchingTests
             result[key] = doc.RootElement.Clone();
         }
         return result;
-    }
-
-    private static SettingsService NewService()
-    {
-        var db = TestDb.Create();
-        return new(new SettingsStore(db), new EmbeddingRebuildStore(db),
-            new ConfigurationBuilder().Build(), new SettingsCache());
     }
 
     // ---------- Merge：运行时设置合并进静态配置 ----------
@@ -192,17 +185,17 @@ public class LlmSwitchingTests
     [Fact]
     public async Task 更新模型配置_保存即生效_标记为数据库覆盖()
     {
-        var svc = NewService();
+        using var scope = new CqrsTestScope(isAdmin: true);
 
-        await svc.UpdateAsync(O(
+        await scope.Sender.SendAsync(new UpdateSettingsCommand(O(
             ("llm.chat.mode", "\"Local\""),
-            ("llm.chat.model", "\"qwen2.5:14b\"")), TestContext.Current.CancellationToken);
+            ("llm.chat.model", "\"qwen2.5:14b\""))), TestContext.Current.CancellationToken);
 
-        var llm = await svc.GetLlmAsync(TestContext.Current.CancellationToken);
+        var llm = await scope.Runtime.GetLlmAsync(TestContext.Current.CancellationToken);
         Assert.Equal(LlmModes.Local, llm.ChatMode);
         Assert.Equal("qwen2.5:14b", llm.ChatModel);
 
-        var all = await svc.GetAllAsync(TestContext.Current.CancellationToken);
+        var all = await scope.Sender.SendAsync(new GetSettingsQuery(), TestContext.Current.CancellationToken);
         Assert.Equal(LlmModes.Local, all.Llm.ChatMode);
         Assert.Equal("database", all.Items.Single(i => i.Key == "llm.chat.mode").Source);
         Assert.Equal("default", all.Items.Single(i => i.Key == "llm.chat.base_url").Source);
@@ -212,8 +205,8 @@ public class LlmSwitchingTests
     [Fact]
     public async Task GetLlmAsync_未覆盖时返回部署默认值_含Embedding快照()
     {
-        var svc = NewService();
-        var llm = await svc.GetLlmAsync(TestContext.Current.CancellationToken);
+        using var scope = new CqrsTestScope(isAdmin: true);
+        var llm = await scope.Runtime.GetLlmAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(LlmModes.Online, llm.ChatMode);
         Assert.Equal("glm-4.7", llm.ChatModel);
@@ -224,53 +217,53 @@ public class LlmSwitchingTests
     [Fact]
     public async Task 更新_非法模式与非法URL_抛业务异常且不落库()
     {
-        var svc = NewService();
+        using var scope = new CqrsTestScope(isAdmin: true);
 
-        await Assert.ThrowsAsync<BusinessRuleException>(() =>
-            svc.UpdateAsync(O(("llm.chat.mode", "\"GPT-5\"")), TestContext.Current.CancellationToken));
-        await Assert.ThrowsAsync<BusinessRuleException>(() =>
-            svc.UpdateAsync(O(("llm.chat.base_url", "\"ftp://x.example.com\"")), TestContext.Current.CancellationToken));
-        await Assert.ThrowsAsync<BusinessRuleException>(() =>
-            svc.UpdateAsync(O(("llm.chat.base_url", "\"   \"")), TestContext.Current.CancellationToken));
-        await Assert.ThrowsAsync<BusinessRuleException>(() =>
-            svc.UpdateAsync(O(("llm.chat.model", "\"\"")), TestContext.Current.CancellationToken));
-        await Assert.ThrowsAsync<BusinessRuleException>(() =>
-            svc.UpdateAsync(O(("llm.chat.model", "123")), TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<BusinessRuleException>(async () =>
+            await scope.Sender.SendAsync(new UpdateSettingsCommand(O(("llm.chat.mode", "\"GPT-5\""))), TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<BusinessRuleException>(async () =>
+            await scope.Sender.SendAsync(new UpdateSettingsCommand(O(("llm.chat.base_url", "\"ftp://x.example.com\""))), TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<BusinessRuleException>(async () =>
+            await scope.Sender.SendAsync(new UpdateSettingsCommand(O(("llm.chat.base_url", "\"   \""))), TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<BusinessRuleException>(async () =>
+            await scope.Sender.SendAsync(new UpdateSettingsCommand(O(("llm.chat.model", "\"\""))), TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<BusinessRuleException>(async () =>
+            await scope.Sender.SendAsync(new UpdateSettingsCommand(O(("llm.chat.model", "123"))), TestContext.Current.CancellationToken));
 
-        var all = await svc.GetAllAsync(TestContext.Current.CancellationToken);
+        var all = await scope.Sender.SendAsync(new GetSettingsQuery(), TestContext.Current.CancellationToken);
         Assert.All(all.Items, i => Assert.Equal("default", i.Source));
     }
 
     [Fact]
     public async Task 重置_删除llm覆盖_回到部署默认()
     {
-        var svc = NewService();
-        await svc.UpdateAsync(O(("llm.chat.mode", "\"Local\"")), TestContext.Current.CancellationToken);
-        Assert.Equal(LlmModes.Local, (await svc.GetLlmAsync(TestContext.Current.CancellationToken)).ChatMode);
+        using var scope = new CqrsTestScope(isAdmin: true);
+        await scope.Sender.SendAsync(new UpdateSettingsCommand(O(("llm.chat.mode", "\"Local\""))), TestContext.Current.CancellationToken);
+        Assert.Equal(LlmModes.Local, (await scope.Runtime.GetLlmAsync(TestContext.Current.CancellationToken)).ChatMode);
 
-        await svc.ResetAsync(TestContext.Current.CancellationToken);
+        await scope.Sender.SendAsync(new ResetSettingsCommand(), TestContext.Current.CancellationToken);
 
-        var llm = await svc.GetLlmAsync(TestContext.Current.CancellationToken);
+        var llm = await scope.Runtime.GetLlmAsync(TestContext.Current.CancellationToken);
         Assert.Equal(LlmModes.Online, llm.ChatMode);
         Assert.Equal("glm-4.7", llm.ChatModel);
 
-        var all = await svc.GetAllAsync(TestContext.Current.CancellationToken);
+        var all = await scope.Sender.SendAsync(new GetSettingsQuery(), TestContext.Current.CancellationToken);
         Assert.All(all.Items, i => Assert.Equal("default", i.Source));
     }
 
     [Fact]
     public async Task 模型与RAG配置_保存互不影响_重置一起清空()
     {
-        var svc = NewService();
-        await svc.UpdateAsync(O(("llm.chat.mode", "\"Local\"")), TestContext.Current.CancellationToken);
-        await svc.UpdateAsync(O(("rag.top_k", "12")), TestContext.Current.CancellationToken);
+        using var scope = new CqrsTestScope(isAdmin: true);
+        await scope.Sender.SendAsync(new UpdateSettingsCommand(O(("llm.chat.mode", "\"Local\""))), TestContext.Current.CancellationToken);
+        await scope.Sender.SendAsync(new UpdateSettingsCommand(O(("rag.top_k", "12"))), TestContext.Current.CancellationToken);
 
-        var all = await svc.GetAllAsync(TestContext.Current.CancellationToken);
+        var all = await scope.Sender.SendAsync(new GetSettingsQuery(), TestContext.Current.CancellationToken);
         Assert.Equal(LlmModes.Local, all.Llm.ChatMode);
         Assert.Equal(12, all.Effective.TopK);
 
-        await svc.ResetAsync(TestContext.Current.CancellationToken);
-        all = await svc.GetAllAsync(TestContext.Current.CancellationToken);
+        await scope.Sender.SendAsync(new ResetSettingsCommand(), TestContext.Current.CancellationToken);
+        all = await scope.Sender.SendAsync(new GetSettingsQuery(), TestContext.Current.CancellationToken);
         Assert.Equal(LlmModes.Online, all.Llm.ChatMode);
         Assert.Equal(RagDefaults.Instance.TopK, all.Effective.TopK);
     }

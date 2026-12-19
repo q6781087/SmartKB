@@ -8,7 +8,7 @@
       >
         <header class="sidebar-header">
           <router-link to="/chat" class="sidebar-brand" aria-label="SmartKB，返回问答">
-            <el-icon class="sidebar-brand-icon"><Reading /></el-icon>
+            <img src="/smartkb.svg" width="34" height="34" alt="" />
             <span v-if="!isCollapsed" class="sidebar-brand-copy">
               <strong>SmartKB</strong>
               <span>管理后台</span>
@@ -289,7 +289,6 @@ async function onMenuKeydown(event) {
   color: var(--el-text-color-primary);
   text-decoration: none;
 }
-.sidebar-brand-icon { flex-shrink: 0; color: var(--el-color-primary); font-size: 26px; }
 .sidebar-brand-copy { display: flex; flex-direction: column; gap: 4px; white-space: nowrap; }
 .sidebar-brand-copy strong { font-size: 18px; font-weight: 600; line-height: 22px; }
 .sidebar-brand-copy > span { color: var(--el-text-color-secondary); font-size: 12px; line-height: 16px; }
@@ -318,7 +317,7 @@ async function onMenuKeydown(event) {
 .sidebar-back { justify-content: flex-start; width: 100%; height: 44px; padding: 0 12px; }
 .sidebar-back .el-icon { margin-right: 12px; font-size: 18px; }
 .sidebar-brand:focus-visible, .sidebar-toggle:focus-visible, .sidebar-back:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: -2px; border-radius: var(--el-border-radius-base); }
-.admin-sidebar--collapsed .sidebar-brand { margin: 14px 0 0 19px; }
+.admin-sidebar--collapsed .sidebar-brand { margin: 12px auto 0; }
 .admin-sidebar--collapsed .sidebar-toggle { top: 52px; right: 17px; }
 .admin-sidebar--collapsed .admin-menu :deep(.el-sub-menu__title) { display: flex; justify-content: center; margin-right: 8px; margin-left: 8px; padding: 0; }
 .admin-sidebar--collapsed .admin-menu :deep(.el-sub-menu__title > .el-icon) { margin-right: 0; }
@@ -326,6 +325,17 @@ async function onMenuKeydown(event) {
 .admin-sidebar--collapsed .sidebar-back { justify-content: center; padding: 0; }
 .admin-sidebar--collapsed .sidebar-back .el-icon { margin-right: 0; }
 .admin-content { min-width: 0; }
+/* 仅高亮面板标题下的说明，保留弹窗和运行状态提示的原有配色。 */
+.admin-content :deep(.panel-head + .tip.el-alert--info) {
+  --el-alert-bg-color: var(--el-color-primary-light-9);
+  --el-color-info: var(--el-text-color-primary);
+  border: 1px solid var(--el-color-primary-light-7);
+  border-inline-start: 4px solid var(--el-color-primary);
+  line-height: 1.7;
+}
+.admin-content :deep(.panel-head + .tip.el-alert--info .el-alert__icon) {
+  color: var(--el-color-primary-dark-2);
+}
 @media (prefers-reduced-motion: reduce) {
   .admin-sidebar { transition: none; }
 }

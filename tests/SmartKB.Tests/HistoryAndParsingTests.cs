@@ -2,6 +2,7 @@ using ClosedXML.Excel;
 using SmartKB.Abstractions.Configuration;
 using SmartKB.AI.Parsing;
 using SmartKB.Application;
+using SmartKB.Application.Features.Settings;
 using SmartKB.Application.Services;
 using SmartKB.Domain.Entities;
 using SmartKB.Domain.Enums;
@@ -227,16 +228,14 @@ public class ContextSettingsTests
     [Fact]
     public async Task 更新_越界的历史条数被拒绝()
     {
-        var db = TestDb.Create();
-        var svc = new SettingsService(new SettingsStore(db), new EmbeddingRebuildStore(db),
-            new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build(), new SettingsCache());
+        using var scope = new CqrsTestScope(isAdmin: true);
 
-        await Assert.ThrowsAsync<BusinessRuleException>(() =>
-            svc.UpdateAsync(O(("rag.history_messages", "999")), TestContext.Current.CancellationToken));
-        await Assert.ThrowsAsync<BusinessRuleException>(() =>
-            svc.UpdateAsync(O(("rag.query_rewrite_enabled", "\"yes\"")), TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<BusinessRuleException>(async () =>
+            await scope.Sender.SendAsync(new UpdateSettingsCommand(O(("rag.history_messages", "999"))), TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<BusinessRuleException>(async () =>
+            await scope.Sender.SendAsync(new UpdateSettingsCommand(O(("rag.query_rewrite_enabled", "\"yes\""))), TestContext.Current.CancellationToken));
 
-        var saved = await svc.UpdateAsync(O(("rag.history_messages", "12"), ("rag.query_rewrite_enabled", "false")), TestContext.Current.CancellationToken);
+        var saved = await scope.Sender.SendAsync(new UpdateSettingsCommand(O(("rag.history_messages", "12"), ("rag.query_rewrite_enabled", "false"))), TestContext.Current.CancellationToken);
         Assert.Equal(12, saved.HistoryMessages);
         Assert.False(saved.QueryRewriteEnabled);
     }

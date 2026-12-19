@@ -16,6 +16,12 @@
 - 元数据过滤：字段与操作符白名单校验，过滤条件在 SQL 层强制
 - 运行时配置：提示词、topK、温度、检索开关在后台「RAG 配置」热更新；**对话与嵌入模型各自支持 Local / Online 运行时切换**，对话配置保存即生效，嵌入配置已有向量时需重建并应用
 
+**检索与回答层评测（管理员）**
+- 检索层评测：维护用例（知识库 + 应命中文档 + 期望关键词），按当前 TopK 跑 `HitRate@K` / `MRR`，不改写、不套普通用户的文档白名单
+- 回答层评测：固定检索证据让模型作答（温度 0），先按关键词做确定性判定，再由裁判模型判分；裁判失败或输出不可解析一律记 `Error`（fail-closed）
+- 指标口径：`AnswerPassRate` 只按有效判定计算（`Error` 不算答错也不算答对），`JudgeErrorCount` 单独计数；单题失败不中断整轮
+- 成本提示：回答层每道用例最多两次模型调用（生成答案 + 裁判），仅管理员手动触发，历史落库便于对比
+
 **文档接入**
 - 上传后异步流水线：解析（docx / pdf / xlsx / txt / md）→ 切分（600 字 + 100 overlap）→ 向量化（1024 维，批 32）→ 入库，失败可重试
 - Excel 台账额外逐行入结构化表，供 `query_ledger` 工具查询；支持多条件筛选，也支持计数 / 合计 / 平均 / 最值（由数据库计算）；日期单元格入库时统一为 ISO 格式
@@ -132,7 +138,7 @@ docker compose --env-file .env -f deploy/docker-compose.yaml up -d --build
 
 打开 `http://localhost`（或 `WEB_PORT` 指定端口）登录。空库首次启动会创建默认管理员 `admin`，初始密码为 `.env` 中的 `ADMIN_INITIAL_PASSWORD`；Compose 要求该变量非空，**登录后立即修改**。修改此变量不会重置已有账号密码。
 
-前端镜像使用 pnpm `12.29.0` 执行冻结锁文件安装并构建静态资源，最终由 Nginx 托管。Nginx 反代四类路径：`/api/`、`/hubs/`（WebSocket 升级）、`/v1/`（关闭 `proxy_buffering` 与 gzip、读超时 300s，保证 SSE 逐块下发）、`/health`（精确匹配，避免被 SPA 回退成 index.html）。OpenAI 网关与健康检查因此可直接经前端端口访问。数据库与 API 端口默认不映射到宿主机。
+前端镜像使用 pnpm `12.29.0` 执行冻结锁文件安装并构建静态资源，最终由 Nginx 托管。Nginx 反代四类路径：`/api/`、`/hubs/`（WebSocket 升级）、`/v1/`（关闭 `proxy_buffering` 与 gzip、读超时 300s，保证 SSE 逐块下发）、`/health`（精确匹配，避免被 SPA 回退成 index.html），以及可选的 API 文档前缀 `/openapi/` 与 `/scalar`（默认关闭，开启后强制 Basic 鉴权）。OpenAI 网关、健康检查与 API 文档因此可直接经前端端口访问。数据库与 API 端口默认不映射到宿主机。
 
 ### 本地开发
 
@@ -154,7 +160,8 @@ docker run -d --name smartkb-pg -p 5432:5432 -e POSTGRES_DB=smartkb -e POSTGRES_
 $env:Llm__Chat__ApiKey = '<对话模型密钥>'
 $env:Llm__Embedding__ApiKey = '<嵌入模型密钥>'
 dotnet run --project src/SmartKB.Api --launch-profile http
-# 验证：http://localhost:5219/openapi/v1.json
+# 验证 API 文档：http://localhost:5219/scalar（开发环境已开启，Basic 账号 docs / SmartKB@2026）
+# OpenAPI JSON：http://localhost:5219/openapi/v1.json（同一 Basic 凭据）
 ```
 
 ```powershell
@@ -209,6 +216,16 @@ dotnet run --file deploy/publish.cs -- --package-only # 仅生成源码包，不
 > WHERE url_template ~* '[?&](token|access_token|apikey|api_key|key|secret|password|passwd|sign)=';
 > ```
 
+### 检索与回答层评测（管理员）
+
+后台「检索评测」面板只对管理员展示，检索层与回答层共用同一批用例（`sys_eval_cases`），但分端点触发、分开落库：
+
+- **检索层**（`POST|GET /api/eval/runs`）：按当前 TopK 快照检索，按期望文档 ID 计算 `HitRate@K` 与 `MRR`，只落 `sys_eval_runs`。
+- **回答层**（`POST|GET /api/eval/answer-runs`）：每题按当前 TopK 检索一次，把片段原文固定拼进提示词生成答案（温度 0、超时 60s、最多 1024 tokens），再经两层判分——关键词确定性判定（大小写不敏感，空关键词视为通过）与 LLM 裁判（温度 0、超时 15s、最多 200 tokens，只接受 `{"verdict":"pass|fail"}`）。结果落 `sys_eval_answer_runs`。
+- **fail-closed**：检索失败、答案生成失败、裁判调用失败或输出不可解析一律记 `Error`，不当通过；`AnswerPassRate` 分母只算有效判定（`CaseCount - JudgeErrorCount`），空评测集指标为 0 而不是满分。
+- 关键词在入库时清洗：Trim、去空串、去重，最多 10 个、单个不超过 50 字符；评测证据拼装与线上共用 `EvidenceFormatter`。
+- 成本：回答层每题最多两次模型调用，在请求内同步执行，用例多时分批触发。
+
 ### OpenAI 兼容网关（默认关闭）
 
 Compose 部署时，在 `.env` 中设置 `GATEWAY_ENABLED=true`、`GATEWAY_API_KEY` 和 `GATEWAY_SERVICE_USERNAME` 后重建 API。直接运行 API 时，启动前设置对应环境变量 `Gateway__Enabled=true`、`Gateway__ApiKey` 和 `Gateway__ServiceUsername`。服务账号需已创建、启用并获知识库授权。
@@ -247,6 +264,7 @@ Key 绑定真实服务账号（权限完全按该账号计算，**切勿绑 admi
 | `sys_tool_approval_logs` | 工具调用审批的结算记录（批准 / 拒绝 / 超时 / 断开 / 撤销），摘要不含密钥与接口地址 |
 | `sys_agent_tools` / `sys_agent_tool_grants` | 配置化 HTTP 工具（只存密钥变量名与鉴权方式）与调用白名单 |
 | `sys_embedding_rebuild_jobs` / `sys_embedding_rebuild_vectors` | 嵌入模型重建任务与重建期临时向量，成功后原子切换、失败保留旧向量 |
+| `sys_eval_cases` / `sys_eval_runs` / `sys_eval_answer_runs` | 评测用例（应命中文档 + 期望关键词）与检索层 / 回答层运行记录（TopK 快照、汇总指标、逐题明细 jsonb） |
 
 ## 配置（生产环境密钥只走环境变量）
 
@@ -265,9 +283,10 @@ Key 绑定真实服务账号（权限完全按该账号计算，**切勿绑 admi
 | OpenAI 网关 | `GATEWAY_ENABLED` 等 | 默认关闭；Key 仅环境变量 |
 | LDAP/AD | `LDAP_ENABLED` / `LDAP_SERVER` 等 | 默认关闭；绑定密码仅环境变量 |
 | OCR | `OCR_ENABLED` / `OCR_ENDPOINT` 等 | 默认关闭 |
+| API 文档 | `API_DOCS_ENABLED` / `API_DOCS_USERNAME` / `API_DOCS_PASSWORD` | 默认关闭；开启后 `/scalar` 与 `/openapi/v1.json` 可用，强制 HTTP Basic 鉴权；文档会暴露全部内部路由与 DTO 结构 |
 | 队列模式 | `QUEUE_MODE`（Compose）/ `SmartKB__QueueMode`（直接运行 API） | `Memory`（默认）/ `Database`；api 多实例部署需切 `Database`，并调整固定容器名、共享存储与负载均衡配置 |
 
-表中其他 `LLM_*`、`RERANK_*`、`TOOLS_*`、`GATEWAY_*`、`LDAP_*`、`OCR_*` 变量由 `deploy/docker-compose.yaml` 映射为 .NET 配置键；直接运行 API 时请使用该文件 `api.environment` 左侧的名称。
+表中其他 `LLM_*`、`RERANK_*`、`TOOLS_*`、`GATEWAY_*`、`API_DOCS_*`、`LDAP_*`、`OCR_*` 变量由 `deploy/docker-compose.yaml` 映射为 .NET 配置键；直接运行 API 时请使用该文件 `api.environment` 左侧的名称。
 
 ## API 一览
 
@@ -284,9 +303,11 @@ Key 绑定真实服务账号（权限完全按该账号计算，**切勿绑 admi
 - `GET/PUT /api/settings` · `POST /api/settings/reset`（admin）RAG 与模型运行时配置
 - `POST /api/settings/models/rebuild|cancel|test`（admin）嵌入模型重建、取消重建、连通性测试
 - `GET /api/audit-logs` · `GET /api/audit-logs/approvals`（admin）审计日志与工具审批记录
+- `GET/POST /api/eval/cases` · `DELETE /api/eval/cases/{id}` · `POST/GET /api/eval/runs` · `POST/GET /api/eval/answer-runs`（均为 admin）评测用例、检索层评测与回答层评测（回答层每题最多两次模型调用）
 - `GET/POST /api/agent-tools` · `GET/PUT/DELETE /api/agent-tools/{id}` · `PATCH /api/agent-tools/{id}/enabled` · `POST /api/agent-tools/test` · `GET/PUT /api/agent-tools/{id}/grants`（admin）工具管理
 - `GET /v1/models` · `POST /v1/chat/completions` OpenAI 兼容网关（默认关闭）
 - `GET /health`（匿名）分项健康检查；`unhealthy` 503 / `degraded` 200
+- `GET /openapi/v1.json` · `GET /scalar` API 文档（默认关闭；开启后需 Basic 鉴权，`/scalar` 302 到 `/scalar/`）
 
 **SignalR 协议**（`/hubs/chat?access_token=<JWT>`）：客户端调用 `Ask(sessionId, kbIds, question)`（sessionId 传 null 自动建会话，kbIds 传空数组检索全部有权限的库）；服务端事件 `session`（会话 ID，开始生成前推送）、`token`（增量文本）、`citations`（引用数组，按序号顺序）、`done`（`{sessionId, answer}`）、`error`。工具开启「人工确认」时，调用前服务端先推 `approval_request`（`{id, toolName, summary}`），客户端用 `Approve(requestId, approved)` 放行或拒绝；未响应、拒绝、断开一律不执行。复用 sessionId 会加载该会话历史；未正常完成的回答会写入占位消息。
 
@@ -303,12 +324,13 @@ SmartKB/
 ├─ hosting/SmartKB.ServiceDefaults  API 共享的日志、指标、链路、服务发现与健康检查配置
 ├─ src/SmartKB.Domain          用户/角色/知识库/文档/会话/观测/审计/工具/授权等实体与枚举
 ├─ src/SmartKB.Abstractions    端口与配置契约（Store / Embedding / 设置提供者 / Citation），零第三方包依赖
-├─ src/SmartKB.Infrastructure  EF Core + Npgsql + pgvector、12 个迁移、种子（含启动自愈）
+├─ src/SmartKB.Infrastructure  EF Core + Npgsql + pgvector、14 个迁移、种子（含启动自愈）
 ├─ src/SmartKB.Application     业务服务（认证/用户/角色/知识库/文档/会话/观测/配置中心/审计/工具管理）
 │                              + IKbAccessGuard 对象级授权守卫 + ILdapDirectory 抽象
 ├─ src/SmartKB.AI              AI 层：解析(docx/pdf/xlsx/txt/md + OCR) / 切分 / Embedding / RAG 检索（元数据过滤、
 │                              RRF 融合、重排）/ 追问改写 / MAF 编排器 / 配置化工具（定义校验、HTTP 执行器、
 │                              动态 AIFunction、注册表）/ 运行时模型切换（SwitchableChatClient）
+│                              / 检索层与回答层评测（EvalRunner、AnswerEvalRunner、关键词判定与裁判）
 ├─ src/SmartKB.Api             宿主：JWT、11 组 Minimal API 端点、SignalR Hub、审计端点过滤器（组级挂载）、
 │                              Health/ 分项探活、Gateway/ OpenAI 网关、Ldap/ 目录服务
 ├─ tests/SmartKB.Tests         xUnit v3 单元测试与回归测试

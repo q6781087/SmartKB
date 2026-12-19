@@ -13,7 +13,6 @@ using SmartKB.Application.Dtos;
 using SmartKB.Application.Services;
 using SmartKB.Domain.Entities;
 using SmartKB.Domain.Enums;
-using SmartKB.Infrastructure;
 
 namespace SmartKB.Tests;
 
@@ -21,22 +20,18 @@ namespace SmartKB.Tests;
 /// 网关完整流程（fake 掉外部依赖）：非流式响应格式、SSE 协议、权限闭包、观测落库。
 /// 不启动 Web 服务器，直接调用端点实体并用 DefaultHttpContext 承接请求/响应流。
 /// </summary>
-public class GatewayEndpointsFlowTests
+public class GatewayEndpointsFlowTests : IDisposable
 {
+    private readonly CqrsTestScope scope = new();
+
+    public void Dispose() => scope.Dispose();
+
     private sealed class FakeAuth(GatewayIdentity identity) : IGatewayAuthenticator
     {
         public bool IsReady => true;
 
         public Task<GatewayIdentity?> AuthenticateAsync(HttpContext http, CancellationToken ct) =>
             Task.FromResult<GatewayIdentity?>(identity);
-    }
-
-    private sealed class FakePermissions(List<long>? accessible) : IPermissionService
-    {
-        public Task<List<long>?> GetAccessibleKbIdsAsync(long userId) => Task.FromResult(accessible);
-        public Task GrantAsync(GrantPermissionRequest request) => throw new NotImplementedException();
-        public Task RevokeAsync(long permissionId) => throw new NotImplementedException();
-        public Task<List<PermissionDto>> GetKbPermissionsAsync(long kbId) => throw new NotImplementedException();
     }
 
     private sealed class FakeChat : IChatService
@@ -116,7 +111,7 @@ public class GatewayEndpointsFlowTests
     private static readonly IReadOnlyList<Citation> Citations =
         [new Citation(5, 6, "合同.pdf", 2, null, "保修期 12 个月", 0.9f)];
 
-    private static (GatewayEndpoints Endpoints, DefaultHttpContext Http, FakeOrchestrator Orchestrator,
+    private (GatewayEndpoints Endpoints, DefaultHttpContext Http, FakeOrchestrator Orchestrator,
         FakeChat Chat, FakeUsage Usage) New(string body, IReadOnlyList<StreamDelta> deltas,
         bool allowSystemPrompt = false)
     {
@@ -131,13 +126,17 @@ public class GatewayEndpointsFlowTests
         var orchestrator = new FakeOrchestrator(deltas);
         var chat = new FakeChat();
         var usage = new FakeUsage();
-        // InMemory 上下文无需显式释放；端点实体只持有引用，这些用例不会查库
-        var db = TestDb.Create();
+        // 网关服务账号与宿主当前用户不同，权限范围必须来自已认证的服务账号。
+        var db = scope.Db;
+        db.Users.Add(new User { Id = 42, Username = "svc" });
+        db.Permissions.AddRange(new KbPermission { KbId = 1, UserId = 42 },
+            new KbPermission { KbId = 2, UserId = 42 });
+        db.SaveChanges();
 
         var endpoints = new GatewayEndpoints(
             Options.Create(options),
             new FakeAuth(new GatewayIdentity(42, "svc", false)),
-            orchestrator, chat, new FakePermissions([1L, 2L]), usage,
+            orchestrator, chat, scope.Sender, usage,
             new KnowledgeBaseStore(db), NullLogger<GatewayEndpoints>.Instance);
         return (endpoints, http, orchestrator, chat, usage);
     }
@@ -153,6 +152,25 @@ public class GatewayEndpointsFlowTests
       "temperature": 0.3
     }
     """;
+
+    [Fact]
+    public async Task 网关模型列表仅显示服务账号可访问的知识库()
+    {
+        var (endpoints, http, _, _, _) = New(CompletionBody, []);
+        scope.Db.KnowledgeBases.AddRange(
+            new KnowledgeBase { Id = 1, Name = "允许" },
+            new KnowledgeBase { Id = 3, Name = "无授权" });
+        var ct = TestContext.Current.CancellationToken;
+        await scope.Db.SaveChangesAsync(ct);
+
+        var result = Assert.IsType<GatewayJsonResult>(await endpoints.Models(http, ct));
+        Assert.Equal(200, result.StatusCode);
+        using var doc = JsonDocument.Parse(result.Content!);
+        var models = doc.RootElement.GetProperty("data").EnumerateArray()
+            .Select(item => item.GetProperty("id").GetString()).ToArray();
+        Assert.Contains("smartkb:1", models);
+        Assert.DoesNotContain("smartkb:3", models);
+    }
 
     [Fact]
     public async Task 非流式返回标准OpenAI结构与引用扩展_权限闭包正确()

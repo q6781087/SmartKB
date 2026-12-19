@@ -138,7 +138,7 @@ public class AnswerEvalRunnerTests
         var judge = StubJudge.Pass;
         var runner = CreateRunner(retrieval, AnswerOf("更换周期是 6 个月"), judge);
 
-        var run = await runner.RunAsync([Case(1, "更换周期多久", ["更换周期"])], "tester");
+        var run = await runner.RunAsync([Case(1, "更换周期多久", ["更换周期"])], "tester", TestContext.Current.CancellationToken);
 
         Assert.Equal(1, run.CaseCount);
         Assert.Equal(1.0, run.KeywordPassRate);
@@ -157,7 +157,7 @@ public class AnswerEvalRunnerTests
         var retrieval = new ThrowingRetrieval();
         var runner = CreateRunner(retrieval, AnswerOf("不会被调用"), StubJudge.Pass);
 
-        var run = await runner.RunAsync([Case(1, "q1", ["k1"]), Case(2, "q2", [])], "tester");
+        var run = await runner.RunAsync([Case(1, "q1", ["k1"]), Case(2, "q2", [])], "tester", TestContext.Current.CancellationToken);
 
         Assert.Equal(2, run.CaseCount);
         Assert.Equal(2, run.JudgeErrorCount);
@@ -172,7 +172,7 @@ public class AnswerEvalRunnerTests
         var retrieval = RetrievalStub.Ok(("手册.md", "内容"));
         var runner = CreateRunner(retrieval, AnswerOf("答案里有关键词"), StubJudge.Error);
 
-        var run = await runner.RunAsync([Case(1, "q", ["关键词"])], "tester");
+        var run = await runner.RunAsync([Case(1, "q", ["关键词"])], "tester", TestContext.Current.CancellationToken);
 
         Assert.Equal(1, run.JudgeErrorCount);
         Assert.Equal(0.0, run.AnswerPassRate);   // 无有效判定
@@ -188,7 +188,7 @@ public class AnswerEvalRunnerTests
         var retrieval = RetrievalStub.Ok(("手册.md", "内容"));
         var runner = CreateRunner(retrieval, ThrowOf("模型超时"), StubJudge.Pass);
 
-        var run = await runner.RunAsync([Case(1, "q", [])], "tester");
+        var run = await runner.RunAsync([Case(1, "q", [])], "tester", TestContext.Current.CancellationToken);
 
         Assert.Equal(1, run.JudgeErrorCount);
         Assert.Null(Deserialize(run.DetailsJson).Single().Answer);
@@ -199,7 +199,7 @@ public class AnswerEvalRunnerTests
     {
         var runner = CreateRunner(RetrievalStub.Ok(), AnswerOf("x"), StubJudge.Pass);
 
-        var run = await runner.RunAsync([], "tester");
+        var run = await runner.RunAsync([], "tester", TestContext.Current.CancellationToken);
 
         Assert.Equal(0, run.CaseCount);
         Assert.Equal(0.0, run.KeywordPassRate);

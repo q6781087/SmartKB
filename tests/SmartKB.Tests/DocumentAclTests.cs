@@ -1,8 +1,7 @@
 using Microsoft.EntityFrameworkCore;
-using SmartKB.AI.Ingestion;
 using SmartKB.Application;
 using SmartKB.Application.Dtos;
-using SmartKB.Application.Services;
+using SmartKB.Application.Features.Documents;
 using SmartKB.Domain.Entities;
 using SmartKB.Domain.Enums;
 using SmartKB.Infrastructure;
@@ -49,17 +48,18 @@ public class DocumentAclTests
     public async Task 文档列表_只读用户看不到未授权的受限文档_管理员全量()
     {
         await using var db = await SeedAsync();
-        var reader = NewService(db, userId: 2, isAdmin: false);
-        var reader3 = NewService(db, userId: 3, isAdmin: false);
-        var admin = NewService(db, userId: 1, isAdmin: true);
+        var ct = TestContext.Current.CancellationToken;
+        using var reader = new CqrsTestScope(db: db, userId: 2, isAdmin: false);
+        using var reader3 = new CqrsTestScope(db: db, userId: 3, isAdmin: false);
+        using var admin = new CqrsTestScope(db: db, userId: 1, isAdmin: true);
 
-        var seen2 = (await reader.GetListAsync(10)).Select(d => d.Id).OrderBy(x => x).ToList();
+        var seen2 = (await reader.Sender.SendAsync(new ListDocumentsQuery(10), ct)).Select(d => d.Id).OrderBy(x => x).ToList();
         Assert.Equal([1L, 2L, 3L], seen2); // d4 授权给了别人，不可见
 
-        var seen3 = (await reader3.GetListAsync(10)).Select(d => d.Id).OrderBy(x => x).ToList();
+        var seen3 = (await reader3.Sender.SendAsync(new ListDocumentsQuery(10), ct)).Select(d => d.Id).OrderBy(x => x).ToList();
         Assert.Equal([1L], seen3); // 只读用户没有任何授权，仅无记录文档可见
 
-        var seenAdmin = (await admin.GetListAsync(10)).Select(d => d.Id).OrderBy(x => x).ToList();
+        var seenAdmin = (await admin.Sender.SendAsync(new ListDocumentsQuery(10), ct)).Select(d => d.Id).OrderBy(x => x).ToList();
         Assert.Equal(4, seenAdmin.Count);
     }
 
@@ -67,36 +67,50 @@ public class DocumentAclTests
     public async Task 授权管理_全量覆盖_悬空目标被拒绝_跨库文档被拒绝()
     {
         await using var db = await SeedAsync();
-        var manager = NewService(db, userId: 2, isAdmin: true); // 管理员路径最短
+        var ct = TestContext.Current.CancellationToken;
+        using var manager = new CqrsTestScope(db: db, userId: 2, isAdmin: true); // 管理员路径最短
 
         // 悬空用户
-        await Assert.ThrowsAsync<BusinessRuleException>(() =>
-            manager.SetGrantsAsync(10, 1, new SetDocumentGrantsDto([999], []), TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<BusinessRuleException>(async () =>
+            await manager.Sender.SendAsync(new SetDocumentGrantsCommand(10, 1, new([999], [])), ct));
         // 跨库文档
-        await Assert.ThrowsAsync<BusinessRuleException>(() =>
-            manager.SetGrantsAsync(20, 1, new SetDocumentGrantsDto([2], []), TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<BusinessRuleException>(async () =>
+            await manager.Sender.SendAsync(new SetDocumentGrantsCommand(20, 1, new([2], [])), ct));
 
-        var after = await manager.SetGrantsAsync(10, 1, new SetDocumentGrantsDto([2], [5]), TestContext.Current.CancellationToken);
+        var after = await manager.Sender.SendAsync(new SetDocumentGrantsCommand(10, 1, new([2], [5])), ct);
         Assert.Equal([2L], after.UserIds);
         Assert.Equal([5L], after.RoleIds);
 
         // 全量覆盖：先设用户再清空，恢复"跟随库权限"
-        await manager.SetGrantsAsync(10, 1, new SetDocumentGrantsDto([], []), TestContext.Current.CancellationToken);
-        var cleared = await manager.GetGrantsAsync(10, 1, TestContext.Current.CancellationToken);
+        await manager.Sender.SendAsync(new SetDocumentGrantsCommand(10, 1, new([], [])), ct);
+        var cleared = await manager.Sender.SendAsync(new GetDocumentGrantsQuery(10, 1), ct);
         Assert.Empty(cleared.UserIds);
         Assert.Empty(cleared.RoleIds);
     }
 
+    [Fact]
+    public async Task 角色授予管理权后可读写白名单_撤销后优先拒绝未授权请求()
+    {
+        await using var db = await SeedAsync();
+        var ct = TestContext.Current.CancellationToken;
+        using var scope = new CqrsTestScope(db: db, userId: 2);
+        var grant = new KbPermission { KbId = 10, RoleId = 5, Level = PermissionLevel.Manage };
+        db.Permissions.Add(grant);
+        await db.SaveChangesAsync(ct);
+        Assert.Equal(4, (await scope.Sender.SendAsync(new ListDocumentsQuery(10), ct)).Count);
+        var saved = await scope.Sender.SendAsync(new SetDocumentGrantsCommand(10, 4, new([3, 3], [5])), ct);
+        Assert.Equal([3L], saved.UserIds);
+        Assert.Equal([5L], saved.RoleIds);
+
+        db.Permissions.Remove(grant);
+        await db.SaveChangesAsync(ct);
+        await Assert.ThrowsAsync<ForbiddenException>(async () =>
+            await scope.Sender.SendAsync(new GetDocumentGrantsQuery(10, 4), ct));
+        await Assert.ThrowsAsync<ForbiddenException>(async () =>
+            await scope.Sender.SendAsync(new SetDocumentGrantsCommand(10, 4, new([999], [])), ct));
+        Assert.Equal(2, await db.DocumentGrants.CountAsync(g => g.DocumentId == 4, ct));
+    }
+
     // 检索侧（向量路/关键词路/台账）的文档授权 SQL 下推需要关系型 provider，
     // InMemory 无法翻译 CosineDistance 排序与 FromSqlRaw——语义与文档列表同源，上线前在真实 PG 上用 EXPLAIN 验证。
-
-    private static DocumentService NewService(SmartKbDbContext db, long userId, bool isAdmin)
-    {
-        var user = new FakeCurrentUser(userId, isAdmin);
-        return new DocumentService(
-            new DocumentStore(db), new KnowledgeBaseStore(db), new UserStore(db), new RoleStore(db),
-            new DocumentQueue(),
-            new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build(),
-            new KbAccessGuard(new UserStore(db), new PermissionStore(db), user), user);
-    }
 }

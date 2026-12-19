@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using SmartKB.Api;
 using SmartKB.Application;
 using SmartKB.Application.Dtos;
+using SmartKB.Application.Features.Permissions;
 using SmartKB.Application.Services;
 using SmartKB.Domain.Entities;
 using SmartKB.Infrastructure;
@@ -188,10 +189,8 @@ public class AdminRoleUnificationTests
         });
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        var svc = new PermissionService(
-            new KnowledgeBaseStore(db), new PermissionStore(db), new UserStore(db), new RoleStore(db),
-            new KbAccessGuard(new UserStore(db), new PermissionStore(db), new FakeCurrentUser(1)));
-        Assert.Null(await svc.GetAccessibleKbIdsAsync(1));
+        using var scope = new CqrsTestScope(db: db);
+        Assert.Null(await scope.Sender.SendAsync(new GetAccessibleKbIdsQuery(1), TestContext.Current.CancellationToken));
     }
 
     // ---------- EF 模型：外键配置 ----------
