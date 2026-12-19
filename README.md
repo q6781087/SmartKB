@@ -16,6 +16,12 @@
 - 元数据过滤：字段与操作符白名单校验，过滤条件在 SQL 层强制
 - 运行时配置：提示词、topK、温度、检索开关在后台「RAG 配置」热更新；**对话与嵌入模型各自支持 Local / Online 运行时切换**，对话配置保存即生效，嵌入配置已有向量时需重建并应用
 
+**检索与回答层评测（管理员）**
+- 检索层评测：维护用例（知识库 + 应命中文档 + 期望关键词），按当前 TopK 跑 `HitRate@K` / `MRR`，不改写、不套普通用户的文档白名单
+- 回答层评测：固定检索证据让模型作答（温度 0），先按关键词做确定性判定，再由裁判模型判分；裁判失败或输出不可解析一律记 `Error`（fail-closed）
+- 指标口径：`AnswerPassRate` 只按有效判定计算（`Error` 不算答错也不算答对），`JudgeErrorCount` 单独计数；单题失败不中断整轮
+- 成本提示：回答层每道用例最多两次模型调用（生成答案 + 裁判），仅管理员手动触发，历史落库便于对比
+
 **文档接入**
 - 上传后异步流水线：解析（docx / pdf / xlsx / txt / md）→ 切分（600 字 + 100 overlap）→ 向量化（1024 维，批 32）→ 入库，失败可重试
 - Excel 台账额外逐行入结构化表，供 `query_ledger` 工具查询；支持多条件筛选，也支持计数 / 合计 / 平均 / 最值（由数据库计算）；日期单元格入库时统一为 ISO 格式
@@ -210,6 +216,16 @@ dotnet run --file deploy/publish.cs -- --package-only # 仅生成源码包，不
 > WHERE url_template ~* '[?&](token|access_token|apikey|api_key|key|secret|password|passwd|sign)=';
 > ```
 
+### 检索与回答层评测（管理员）
+
+后台「检索评测」面板只对管理员展示，检索层与回答层共用同一批用例（`sys_eval_cases`），但分端点触发、分开落库：
+
+- **检索层**（`POST|GET /api/eval/runs`）：按当前 TopK 快照检索，按期望文档 ID 计算 `HitRate@K` 与 `MRR`，只落 `sys_eval_runs`。
+- **回答层**（`POST|GET /api/eval/answer-runs`）：每题按当前 TopK 检索一次，把片段原文固定拼进提示词生成答案（温度 0、超时 60s、最多 1024 tokens），再经两层判分——关键词确定性判定（大小写不敏感，空关键词视为通过）与 LLM 裁判（温度 0、超时 15s、最多 200 tokens，只接受 `{"verdict":"pass|fail"}`）。结果落 `sys_eval_answer_runs`。
+- **fail-closed**：检索失败、答案生成失败、裁判调用失败或输出不可解析一律记 `Error`，不当通过；`AnswerPassRate` 分母只算有效判定（`CaseCount - JudgeErrorCount`），空评测集指标为 0 而不是满分。
+- 关键词在入库时清洗：Trim、去空串、去重，最多 10 个、单个不超过 50 字符；评测证据拼装与线上共用 `EvidenceFormatter`。
+- 成本：回答层每题最多两次模型调用，在请求内同步执行，用例多时分批触发。
+
 ### OpenAI 兼容网关（默认关闭）
 
 Compose 部署时，在 `.env` 中设置 `GATEWAY_ENABLED=true`、`GATEWAY_API_KEY` 和 `GATEWAY_SERVICE_USERNAME` 后重建 API。直接运行 API 时，启动前设置对应环境变量 `Gateway__Enabled=true`、`Gateway__ApiKey` 和 `Gateway__ServiceUsername`。服务账号需已创建、启用并获知识库授权。
@@ -248,6 +264,7 @@ Key 绑定真实服务账号（权限完全按该账号计算，**切勿绑 admi
 | `sys_tool_approval_logs` | 工具调用审批的结算记录（批准 / 拒绝 / 超时 / 断开 / 撤销），摘要不含密钥与接口地址 |
 | `sys_agent_tools` / `sys_agent_tool_grants` | 配置化 HTTP 工具（只存密钥变量名与鉴权方式）与调用白名单 |
 | `sys_embedding_rebuild_jobs` / `sys_embedding_rebuild_vectors` | 嵌入模型重建任务与重建期临时向量，成功后原子切换、失败保留旧向量 |
+| `sys_eval_cases` / `sys_eval_runs` / `sys_eval_answer_runs` | 评测用例（应命中文档 + 期望关键词）与检索层 / 回答层运行记录（TopK 快照、汇总指标、逐题明细 jsonb） |
 
 ## 配置（生产环境密钥只走环境变量）
 
@@ -286,6 +303,7 @@ Key 绑定真实服务账号（权限完全按该账号计算，**切勿绑 admi
 - `GET/PUT /api/settings` · `POST /api/settings/reset`（admin）RAG 与模型运行时配置
 - `POST /api/settings/models/rebuild|cancel|test`（admin）嵌入模型重建、取消重建、连通性测试
 - `GET /api/audit-logs` · `GET /api/audit-logs/approvals`（admin）审计日志与工具审批记录
+- `GET/POST /api/eval/cases` · `DELETE /api/eval/cases/{id}` · `POST/GET /api/eval/runs` · `POST/GET /api/eval/answer-runs`（均为 admin）评测用例、检索层评测与回答层评测（回答层每题最多两次模型调用）
 - `GET/POST /api/agent-tools` · `GET/PUT/DELETE /api/agent-tools/{id}` · `PATCH /api/agent-tools/{id}/enabled` · `POST /api/agent-tools/test` · `GET/PUT /api/agent-tools/{id}/grants`（admin）工具管理
 - `GET /v1/models` · `POST /v1/chat/completions` OpenAI 兼容网关（默认关闭）
 - `GET /health`（匿名）分项健康检查；`unhealthy` 503 / `degraded` 200
@@ -306,12 +324,13 @@ SmartKB/
 ├─ hosting/SmartKB.ServiceDefaults  API 共享的日志、指标、链路、服务发现与健康检查配置
 ├─ src/SmartKB.Domain          用户/角色/知识库/文档/会话/观测/审计/工具/授权等实体与枚举
 ├─ src/SmartKB.Abstractions    端口与配置契约（Store / Embedding / 设置提供者 / Citation），零第三方包依赖
-├─ src/SmartKB.Infrastructure  EF Core + Npgsql + pgvector、12 个迁移、种子（含启动自愈）
+├─ src/SmartKB.Infrastructure  EF Core + Npgsql + pgvector、14 个迁移、种子（含启动自愈）
 ├─ src/SmartKB.Application     业务服务（认证/用户/角色/知识库/文档/会话/观测/配置中心/审计/工具管理）
 │                              + IKbAccessGuard 对象级授权守卫 + ILdapDirectory 抽象
 ├─ src/SmartKB.AI              AI 层：解析(docx/pdf/xlsx/txt/md + OCR) / 切分 / Embedding / RAG 检索（元数据过滤、
 │                              RRF 融合、重排）/ 追问改写 / MAF 编排器 / 配置化工具（定义校验、HTTP 执行器、
 │                              动态 AIFunction、注册表）/ 运行时模型切换（SwitchableChatClient）
+│                              / 检索层与回答层评测（EvalRunner、AnswerEvalRunner、关键词判定与裁判）
 ├─ src/SmartKB.Api             宿主：JWT、11 组 Minimal API 端点、SignalR Hub、审计端点过滤器（组级挂载）、
 │                              Health/ 分项探活、Gateway/ OpenAI 网关、Ldap/ 目录服务
 ├─ tests/SmartKB.Tests         xUnit v3 单元测试与回归测试

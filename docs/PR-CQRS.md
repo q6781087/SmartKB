@@ -20,9 +20,9 @@ HTTP 层保留 Minimal API、现有路由、请求与响应 DTO、角色策略�
 
 另有 1 个内部查询 `GetAccessibleKbIdsQuery`，由 `ChatHub` 和兼容网关的 `/v1/models`、`/v1/chat/completions` 复用，不增加 HTTP 接口。
 
-共 54 个业务端点。52 个 `/api` 端点中，28 个通过 HandlerR 分发，24 个直接调用应用服务，涵盖认证、用户、角色、会话、审计、AI 用量和检索评测。两个 `/v1` 端点保留协议适配职责。健康检查与 SignalR 不计入端点总数。
+共 56 个业务端点。54 个 `/api` 端点中，28 个通过 HandlerR 分发，26 个直接调用应用服务，涵盖认证、用户、角色、会话、审计、AI 用量和检索/回答层评测。两个 `/v1` 端点保留协议适配职责。健康检查与 SignalR 不计入端点总数。
 
-上游的 [5 个检索评测接口](../src/SmartKB.Api/Endpoints/EvalEndpoints.cs) 继续通过 `IEvalService` 管理用例、发起评测和读取历史。重放第二阶段时，在 [Minimal API 测试宿主](../tests/SmartKB.Hosting.Tests/MinimalApiEndpointTests.cs) 中保留评测服务注册和管理员权限用例，文档管理改用实际的 HandlerR 管线。SignalR 流式事件、AI 编排、文档后台处理和向量重建继续使用原有执行方式。
+上游的 [7 个检索评测接口](../src/SmartKB.Api/Endpoints/EvalEndpoints.cs) 继续通过 `IEvalService` 管理用例、发起检索层/回答层评测和读取历史。重放第二阶段时，在 [Minimal API 测试宿主](../tests/SmartKB.Hosting.Tests/MinimalApiEndpointTests.cs) 中保留评测服务注册和管理员权限用例，文档管理改用实际的 HandlerR 管线。SignalR 流式事件、AI 编排、文档后台处理和向量重建继续使用原有执行方式。
 
 ## 设计与审查重点
 

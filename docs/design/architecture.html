@@ -235,13 +235,13 @@ function makeView(title, summary, rows, routes, optional = []) {
 
 const VIEWS = {
   architecture: makeView("架构总览",
-    "共 54 个业务端点。52 个 /api 端点中，28 个通过 HandlerR 分发，24 个直接调用应用服务。另有 2 个 /v1 协议端点。\n\n可对照「修改知识库」和「检索评测」两条链路，查看命令处理器与应用服务如何分别使用持久化端口。", [
+    "共 56 个业务端点。54 个 /api 端点中，28 个通过 HandlerR 分发，26 个直接调用应用服务。另有 2 个 /v1 协议端点。\n\n可对照「修改知识库」和「检索与回答层评测」两条链路，查看命令处理器与应用服务如何分别使用持久化端口。", [
     {label:"01   客户端与接入   /   Vue 3.5 · Vite 8.4.2 · Pinia   →   SmartKB.Api", items:[
-      {id:"vue",label:"Vue 3 SPA",sub:"Chat · Admin · Login",c:"blue",file:"web/src/router/index.js",desc:"路由守卫按登录态和 canManage 决定页面入口。管理后台包含九个面板，其中检索评测仅向管理员展示。服务端独立执行鉴权。",tags:["前端","Vue"]},
+      {id:"vue",label:"Vue 3 SPA",sub:"Chat · Admin · Login",c:"blue",file:"web/src/router/index.js",desc:"路由守卫按登录态和 canManage 决定页面入口。管理后台包含九个面板，其中检索与回答层评测仅向管理员展示。服务端独立执行鉴权。",tags:["前端","Vue"]},
       {id:"axios",label:"Axios 客户端",sub:"REST /api · Bearer JWT",c:"blue",file:"web/src/api/index.js",desc:"请求拦截器附加 Bearer JWT。响应拦截统一处理 401 跳登录，并把 ProblemDetails 的 message/errors 转成可读提示。",tags:["HTTP"]},
       {id:"nginx",label:"Nginx 同源反代",sub:"/api/ · /hubs/ · /v1/ · /health",c:"gray",file:"web/nginx.conf",desc:"生产环境托管静态页面，为 SignalR 升级 WebSocket，为 /v1/ 关闭响应缓冲，并精确代理 /health。",tags:["部署","边界"]},
       {id:"jwt",label:"JWT Bearer",sub:"身份校验与角色策略",c:"teal",file:"src/SmartKB.Api/Program.cs",desc:"受保护的 /api 路由校验 JWT。SignalR 可从查询串读取令牌。兼容网关独立校验访问密钥。",tags:["认证"]},
-      {id:"endpoints",label:"Minimal API",sub:"/api 下 11 组 · 52 个端点",c:"teal",file:"src/SmartKB.Api/Program.cs",desc:"Program.cs 挂载端点、审计过滤器和异常映射。另有 2 个 /v1 网关端点。健康检查和 SignalR 不计入这 54 个业务端点。",tags:["接入层"]}
+      {id:"endpoints",label:"Minimal API",sub:"/api 下 11 组 · 54 个端点",c:"teal",file:"src/SmartKB.Api/Program.cs",desc:"Program.cs 挂载端点、审计过滤器和异常映射。另有 2 个 /v1 网关端点。健康检查和 SignalR 不计入这 56 个业务端点。",tags:["接入层"]}
     ]},
     {label:"02   管理接口   /   SmartKB.Api → SmartKB.Application · Features   /   以修改知识库为例", items:[
       {id:"kb",label:"知识库管理",sub:"PUT /api/kbs/{id}",c:"blue",file:"src/SmartKB.Api/Endpoints/KnowledgeBaseEndpoints.cs",desc:"端点校验角色，绑定路由和请求体，传递取消令牌并映射结果。",tags:[]},
@@ -250,7 +250,7 @@ const VIEWS = {
       {id:"guard",label:"IKbAccessGuard",sub:"AssertManageAsync · 403",c:"coral",file:"src/SmartKB.Application/Services/KbAccessGuard.cs",desc:"对目标库校验管理权。用户直接授权与角色授权取并集，管理员可直接通过。校验失败终止写入。",tags:["权限","守卫"]},
       {id:"write",label:"更新并提交",sub:"IKnowledgeBaseStore",c:"green",file:"src/SmartKB.Application/Features/KnowledgeBases/KnowledgeBaseCommands.cs",desc:"处理器验证字段、库名和文档数，通过同一作用域的 Store 保存，再提交事务。",tags:[]}
     ]},
-    {label:"03   应用服务与兼容网关   /   24 个 /api 端点直接调用服务，右侧以用户管理为例", items:[
+    {label:"03   应用服务与兼容网关   /   26 个 /api 端点直接调用服务，右侧以用户管理为例", items:[
       {id:"authsvc",label:"其他应用服务",sub:"认证 · 角色 · 会话 · 审计 · AI 用量",c:"purple",file:"src/SmartKB.Application/DependencyInjection.cs",desc:"IAuthService 和 IRoleService 管理认证与角色，IChatService 处理会话与历史消息，IAuditService 和 IAiUsageService 提供审计和用量查询。",tags:["业务服务"]},
       {id:"gateway",label:"OpenAI 兼容网关",sub:"/v1 · 2 个协议端点",c:"teal",file:"src/SmartKB.Api/Endpoints/GatewayEndpoints.cs",desc:"网关默认关闭。/v1/models 与 /v1/chat/completions 都按密钥绑定的服务账号解析可访问库，后者支持 SSE。",tags:["集成","运维"]},
       {id:"users",label:"UserEndpoints",sub:"/api/users · 4 个端点",c:"blue",file:"src/SmartKB.Api/Endpoints/UserEndpoints.cs",desc:"用户列表、创建、修改和重置密码沿用 IUserService。",tags:[]},
@@ -264,12 +264,13 @@ const VIEWS = {
       {id:"retrieval",label:"混合检索 + 重排",sub:"HNSW 向量 + GIN 关键词 · RRF",c:"amber",file:"src/SmartKB.AI/Retrieval/KnowledgeRetrievalService.cs",desc:"元数据白名单与文档级 ACL 在 SQL 层同源下推。向量路与关键词路 RRF 融合，可选重排失败自动降级，引用带出处与得分。",tags:["RAG","检索"]},
       {id:"sqlstore",label:"RetrievalStore",sub:"范围与白名单下推 SQL",c:"gray",file:"src/SmartKB.Infrastructure/Persistence/RetrievalStore.cs",desc:"向量路和关键词路使用同一权限范围与文档级过滤条件。",tags:["SQL"]}
     ]},
-    {label:"05   检索评测   /   5 个端点直接调用 EvalService，分别通过两个端口进行评分与持久化", items:[
-      {id:"evalPanel",label:"检索评测面板",sub:"管理员 · 用例与评测历史",c:"blue",file:"web/src/components/EvalPanel.vue",desc:"管理员选择知识库和应命中文档，维护评测用例、发起评测并查看未命中的明细。",tags:["前端","EvalPanel"]},
-      {id:"evalApi",label:"EvalEndpoints",sub:"/api/eval · cases 与 runs",c:"blue",file:"src/SmartKB.Api/Endpoints/EvalEndpoints.cs",desc:"用例查询、保存、删除和评测执行、历史查询共 5 个端点。端点组要求登录，检查管理员身份并审计写操作。",tags:["Minimal API","管理员"]},
-      {id:"evalService",label:"IEvalService",sub:"EvalService · 管理员复核",c:"teal",file:"src/SmartKB.Application/Services/EvalService.cs",desc:"应用服务复核管理员身份。运行评测时，先从 IEvalStore 读取用例，调用 IEvalRunner 获取评分，再通过 IEvalStore 保存结果。",tags:["应用服务","检索评测"]},
-      {id:"evalRunner",label:"IEvalRunner",sub:"EvalRunner · HitRate@K 与 MRR",c:"amber",file:"src/SmartKB.AI/Evaluation/EvalRunner.cs",desc:"按当前 TopK 和用例指定的知识库检索。跳过追问改写和普通用户的文档白名单过滤，按期望文档 ID 判断命中及首个命中排名。",tags:["AI","EvalMetrics"]},
-      {id:"evalStore",label:"IEvalStore",sub:"EvalStore · 用例与运行记录",c:"green",file:"src/SmartKB.Infrastructure/Persistence/EvalStore.cs",desc:"通过 SmartKbDbContext 读写 sys_eval_cases 与 sys_eval_runs，保存 TopK 快照、汇总指标和每道题的明细。",tags:["持久化","PostgreSQL"]}
+    {label:"05   检索与回答层评测   /   7 个端点直接调用 EvalService，先算检索指标、再判分回答并分别落库", items:[
+      {id:"evalPanel",label:"检索与回答层评测面板",sub:"管理员 · 用例与两层历史",c:"blue",file:"web/src/components/EvalPanel.vue",desc:"管理员选择知识库和应命中文档，维护评测用例与期望关键词，分别触发检索层评测和回答层评测，并查看未命中、缺关键词与裁判理由。",tags:["前端","EvalPanel"]},
+      {id:"evalApi",label:"EvalEndpoints",sub:"/api/eval · 7 个端点",c:"blue",file:"src/SmartKB.Api/Endpoints/EvalEndpoints.cs",desc:"用例查询、保存、删除，检索层运行与历史，回答层运行与历史共 7 个端点。端点组要求登录，检查管理员身份并审计写操作。",tags:["Minimal API","管理员"]},
+      {id:"evalService",label:"IEvalService",sub:"EvalService · 管理员复核",c:"teal",file:"src/SmartKB.Application/Services/EvalService.cs",desc:"应用服务复核管理员身份并清洗关键词（Trim、去空、去重，最多 10 个、单个 50 字符）。分别调用 IEvalRunner 或 IAnswerEvalRunner 评分，再经 IEvalStore 保存。",tags:["应用服务","检索评测"]},
+      {id:"evalRunner",label:"IEvalRunner",sub:"EvalRunner · 命中率与 MRR",c:"amber",file:"src/SmartKB.AI/Evaluation/EvalRunner.cs",desc:"按当前 TopK 和用例指定的知识库检索。跳过追问改写和普通用户的文档白名单过滤，按期望文档 ID 判断命中及首个命中排名。",tags:["AI","EvalMetrics"]},
+      {id:"evalAnswer",label:"IAnswerEvalRunner",sub:"固定证据 + 两层判分",c:"amber",file:"src/SmartKB.AI/Evaluation/AnswerEvalRunner.cs",desc:"每题按 TopK 检索一次并固定证据生成答案（温度 0、60 秒、1024 token），先由 KeywordJudge 做确定性关键词判定，再由 LlmAnswerJudge（温度 0、15 秒、200 token，仅接受 pass|fail JSON）裁判。失败或不可解析记 Error（fail-closed），单题失败不中断整轮。",tags:["AI","AnswerJudge"]},
+      {id:"evalStore",label:"IEvalStore",sub:"EvalStore · 三类评测表",c:"green",file:"src/SmartKB.Infrastructure/Persistence/EvalStore.cs",desc:"通过 SmartKbDbContext 读写 sys_eval_cases、sys_eval_runs 与 sys_eval_answer_runs，保存 TopK 快照、汇总指标和每道题的明细。",tags:["持久化","PostgreSQL"]}
     ]},
     {label:"06   AI 能力   /   SmartKB.AI · 文档处理、模型适配与受控工具", items:[
       {id:"queue",label:"入库队列 + Host",sub:"Memory / SKIP LOCKED",c:"amber",file:"src/SmartKB.AI/Ingestion/DocumentProcessingHost.cs",desc:"Memory 用进程内 Channel 并在启动时恢复 Uploaded/Parsing。Database 用 FOR UPDATE SKIP LOCKED 逐条认领，多实例不重复消费。",tags:["后台服务","队列"]},
@@ -295,7 +296,7 @@ const VIEWS = {
   ], [
     ["manage","修改知识库","vue axios nginx jwt endpoints","kb sender kbsvc guard write","storeports ef pg"],
     ["service","用户管理","vue axios nginx jwt endpoints","users user userstore","storeports ef pg"],
-    ["evaluation","检索评测","vue axios nginx jwt endpoints","evalPanel evalApi evalService evalRunner","evalService evalStore","storeports ef pg"],
+    ["evaluation","检索与回答层评测","vue axios nginx jwt endpoints","evalPanel evalApi evalService","evalService evalRunner","evalService evalAnswer","evalRunner evalStore","evalAnswer evalStore","evalStore storeports ef pg"],
     ["ask","SignalR 问答","hub scope orch retrieval sqlstore","embed","tools"],
     ["gateway","网关问答","gateway scope orch retrieval sqlstore","embed"],
     ["ingest","文档入库","queue parse embext","storeports ef pg"],
