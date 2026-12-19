@@ -143,7 +143,7 @@ public class LlmAnswerJudgeTests
         var client = Make("""{"verdict":"fail","reason":"答非所问"}""");
         var judge = new LlmAnswerJudge(client, NullLogger<LlmAnswerJudge>.Instance);
 
-        var outcome = await judge.JudgeAsync("问题", ["要点"], "答案");
+        var outcome = await judge.JudgeAsync("问题", ["要点"], "答案", TestContext.Current.CancellationToken);
 
         Assert.Equal(AnswerVerdict.Fail, outcome.Verdict);
         Assert.Equal("答非所问", outcome.Reason);
@@ -155,7 +155,7 @@ public class LlmAnswerJudgeTests
         var client = Make(_ => throw new HttpRequestException("boom"));
         var judge = new LlmAnswerJudge(client, NullLogger<LlmAnswerJudge>.Instance);
 
-        var outcome = await judge.JudgeAsync("问题", ["要点"], "答案");
+        var outcome = await judge.JudgeAsync("问题", ["要点"], "答案", TestContext.Current.CancellationToken);
 
         Assert.Equal(AnswerVerdict.Error, outcome.Verdict);
     }
@@ -166,7 +166,7 @@ public class LlmAnswerJudgeTests
         var client = Make("我认为这个答案写得不错");
         var judge = new LlmAnswerJudge(client, NullLogger<LlmAnswerJudge>.Instance);
 
-        var outcome = await judge.JudgeAsync("问题", ["要点"], "答案");
+        var outcome = await judge.JudgeAsync("问题", ["要点"], "答案", TestContext.Current.CancellationToken);
 
         Assert.Equal(AnswerVerdict.Error, outcome.Verdict);
     }
@@ -190,7 +190,7 @@ public class LlmAnswerJudgeTests
         var client = new StubJudgeClient(_ => """{"verdict":"pass"}""", capture: o => captured = o);
         var judge = new LlmAnswerJudge(client, NullLogger<LlmAnswerJudge>.Instance);
 
-        await judge.JudgeAsync("问题", [], "答案");
+        await judge.JudgeAsync("问题", [], "答案", TestContext.Current.CancellationToken);
 
         Assert.NotNull(captured);
         Assert.Equal(0f, captured!.Temperature);
