@@ -140,6 +140,23 @@ internal sealed class CitationAccumulator
     }
 }
 
+/// <summary>
+/// 证据拼装：把检索片段写成给模型看的文本。
+/// 抽成独立类型是因为回答层评测要用同一份拼装——评测与线上各自复制一份，
+/// 总有一天改了一边忘了另一边，评测结论就不再对应线上行为。
+/// </summary>
+internal static class EvidenceFormatter
+{
+    public static string FormatChunk(RetrievedChunk c) =>
+        $"【{c.FileName} · 第{c.Seq + 1}段{(string.IsNullOrEmpty(c.Title) ? "" : $" · {c.Title}")}】\n{c.Content}";
+
+    public static string FormatResults(List<RetrievedChunk> chunks, List<int> indexes) => chunks.Count == 0
+        ? "（知识库中未检索到相关内容）"
+        : string.Join("\n\n---\n\n",
+            chunks.Select((c, i) => $"[{indexes[i]}] {FormatChunk(c)}")) + "\n\n" +
+            "（回答引用了某个片段的内容时，请在对应句子末尾标注该片段的 [序号]，如 [1]。没有引用的句子不要标注。）";
+}
+
 /// <summary>单次问答观测统计快照</summary>
 public record InvocationStats(
     string Model,
@@ -253,12 +270,9 @@ public class ChatOrchestrator(
         var fields = await retrieval.GetFilterableFieldsAsync(kbScope, ct);
         var fieldDesc = MetadataFilterEngine.Describe(fields);
 
-        // indexes 与 chunks 等长（CitationAccumulator 保证），所以可以按下标直接取号
-        string FormatResults(List<RetrievedChunk> chunks, List<int> indexes) => chunks.Count == 0
-            ? "（知识库中未检索到相关内容）"
-            : string.Join("\n\n---\n\n",
-                chunks.Select((c, i) => $"[{indexes[i]}] {FormatChunk(c)}")) + "\n\n" +
-                "（回答引用了某个片段的内容时，请在对应句子末尾标注该片段的 [序号]，如 [1]。没有引用的句子不要标注。）";
+        // indexes 与 chunks 等长（CitationAccumulator 保证），所以可以按下标直接取号。
+        // 拼装逻辑在 EvidenceFormatter——与回答层评测共用，口径不漂移
+        var formatResults = EvidenceFormatter.FormatResults;
 
         var searchTool = AIFunctionFactory.Create(
             async (string question, string filters) =>
@@ -280,7 +294,7 @@ public class ChatOrchestrator(
                         question, kbScope, settings.TopK, parsed, caller, ct);
                     tracker.RetrievedChunks += chunks.Count;
                     var indexes = citationAcc.Add(chunks);
-                    return FormatResults(chunks, indexes);
+                    return formatResults(chunks, indexes);
                 }
                 catch (ArgumentException ex)
                 {
@@ -380,7 +394,7 @@ public class ChatOrchestrator(
         var preChunks = await retrieval.SearchAsync(retrievalQuery, kbScope, settings.TopK, null, caller, ct);
         tracker.RetrievedChunks += preChunks.Count;
         var preIndexes = citationAcc.Add(preChunks);
-        messages.Add(new ChatMessage(ChatRole.User, $"[知识库预检索结果]\n{FormatResults(preChunks, preIndexes)}"));
+        messages.Add(new ChatMessage(ChatRole.User, $"[知识库预检索结果]\n{formatResults(preChunks, preIndexes)}"));
         messages.Add(new ChatMessage(ChatRole.User, question));
 
         // ---------- 4.8 配置化 HTTP 工具（后台登记，运行时注入） ----------
@@ -447,9 +461,6 @@ public class ChatOrchestrator(
 
         yield return new StreamDelta(DeltaKind.Done, answer.ToString());
     }
-
-    private static string FormatChunk(RetrievedChunk c) =>
-        $"【{c.FileName} · 第{c.Seq + 1}段{(string.IsNullOrEmpty(c.Title) ? "" : $" · {c.Title}")}】\n{c.Content}";
 
     /// <summary>
     /// 把聚合结果写成给模型看的文本。字段里有一部分不是数字时如实说明，

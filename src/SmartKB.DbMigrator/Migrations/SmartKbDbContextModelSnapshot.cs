@@ -338,6 +338,56 @@ namespace SmartKB.Infrastructure.Migrations
                     b.ToTable("sys_embedding_rebuild_vectors", (string)null);
                 });
 
+            modelBuilder.Entity("SmartKB.Abstractions.Domain.Entities.EvalAnswerRun", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<double>("AnswerPassRate")
+                        .HasColumnType("double precision");
+
+                    b.Property<int>("CaseCount")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DetailsJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<int>("DurationMs")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("JudgeErrorCount")
+                        .HasColumnType("integer");
+
+                    b.Property<double>("KeywordPassRate")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("Model")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<int>("TopK")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("TriggeredBy")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt");
+
+                    b.ToTable("sys_eval_answer_runs", (string)null);
+                });
+
             modelBuilder.Entity("SmartKB.Abstractions.Domain.Entities.EvalCase", b =>
                 {
                     b.Property<long>("Id")

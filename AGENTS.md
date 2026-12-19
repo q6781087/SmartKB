@@ -66,7 +66,7 @@ dotnet test tests/SmartKB.Tests --filter 'FullyQualifiedName~DomainBoundaryTests
 | 文档与向量 | `Application/Features/Documents/`、`AI/Ingestion/`、`AI/Parsing/`、`AI/Chunking/` | 文件归属、队列、重试、模型独占锁、分块与 Excel 台账 |
 | 模型与配置 | `Application/Features/Settings/`、`Application/Services/`、`AI/Chat/`、`AI/Embedding/` | `LlmSettings`、`ModelConnectionTester`、重建任务、`SettingsPanel.vue` |
 | 工具与审批 | `Application/Features/AgentTools/`、`AI/Tools/` | 工具契约、校验、调用范围、密钥、SignalR 审批与审计 |
-| 检索与评测 | `AI/Retrieval/`、`AI/Evaluation/`、`Api/Endpoints/EvalEndpoints.cs` | 检索过滤、重排降级、HitRate@K、MRR、`EvalPanel.vue` |
+| 检索与评测 | `AI/Retrieval/`、`AI/Evaluation/`、`Api/Endpoints/EvalEndpoints.cs` | 检索过滤、重排降级、HitRate@K、MRR、回答层判分（KeywordJudge / LlmAnswerJudge）、`EvalPanel.vue` |
 | 数据库 | `Infrastructure/SmartKbDbContext.cs`、`Infrastructure/Persistence/`、`DbMigrator/` | 映射、事务、迁移、模型快照、种子与并发升级 |
 | 前端 | `web/src/views/`、`web/src/components/`、`web/src/api/` | 路由、状态、权限、错误和空状态、接口兼容 |
 | 编排与部署 | `hosting/SmartKB.AppHost/AppHost.cs`、`deploy/docker-compose.yaml`、`deploy/publish.cs` | Dockerfile、环境变量、启动顺序、`web/nginx.conf` |
@@ -88,6 +88,14 @@ dotnet test tests/SmartKB.Tests --filter 'FullyQualifiedName~DomainBoundaryTests
 - HTTP 工具固定目标主机，禁止模型参数改写主机、自动跟随重定向或无限读取响应。密钥仅保存环境变量名 `AuthEnvVar`，请求头和查询参数二选一。拒绝 URL 模板中的明文凭据，错误信息不得回显密钥。
 - 引用统一由 `CitationAccumulator` 编号。重复片段复用编号，返回序号与输入逐项等长。并行调用在同一锁内分配编号并更新映射，读取返回快照。推送、落库、前端渲染保持同一顺序，模型未标注序号时仍显示引用。
 - `InvocationTracker.Truncate` 按 Unicode 码点截断观测字段，`Question` 最多 200，`ErrorMessage` 最多 500。保留含 emoji 的边界测试。审计只记录必要元数据。
+
+### 评测（检索与回答层）
+
+- 评测端点和 `IEvalService` 双重校验管理员。关键词入库前清洗（Trim、去空串、去重，最多 10 个、单个 50 字符），上限常量在 `EvalService`。
+- 回答层固定检索证据生成答案（温度 0、超时 60s、最多 1024 tokens），先做 `KeywordJudge` 确定性判定（大小写不敏感，空关键词视为通过），再由 `LlmAnswerJudge` 裁判（温度 0、超时 15s、最多 200 tokens，仅接受 `{"verdict":"pass|fail"}`）。
+- 判分 fail-closed：检索失败、答案生成失败、裁判调用失败或输出不可解析（含 verdict 不在白名单）统一记 `AnswerVerdict.Error`，不得当通过；单题失败不中断整轮。
+- `AnswerPassRate` 分母只算有效判定（`CaseCount - JudgeErrorCount`），`KeywordPassRate` 分母为 `CaseCount`，空评测集指标为 0。回答层每题最多两次模型调用，与检索层分端点。
+- 评测证据拼装复用 `EvidenceFormatter`，不走追问改写、多轮历史和工具，`caller=null`（管理员视角，不套用户文档白名单）。
 
 ### 配置、迁移与部署
 
@@ -134,7 +142,7 @@ dotnet ef migrations has-pending-model-changes --project src/SmartKB.DbMigrator
 dotnet ef migrations script --idempotent --project src/SmartKB.DbMigrator --output artifacts/migration.sql
 ```
 
-`tests/SmartKB.Tests` 按功能分目录，命名空间与目录对应，共用辅助代码放在 `Support/`。修改引用溯源和观测时分别关注 `Retrieval/CitationNumberingTests.cs`、`Observability/InvocationTrackerTests.cs`。全量测试包含 `tests/SmartKB.Hosting.Tests`，需准备 Docker、Node.js、pnpm 和 Aspire。遇到 DLL 占用时可指定临时输出路径，不擅自结束用户进程。
+`tests/SmartKB.Tests` 按功能分目录，命名空间与目录对应，共用辅助代码放在 `Support/`。修改引用溯源、观测和评测时分别关注 `Retrieval/CitationNumberingTests.cs`、`Observability/InvocationTrackerTests.cs`、`Evaluation/AnswerJudgeTests.cs` 与 `Evaluation/EvalServiceKeywordTests.cs`。全量测试包含 `tests/SmartKB.Hosting.Tests`，需准备 Docker、Node.js、pnpm 和 Aspire。遇到 DLL 占用时可指定临时输出路径，不擅自结束用户进程。
 
 ### 前端与部署
 
