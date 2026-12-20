@@ -79,8 +79,18 @@ services:
       OpenTelemetry__OtlpEndpoint: ${OTLP_ENDPOINT:-}
     volumes:
       - kbstorage:/app/storage
+      - kblogs:/app/logs
     expose:
       - "8080"
+    healthcheck:
+      # /health 分级响应：degraded → 200（LLM 抖动不算死）、unhealthy → 503（curl -f 判失败）。
+      # start_period 覆盖首次启动的数据库迁移与种子；interval 15s + 10 秒结果缓存的错位可接受，
+      # 故障最多延迟约 25 秒反映，换来的是探活不会每次都打穿到 LLM /models。
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
     restart: unless-stopped
 
   web:
@@ -97,3 +107,4 @@ services:
 volumes:
   pgdata:
   kbstorage:
+  kblogs:

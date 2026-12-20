@@ -78,6 +78,7 @@ export const api = {
       })
     },
     retry: (kbId, id) => http.post(`/kbs/${kbId}/documents/${id}/retry`),
+    setEnabled: (kbId, id, enabled) => http.put(`/kbs/${kbId}/documents/${id}/enabled`, { enabled }),
     remove: (kbId, id) => http.delete(`/kbs/${kbId}/documents/${id}`),
     grants: (kbId, id) => http.get(`/kbs/${kbId}/documents/${id}/grants`),
     setGrants: (kbId, id, d) => http.put(`/kbs/${kbId}/documents/${id}/grants`, d)

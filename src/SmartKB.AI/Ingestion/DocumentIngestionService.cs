@@ -114,6 +114,21 @@ public class DocumentIngestionService(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            // 清掉本次已写入的部分分块：入库是"先清旧、分批写新"，中途失败会残留半套内容，
+            // 而 Failed 文档在重试成功前不该有任何内容参与检索。
+            // "Failed = 库里没有该文档的分块"由此成为不变量，检索层的状态过滤是第二道保险。
+            // 注意：将来若加"已入库文档重新解析"入口，这里不能直接清（会丢可用旧版本），
+            // 要改成暂存方案（参照嵌入重建的暂存向量机制）。
+            try
+            {
+                await store.PurgeDerivedAsync(doc.Id, CancellationToken.None);
+            }
+            catch (Exception purgeEx)
+            {
+                // 清理失败不改变失败语义：残留由检索层状态过滤兜底，重试成功后也会被清掉
+                logger.LogWarning(purgeEx, "文档 {DocId} 失败后清理残留分块失败，重试成功时会再次清理", doc.Id);
+            }
+
             doc.Status = DocumentStatus.Failed;
             doc.ErrorMessage = ex.Message.Length > 500 ? ex.Message[..500] : ex.Message;
             await store.SaveChangesAsync(ct);

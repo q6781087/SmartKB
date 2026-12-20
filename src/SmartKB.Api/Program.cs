@@ -168,13 +168,7 @@ app.MapSettingsEndpoints();
 app.MapHub<SmartKB.Api.Hubs.ChatHub>("/hubs/chat");
 
 // 分项健康检查：DB / pgvector 扩展与索引 / 文件存储可写 / LLM 连通性
-// unhealthy（DB、存储故障）→ 503；degraded（LLM 抖动、索引缺失）→ 200，避免误触发容器重启
-app.MapGet("/health", async (IHealthProbe probe, HttpContext ctx) =>
-{
-    var report = await probe.CheckAsync(ctx.RequestAborted);
-    return Results.Json(report, statusCode: report.Status == "unhealthy"
-        ? StatusCodes.Status503ServiceUnavailable
-        : StatusCodes.Status200OK);
-}).AllowAnonymous();
+// 匿名 /health 只回精简版（无 Detail），完整报告走 /api/health/report（仅管理员），见 HealthEndpoints
+app.MapHealthEndpoints();
 
 app.Run();
