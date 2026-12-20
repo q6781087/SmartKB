@@ -17,6 +17,7 @@ using SmartKB.Abstractions.Configuration;
 using SmartKB.Api.Audit;
 using SmartKB.Api.Endpoints;
 using SmartKB.Api.Gateway;
+using SmartKB.Api.Health;
 using SmartKB.Api.Problems;
 using SmartKB.Application;
 using SmartKB.Application.Dtos;
@@ -196,6 +197,77 @@ public sealed class MinimalApiEndpointTests
             doc.RootElement.GetProperty("message").GetString());
     }
 
+    // ---------- 健康端点：匿名精简 / 授权完整，两种可见面 ----------
+
+    [Fact]
+    public async Task 匿名健康端点只回精简版_不带任何诊断细节()
+    {
+        await using var app = CreateApp(out _);
+        await app.StartAsync(TestContext.Current.CancellationToken);
+        using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+        var ct = TestContext.Current.CancellationToken;
+
+        using var response = await client.GetAsync("/health", ct);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+        var root = doc.RootElement;
+        Assert.Equal("degraded", root.GetProperty("status").GetString());
+
+        var checks = root.GetProperty("checks");
+        Assert.Equal(4, checks.GetArrayLength());
+        foreach (var check in checks.EnumerateArray())
+        {
+            Assert.True(check.TryGetProperty("name", out _));
+            Assert.True(check.TryGetProperty("status", out _));
+            // 匿名响应的每一条都不该有 detail——存储路径、LLM 端点、错误消息全在 Detail 里
+            Assert.False(check.TryGetProperty("detail", out _), "匿名健康检查泄漏了诊断细节");
+        }
+
+        // 双保险：整个响应体都不含敏感片段
+        var raw = root.GetRawText();
+        Assert.DoesNotContain("/app/storage", raw);
+        Assert.DoesNotContain("refused", raw);
+    }
+
+    [Fact]
+    public async Task 完整健康报告管理员可见且含诊断细节()
+    {
+        await using var app = CreateApp(out _);
+        await app.StartAsync(TestContext.Current.CancellationToken);
+        using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+        var ct = TestContext.Current.CancellationToken;
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/health/report");
+        request.Headers.Add(TestAuthHandler.UserHeader, "admin");
+        request.Headers.Add(TestAuthHandler.AdminHeader, "true");
+        using var response = await client.SendAsync(request, ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+        var llm = Assert.Single(
+            doc.RootElement.GetProperty("checks").EnumerateArray(),
+            c => c.GetProperty("name").GetString() == "llm");
+        Assert.Contains("refused", llm.GetProperty("detail").GetString());
+    }
+
+    [Fact]
+    public async Task 完整健康报告拒绝非管理员()
+    {
+        await using var app = CreateApp(out _);
+        await app.StartAsync(TestContext.Current.CancellationToken);
+        using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+        var ct = TestContext.Current.CancellationToken;
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/health/report");
+        request.Headers.Add(TestAuthHandler.UserHeader, "bob");
+        using var response = await client.SendAsync(request, ct);
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+
+        using var anonymous = await client.GetAsync("/api/health/report", ct);
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+    }
+
     // ---------- 错误信封：四类来源都必须收敛到同一个 ProblemDetails ----------
 
     [Fact]
@@ -355,6 +427,7 @@ public sealed class MinimalApiEndpointTests
         builder.Services.AddScoped<SettingsEndpoints>(_ => null!);
         builder.Services.AddScoped<IHttpClientFactory>(_ => null!);
         builder.Services.AddSingleton(new LlmOptions());
+        builder.Services.AddScoped<IHealthProbe>(_ => new StubHealthProbe());
 
         // 网关：只需 options + 未就绪的鉴权器，其余依赖在 503 短路前不会被触达
         builder.Services.AddScoped(_ => new GatewayEndpoints(
@@ -380,6 +453,7 @@ public sealed class MinimalApiEndpointTests
         app.MapKnowledgeBaseEndpoints();
         app.MapAgentToolEndpoints();
         app.MapSettingsEndpoints();
+        app.MapHealthEndpoints();
 
         // 仅供本文件断言错误信封的探针端点（不在 /api 下，不触发审计）
         app.MapGet("/test/bind", (int page = 1) => Results.Ok(new { page }));
@@ -393,6 +467,20 @@ public sealed class MinimalApiEndpointTests
     private static IResult ThrowUnhandled() => throw new InvalidOperationException("内部堆栈细节不应外泄");
 
     // ---------- 桩 ----------
+
+    /// <summary>固定返回一份 degraded 报告：Detail 故意带上敏感片段，供“匿名不泄漏”断言用。</summary>
+    private sealed class StubHealthProbe : IHealthProbe
+    {
+        public Task<HealthReport> CheckAsync(CancellationToken ct = default) => Task.FromResult(new HealthReport(
+            "degraded", "ok", DateTime.UtcNow,
+            [
+                new("database", "healthy", 12, null),
+                new("pgvector", "healthy", 8, "vector扩展=有、HNSW=有、全文GIN索引=有"),
+                new("storage", "healthy", 3, "/app/storage"),
+                new("llm", "degraded", 180,
+                    "对话: 可达（HTTP 200，Online）；向量: 探活失败（Local）: connection refused")
+            ]));
+    }
 
     private sealed class TestAuthHandler(
         IOptionsMonitor<AuthenticationSchemeOptions> options,

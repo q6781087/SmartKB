@@ -8,11 +8,27 @@ namespace SmartKB.Api.Health;
 public record HealthComponent(string Name, string Status, int LatencyMs, string? Detail);
 
 /// <summary>
+/// 匿名探活用的精简分项：只有名字、状态、耗时。
+/// Detail 里是存储全路径、LLM 端点与模式、数据库错误消息——对运维排障有用，
+/// 对公网侦察者同样有用（Nginx 会把 /health 反代出去）。完整报告走 /api/health/report（仅管理员）。
+/// </summary>
+public record HealthComponentSummary(string Name, string Status, int LatencyMs);
+
+/// <summary>
 /// 健康检查报告。保留 Db 字段兼容旧版 { status, db } 响应；
 /// 新增 Checks 分项与整体健康等级，供 Docker/网关探活与运维排障。
 /// </summary>
 public record HealthReport(
-    string Status, string Db, DateTime CheckedAt, IReadOnlyList<HealthComponent> Checks);
+    string Status, string Db, DateTime CheckedAt, IReadOnlyList<HealthComponent> Checks)
+{
+    /// <summary>裁掉 Detail 的精简版。匿名 /health 只回它；纯函数便于测试锁定“绝不带 Detail”这条边界。</summary>
+    public HealthReportSummary ToSummary() => new(Status, Db, CheckedAt,
+        Checks.Select(c => new HealthComponentSummary(c.Name, c.Status, c.LatencyMs)).ToList());
+}
+
+/// <summary>匿名探活响应体：整体状态 + 各分项的状态，不含任何诊断细节。</summary>
+public record HealthReportSummary(
+    string Status, string Db, DateTime CheckedAt, IReadOnlyList<HealthComponentSummary> Checks);
 
 public interface IHealthProbe
 {
