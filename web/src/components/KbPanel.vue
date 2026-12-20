@@ -61,9 +61,12 @@
                 <span v-if="row.errorMessage" class="err">{{ row.errorMessage }}</span>
               </template>
             </el-table-column>
-            <el-table-column label="操作" min-width="260">
+            <el-table-column label="操作" min-width="320">
               <template #default="{ row }">
                 <el-button :icon="RefreshRight" size="small" :disabled="row.status !== 3" @click="retry(row)">重试</el-button>
+                <el-button v-if="row.status === 2 || row.status === 4" size="small" :type="row.status === 2 ? 'warning' : 'success'" plain @click="toggleDoc(row)">
+                  {{ row.status === 2 ? '下线' : '恢复' }}
+                </el-button>
                 <el-button :icon="Key" size="small" @click="openDocGrants(row)">授权</el-button>
                 <el-button :icon="Delete" size="small" type="danger" @click="removeDoc(row)">删除</el-button>
               </template>
@@ -276,6 +279,19 @@ async function retry(row) {
   loadDocs()
 }
 
+// 下线只把文档摘出检索范围，向量与文件都保留，恢复零成本——与删除区分开
+async function toggleDoc(row) {
+  const enabling = row.status === 4
+  await ElMessageBox.confirm(
+    enabling
+      ? `恢复文档「${row.fileName}」参与检索？`
+      : `下线文档「${row.fileName}」？下线后不再参与检索，向量保留，可随时恢复。`,
+    '确认', { type: 'warning' })
+  await api.docs.setEnabled(current.value.id, row.id, enabling)
+  ElMessage.success(enabling ? '已恢复' : '已下线')
+  loadDocs()
+}
+
 async function removeDoc(row) {
   await ElMessageBox.confirm(`删除文档「${row.fileName}」及其全部向量数据？`, '确认', { type: 'warning' })
   await api.docs.remove(current.value.id, row.id)
@@ -411,8 +427,8 @@ async function removeKb(row) {
 }
 
 const typeText = (t) => ({ 1: 'Word', 2: 'PDF', 3: 'Excel', 4: 'TXT', 5: 'MD' }[t] || t)
-const statusText = (s) => ({ 0: '待解析', 1: '解析中', 2: '已入库', 3: '失败' }[s] ?? s)
-const statusTag = (s) => ({ 0: 'info', 1: 'warning', 2: 'success', 3: 'danger' }[s] || 'info')
+const statusText = (s) => ({ 0: '待解析', 1: '解析中', 2: '已入库', 3: '失败', 4: '已下线' }[s] ?? s)
+const statusTag = (s) => ({ 0: 'info', 1: 'warning', 2: 'success', 3: 'danger', 4: 'warning' }[s] || 'info')
 
 onMounted(() => { load(); startPoll() })
 onBeforeUnmount(() => clearInterval(pollTimer))

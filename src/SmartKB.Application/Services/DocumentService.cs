@@ -20,6 +20,13 @@ public interface IDocumentService
     /// <summary>删除文档（含向量与台账清理；documentId 必须属于 kbId）</summary>
     Task DeleteAsync(long kbId, long documentId);
 
+    /// <summary>
+    /// 软下线：仅 Indexed 可停用。向量与原文件全部保留，不参与检索，恢复零成本。
+    /// 临时摘除一份文档（改版期间、待复核）不该以物理删除为代价——删了就要重新上传、
+    /// 重新解析、重新配授权。
+    /// </summary>
+    Task SetEnabledAsync(long kbId, long documentId, bool enabled, CancellationToken ct = default);
+
     /// <summary>文档级授权查询（仅 Manage 权限）</summary>
     Task<DocumentGrantsDto> GetGrantsAsync(long kbId, long documentId, CancellationToken ct = default);
 
@@ -144,6 +151,29 @@ public class DocumentService(
             if (File.Exists(doc.FilePath)) File.Delete(doc.FilePath);
         }
         catch (IOException) { /* 忽略：文件被占用等场景 */ }
+    }
+
+    public async Task SetEnabledAsync(long kbId, long documentId, bool enabled, CancellationToken ct = default)
+    {
+        await guard.AssertManageAsync(kbId);
+        var doc = await FindAsync(kbId, documentId);
+
+        // 状态校验写明目的：仅 Indexed 可停用——Parsing 中的文档停用了会被
+        // 入库流水线盖回 Indexed（状态流转以流水线为准）；Failed 文档本来就不参与检索。
+        if (enabled)
+        {
+            if (doc.Status != DocumentStatus.Disabled)
+                throw new BusinessRuleException("仅已下线的文档可恢复");
+            doc.Status = DocumentStatus.Indexed;
+        }
+        else
+        {
+            if (doc.Status != DocumentStatus.Indexed)
+                throw new BusinessRuleException("仅已入库的文档可下线");
+            doc.Status = DocumentStatus.Disabled;
+        }
+
+        await documents.SaveChangesAsync(ct);
     }
 
     public async Task<DocumentGrantsDto> GetGrantsAsync(

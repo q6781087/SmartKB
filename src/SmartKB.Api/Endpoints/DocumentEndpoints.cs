@@ -38,6 +38,8 @@ public static class DocumentEndpoints
             .RequireAuthorization(policy => policy.RequireRole(SystemRoles.Admin, SystemRoles.KbManager));
         group.MapDelete("/{documentId:long}", Delete)
             .RequireAuthorization(policy => policy.RequireRole(SystemRoles.Admin, SystemRoles.KbManager));
+        group.MapPut("/{documentId:long}/enabled", SetEnabled)
+            .RequireAuthorization(policy => policy.RequireRole(SystemRoles.Admin, SystemRoles.KbManager));
 
         group.MapGet("/{documentId:long}/grants", GetGrants);
         group.MapPut("/{documentId:long}/grants", SetGrants)
@@ -93,6 +95,15 @@ public static class DocumentEndpoints
     {
         await documents.DeleteAsync(kbId, documentId);
         return Results.Ok(new { message = "文档已删除" });
+    }
+
+    /// <summary>软下线/恢复（向量保留，检索范围随状态增减；服务层绑定归属与状态校验）</summary>
+    private static async Task<IResult> SetEnabled(
+        long kbId, long documentId, [FromBody] SetEnabledDto dto, IDocumentService documents,
+        CancellationToken ct)
+    {
+        await documents.SetEnabledAsync(kbId, documentId, dto.Enabled, ct);
+        return Results.Ok(new { message = dto.Enabled ? "文档已恢复" : "文档已下线" });
     }
 
     /// <summary>文档级授权查询（仅 Manage 权限；无记录 = 跟随库权限）</summary>
