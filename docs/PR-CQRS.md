@@ -36,6 +36,7 @@ HTTP 层保留 Minimal API、现有路由、请求与响应 DTO、角色策略�
 
 ### 对象级授权和事务
 
+- **工具启用配额**　创建、编辑或单独启用工具时，若目标状态为启用，[工具命令](../src/SmartKB.Application/Features/AgentTools/AgentToolCommands.cs) 先通过 [AgentToolStore](../src/SmartKB.Infrastructure/Persistence/ChatStore.cs) 获取全局配额的 PostgreSQL 事务级咨询锁。在锁内重新计数（排除当前工具）并保存，提交后才使缓存失效。超限仍返回 HTTP 400。停用和删除不占用启用配额锁。
 - **建库与授权**　[创建知识库](../src/SmartKB.Application/Features/KnowledgeBases/KnowledgeBaseCommands.cs) 与创建者的 Manage 授权一次保存。[授予权限](../src/SmartKB.Application/Features/Permissions/PermissionCommands.cs) 时先锁定目标库并验证 Manage，再查询授权主体和检查重复记录。撤权按授权记录的实际归属加锁，锁内再次核对归属。
 - **可见范围**　[权限查询](../src/SmartKB.Application/Features/Permissions/PermissionQueries.cs) 使用已认证身份，合并用户直接授权和角色授权。管理员返回 `null`，无授权用户返回空列表。文档列表继续按文档级白名单过滤。
 - **上传与删除**　[上传处理器](../src/SmartKB.Application/Features/Documents/UploadDocumentCommand.cs) 在复制文件之前和建档事务中分别验证管理权与库状态，失败时尝试清理文件。上传和重试在保存后入队。[删除处理器](../src/SmartKB.Application/Features/Documents/DocumentCommands.cs) 将分块、台账行、授权及文档记录放在同一事务内删除，提交后清理文件。文件系统和队列不参与数据库事务。

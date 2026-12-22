@@ -6,6 +6,7 @@ using SmartKB.Abstractions.Persistence;
 using SmartKB.Abstractions.Tools;
 using SmartKB.Application.Dtos;
 using SmartKB.Abstractions.Domain.Entities;
+using ITransactionScope = SmartKB.Abstractions.Persistence.ITransactionScope;
 
 namespace SmartKB.Application.Features.AgentTools;
 
@@ -20,11 +21,12 @@ public sealed class CreateAgentToolHandler(
 {
     public async ValueTask<AgentToolDto> HandleAsync(CreateAgentToolCommand request, CancellationToken ct)
     {
+        await using var tx = request.Tool.Enabled ? await tools.BeginQuotaWriteAsync(ct) : null;
         await tools.CheckUpsertAsync(null, request.Tool, configuration, ct);
         var entity = new AgentTool { CreatedAt = DateTime.UtcNow };
         AgentToolMapping.Apply(request.Tool, entity);
         tools.Add(entity);
-        await tools.SaveAndInvalidateAsync(registry, ct);
+        await tools.SaveAndInvalidateAsync(registry, ct, tx);
         return await tools.ReadDtoAsync(entity, ct);
     }
 }
@@ -35,10 +37,11 @@ public sealed class UpdateAgentToolHandler(
 {
     public async ValueTask<AgentToolDto> HandleAsync(UpdateAgentToolCommand request, CancellationToken ct)
     {
+        await using var tx = request.Tool.Enabled ? await tools.BeginQuotaWriteAsync(ct) : null;
         var entity = await tools.RequireAsync(request.Id, ct);
         await tools.CheckUpsertAsync(request.Id, request.Tool, configuration, ct);
         AgentToolMapping.Apply(request.Tool, entity);
-        await tools.SaveAndInvalidateAsync(registry, ct);
+        await tools.SaveAndInvalidateAsync(registry, ct, tx);
         return await tools.ReadDtoAsync(entity, ct);
     }
 }
@@ -48,11 +51,12 @@ public sealed class SetAgentToolEnabledHandler(IAgentToolStore tools, IAgentTool
 {
     public async ValueTask<AgentToolDto> HandleAsync(SetAgentToolEnabledCommand request, CancellationToken ct)
     {
+        await using var tx = request.Enabled ? await tools.BeginQuotaWriteAsync(ct) : null;
         var entity = await tools.RequireAsync(request.Id, ct);
         if (request.Enabled) await tools.CheckQuotaAsync(request.Id, ct);
         entity.Enabled = request.Enabled;
         entity.UpdatedAt = DateTime.UtcNow;
-        await tools.SaveAndInvalidateAsync(registry, ct);
+        await tools.SaveAndInvalidateAsync(registry, ct, tx);
         return await tools.ReadDtoAsync(entity, ct);
     }
 }
@@ -87,9 +91,10 @@ internal static class AgentToolWrites
     }
 
     internal static async Task SaveAndInvalidateAsync(this IAgentToolStore tools,
-        IAgentToolCacheInvalidator registry, CancellationToken ct)
+        IAgentToolCacheInvalidator registry, CancellationToken ct, ITransactionScope? tx = null)
     {
         await tools.SaveChangesAsync(ct);
+        if (tx is not null) await tx.CommitAsync(ct);
         registry.Invalidate();
     }
 }

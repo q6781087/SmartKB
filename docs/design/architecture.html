@@ -317,9 +317,9 @@ const VIEWS = {
     {label:"02   工具管理   /   9 个端点 · 以创建工具为例", items:[
       {id:"tool",label:"CreateAgentToolCommand",sub:"POST /api/agent-tools",c:"purple",file:"src/SmartKB.Application/Features/AgentTools/AgentToolCommands.cs",desc:"6 个命令负责新建、修改、删除、启停、试运行及覆盖授权。3 个查询读取列表、详情与授权。",tags:[]},
       {id:"validate",label:"校验工具定义",sub:"参数 JSON · 保留名称 · 目标库",c:"amber",file:"src/SmartKB.Application/Features/AgentTools/AgentToolValidators.cs",desc:"创建与修改复用 AgentToolUpsertDto 校验器。参数数组中遇到非对象元素会指出错误位置。",tags:[]},
-      {id:"quota",label:"检查业务限制",sub:"名称唯一 · 启用配额",c:"teal",file:"src/SmartKB.Application/Features/AgentTools/AgentToolCommands.cs",desc:"处理器按当前存储状态核验名称和配额。",tags:[]},
+      {id:"quota",label:"检查业务限制",sub:"名称唯一 · 启用配额",c:"teal",file:"src/SmartKB.Infrastructure/Persistence/ChatStore.cs",desc:"创建、编辑或单独启用工具时，若目标状态为启用，先取得全局配额的 PostgreSQL 事务级咨询锁。锁内统计其他已启用工具，超限返回 400。锁随事务提交或回滚释放。",tags:[]},
       {id:"toolstore",label:"保存工具",sub:"SaveChangesAsync",c:"green",file:"src/SmartKB.Application/Features/AgentTools/AgentToolCommands.cs",desc:"持久化工具定义和允许访问的库范围，凭据仅保存环境变量名。",tags:[]},
-      {id:"invalidate",label:"失效工具缓存",sub:"保存成功后通知注册表",c:"green",file:"src/SmartKB.Application/Features/AgentTools/AgentToolCommands.cs",desc:"工具注册表在后续读取时重新加载配置。试运行路径独立复核已保存配置。",tags:[]}
+      {id:"invalidate",label:"失效工具缓存",sub:"提交成功后通知注册表",c:"green",file:"src/SmartKB.Application/Features/AgentTools/AgentToolCommands.cs",desc:"工具注册表在后续读取时重新加载配置。试运行路径独立复核已保存配置。",tags:[]}
     ]},
     {label:"03   知识库与权限   /   4 + 3 个端点 · 建库和授权是两个独立用例", items:[
       {id:"create",label:"CreateKnowledgeBaseCommand",sub:"创建知识库",c:"purple",file:"src/SmartKB.Application/Features/KnowledgeBases/KnowledgeBaseCommands.cs",desc:"校验名称与字段定义后加入知识库和创建者授权记录。",tags:[]},
