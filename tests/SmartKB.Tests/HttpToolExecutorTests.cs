@@ -126,8 +126,10 @@ public class HttpToolExecutorTests
         Assert.EndsWith("year=", handler.Last.Url);   // 占位符替换为空值
     }
 
-    [Fact]
-    public async Task Query凭据从环境变量取值追加到查询串_且不回显()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public async Task Query凭据从环境变量取值追加到查询串_且不回显(string? authHeader)
     {
         const string env = "SMARTKB_TEST_TOOL_QUERY_TOKEN";
         const string secret = "q-secret-42";
@@ -135,7 +137,7 @@ public class HttpToolExecutorTests
         try
         {
             var (executor, handler) = New(_ => Json("{\"ok\":true}"));
-            var result = await executor.InvokeDetailedAsync(Def(authEnv: env, authQueryParam: "token"),
+            var result = await executor.InvokeDetailedAsync(Def(authHeader: authHeader, authEnv: env, authQueryParam: "token"),
                 Args(("device_no", "D-1")), TestContext.Current.CancellationToken);
 
             Assert.True(result.Success);
@@ -143,11 +145,25 @@ public class HttpToolExecutorTests
             Assert.Contains("/device/D-1", handler.Last.Url);        // path 参数走原位置
             Assert.DoesNotContain(secret, result.Output);            // 密钥绝不进返回文本
             Assert.DoesNotContain("Authorization", handler.Last.Headers); // query 凭据方式不带鉴权头
+            Assert.DoesNotContain(secret, handler.Last.Headers);
         }
         finally
         {
             Environment.SetEnvironmentVariable(env, null);
         }
+    }
+
+    [Fact]
+    public async Task Query凭据与未规范化的空白请求头同时配置_拒绝发送()
+    {
+        var (executor, handler) = New(_ => Json("{}"));
+        var definition = Def(authHeader: "  ", authEnv: "SMARTKB_TEST_TOOL_QUERY_TOKEN", authQueryParam: "token");
+        var result = await executor.InvokeDetailedAsync(definition,
+            Args(("device_no", "D-1")), TestContext.Current.CancellationToken);
+
+        Assert.False(result.Success);
+        Assert.Contains("鉴权方式二选一", result.Output);
+        Assert.Null(handler.Last);
     }
 
     [Fact]

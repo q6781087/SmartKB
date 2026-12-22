@@ -142,8 +142,8 @@ public class HttpToolExecutor(
 
             if (body is not null)
                 request.Content = new StringContent(body, Encoding.UTF8, "application/json");
-            if (authValue is not null)
-                request.Headers.TryAddWithoutValidation(definition.AuthHeaderName!, authValue);
+            if (authValue is not null && !string.IsNullOrWhiteSpace(definition.AuthHeaderName))
+                request.Headers.TryAddWithoutValidation(definition.AuthHeaderName, authValue);
 
             using var response = await client.SendAsync(request, cts.Token);
             var text = await ReadLimitedAsync(response.Content, definition.MaxResponseChars, cts.Token);
