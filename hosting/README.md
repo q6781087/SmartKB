@@ -53,11 +53,12 @@ JWT 和管理员密码未设置时会生成随机值并持久化到 AppHost 的�
 
 | API 路径 | 用途 |
 |---|---|
-| `/health` | 原有四分项诊断，保持响应格式与降级语义 |
+| `/health` | 匿名四分项摘要，隐藏诊断详情。`unhealthy` 返回 503，`degraded` 返回 200 |
+| `/api/health/report` | 管理员查看完整诊断报告，含存储路径与连通性错误详情 |
 | `/health/ready` | 就绪检查，数据库/文件存储故障返回 503，LLM 降级返回 200 |
 | `/alive` | 进程存活检查 |
 
-新增端点在 Development 环境或 `ServiceDefaults__ExposeHealthEndpoints=true` 时映射；AppHost 会显式启用。生产 Nginx 反代 `/api/`、`/hubs/`、`/v1/`、`/health` 四类路径，以及可选的 API 文档前缀 `/openapi/` 与 `/scalar`（API 端默认关闭，开启后需 Basic 鉴权）；`/health/ready` 与 `/alive` 这两个诊断端点仅在该条件下映射，默认不经前端对外暴露。
+`/health/ready` 与 `/alive` 在 Development 环境或 `ServiceDefaults__ExposeHealthEndpoints=true` 时映射；AppHost 会显式启用。生产 Nginx 反代 `/api/`、`/hubs/`、`/v1/`、`/health` 四类路径，以及可选的 API 文档前缀 `/openapi/` 与 `/scalar`（API 端默认关闭，开启后需 Basic 鉴权）；`/health/ready` 与 `/alive` 这两个诊断端点仅在该条件下映射，默认不经前端对外暴露。
 
 ## Docker Compose 发布
 

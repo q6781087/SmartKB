@@ -1,6 +1,7 @@
 import axios from 'axios'
 import { useAuthStore } from '../stores/auth'
 import router from '../router'
+import { buildDocumentUploadForm } from './documentUpload.js'
 
 const http = axios.create({ baseURL: '/api', timeout: 30000 })
 
@@ -69,15 +70,14 @@ export const api = {
   docs: {
     list: (kbId) => http.get(`/kbs/${kbId}/documents`),
     upload: (kbId, file, metadataJson) => {
-      const form = new FormData()
-      form.append('file', file)
-      if (metadataJson) form.append('metadataJson', metadataJson)
+      const form = buildDocumentUploadForm(file, metadataJson)
       return http.post(`/kbs/${kbId}/documents`, form, {
         headers: { 'Content-Type': 'multipart/form-data' },
         timeout: 120000
       })
     },
     retry: (kbId, id) => http.post(`/kbs/${kbId}/documents/${id}/retry`),
+    setEnabled: (kbId, id, enabled) => http.put(`/kbs/${kbId}/documents/${id}/enabled`, { enabled }),
     remove: (kbId, id) => http.delete(`/kbs/${kbId}/documents/${id}`),
     grants: (kbId, id) => http.get(`/kbs/${kbId}/documents/${id}/grants`),
     setGrants: (kbId, id, d) => http.put(`/kbs/${kbId}/documents/${id}/grants`, d)

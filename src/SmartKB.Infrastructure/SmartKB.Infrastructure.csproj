@@ -1,6 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <InternalsVisibleTo Include="SmartKB.Tests" />
     <ProjectReference Include="..\SmartKB.Abstractions\SmartKB.Abstractions.csproj" />
   </ItemGroup>
 

@@ -49,6 +49,9 @@ public record DocumentDto(long Id, long KbId, string FileName, DocumentType DocT
     DocumentStatus Status, string? ErrorMessage, DateTime CreatedAt, DateTime? IndexedAt,
     int ChunkCount);
 
+/// <summary>软下线/恢复请求</summary>
+public record SetEnabledDto(bool Enabled);
+
 // ---------- 授权 ----------
 
 public record GrantPermissionRequest(long KbId, long? UserId, long? RoleId, PermissionLevel Level);

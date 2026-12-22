@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Pgvector;
 using SmartKB.Abstractions.Persistence;
+using SmartKB.Abstractions.Domain.Enums;
 
 namespace SmartKB.Infrastructure.Persistence;
 
@@ -14,6 +15,37 @@ namespace SmartKB.Infrastructure.Persistence;
 public sealed class RetrievalStore(SmartKbDbContext db) : StoreBase(db), IRetrievalStore
 {
     public bool IsRelational => Db.Database.IsRelational();
+
+    /// <summary>
+    /// 检索只认已入库文档的分块。分块表里可能存在"死内容"：
+    /// 入库中途失败残留的半套分块、软下线（Disabled）文档的向量——文档状态说它不可用，
+    /// 检索就不能把它当答案。两条召回路径各自内联同一片段（SQL 模板是普通原始字符串，
+    /// 提成常量是为了测试能断言过滤条件没有被两条路径漏掉）。
+    /// </summary>
+    internal const string StatusFilterFragment = "\"Status\" = @idxStatus";
+
+    /// <summary>向量路召回 SQL</summary>
+    internal const string VectorSearchSql = """
+        SELECT "Id" FROM kb_chunks
+        WHERE {kbFilter} AND {docFilter} AND {aclFilter}
+          AND "DocumentId" IN (SELECT "Id" FROM kb_documents WHERE "Status" = @idxStatus)
+        ORDER BY "Embedding" <=> @qvec
+        LIMIT @take
+        """;
+
+    /// <summary>关键词路召回 SQL（表达式须与迁移里的 GIN 索引一致，见方法内注释）</summary>
+    internal const string KeywordSearchSqlTemplate = """
+        SELECT "Id" FROM kb_chunks
+        WHERE {kbFilter} AND {docFilter} AND {aclFilter}
+          AND "DocumentId" IN (SELECT "Id" FROM kb_documents WHERE "Status" = @idxStatus)
+          AND (
+            to_tsvector('simple'::regconfig, "Content") @@ websearch_to_tsquery('simple'::regconfig, @q)
+            {likeClauses}
+          )
+        ORDER BY ts_rank(to_tsvector('simple'::regconfig, "Content"),
+                         websearch_to_tsquery('simple'::regconfig, @q)) DESC, "Id"
+        LIMIT @take
+        """;
 
     public Task<List<ChunkContentRow>> ListChunkContentsAsync(
         IReadOnlyCollection<long> chunkIds, CancellationToken ct = default)
@@ -68,14 +100,8 @@ public sealed class RetrievalStore(SmartKbDbContext db) : StoreBase(db), IRetrie
             return Task.FromResult<List<long>>([]);
 
         var plan = BuildScopeSql(scope);
-        var sql = """
-            SELECT "Id" FROM kb_chunks
-            WHERE {kbFilter} AND {docFilter} AND {aclFilter}
-            ORDER BY "Embedding" <=> @qvec
-            LIMIT @take
-            """;
-
-        return ExecuteIdQueryAsync(sql, plan, take, [("qvec", new Vector(queryEmbedding))], ct);
+        return ExecuteIdQueryAsync(VectorSearchSql, plan, take,
+            [("qvec", new Vector(queryEmbedding)), ("idxStatus", (int)DocumentStatus.Indexed)], ct);
     }
 
     public Task<List<long>> SearchKeywordAsync(
@@ -87,26 +113,16 @@ public sealed class RetrievalStore(SmartKbDbContext db) : StoreBase(db), IRetrie
 
         // 表达式必须与迁移里的 GIN 索引完全一致，否则索引不命中、退化成全表 tsvector 计算：
         //   to_tsvector('simple'::regconfig, "Content")  （两参数 IMMUTABLE 版本）
-        var sql = """
-            SELECT "Id" FROM kb_chunks
-            WHERE {kbFilter} AND {docFilter} AND {aclFilter} AND (
-                to_tsvector('simple'::regconfig, "Content") @@ websearch_to_tsquery('simple'::regconfig, @q)
-                {likeClauses}
-            )
-            ORDER BY ts_rank(to_tsvector('simple'::regconfig, "Content"),
-                             websearch_to_tsquery('simple'::regconfig, @q)) DESC, "Id"
-            LIMIT @take
-            """;
-
         var clauses = new List<string>();
         for (var i = 0; i < keywords.Count; i++)
             clauses.Add($"OR \"Content\" ILIKE @kw{i}");
 
-        sql = sql.Replace("{likeClauses}", string.Join(" ", clauses));
+        var sql = KeywordSearchSqlTemplate.Replace("{likeClauses}", string.Join(" ", clauses));
 
         var extra = new List<(string Name, object Value)>
         {
-            ("q", question.Length > 512 ? question[..512] : question)
+            ("q", question.Length > 512 ? question[..512] : question),
+            ("idxStatus", (int)DocumentStatus.Indexed)
         };
         for (var i = 0; i < keywords.Count; i++)
             extra.Add(($"kw{i}", $"%{keywords[i]}%"));

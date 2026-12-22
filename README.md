@@ -45,7 +45,7 @@
 - AI 观测：每次问答落 token 用量、首字延迟（TTFT）、总耗时、工具调用、命中数
 - 检索评测：管理员可维护用例、运行评测并查看历史，通过 HitRate@K 和 MRR 比较检索效果
 - 操作审计：组级端点过滤器自动记录所有 `/api` 写操作（只记元数据，不记请求/响应体）
-- 分项健康检查：`GET /health` 四分项（database / pgvector / storage / llm），healthy / degraded / unhealthy 分级
+- 分项健康检查：`GET /health` 匿名摘要，`GET /api/health/report` 管理员诊断。四分项（database / pgvector / storage / llm），healthy / degraded / unhealthy 分级
 
 ## 技术栈
 
@@ -206,6 +206,7 @@ flowchart TB
         subgraph Storage["持久化存储"]
             Data[("pgdata<br/>数据库文件")]
             Files[("kbstorage<br/>上传文档")]
+            Logs[("kblogs<br/>API 文件日志")]
         end
     end
 
@@ -227,6 +228,7 @@ flowchart TB
     Web -->|"/api/ · /hubs/ · /v1/ · /health"| Api
     Api -->|"EF Core / Npgsql"| DB
     Api -->|"/app/storage"| Files
+    Api -->|"/app/logs"| Logs
     DB -->|"/var/lib/postgresql/data"| Data
     Migration -->|"迁移与初始化"| DB
 
@@ -256,7 +258,7 @@ flowchart TB
 
 - **网络入口**仅 `web` 映射宿主机端口，`WEB_PORT` 默认为 80。[Nginx](web/nginx.conf) 将请求转发至 `api:8080`，为 `/hubs/` 升级 WebSocket，为 `/v1/` 关闭代理缓冲以支持 SSE，并精确匹配 `/health`。OpenAI 网关和 API 文档默认关闭，启用文档后 `/openapi/` 与 `/scalar` 需要 Basic 鉴权。
 - **启动顺序**由 Compose 控制。数据库健康后运行迁移程序。API 同时等待数据库健康和迁移成功，迁移失败时不会启动。Web 仅等待 API 容器启动，服务是否就绪可通过 `/health` 确认。
-- **持久化存储**使用两个独立卷，`pgdata` 保存数据库文件，`kbstorage` 保存上传文档。
+- **持久化存储**使用三个独立卷，`pgdata` 保存数据库文件，`kbstorage` 保存上传文档，`kblogs` 保存 API 文件日志。
 - **模型与集成**中，对话与嵌入可独立选择本地或在线模型。OCR、重排、LDAP、HTTP 工具和 OTLP 导出按需配置。
 - **本地开发**由 [Aspire AppHost](hosting/SmartKB.AppHost/AppHost.cs) 编排数据库、迁移程序、API 和 Vite 开发服务器，保留先迁移再启动 API 的顺序。
 
@@ -280,6 +282,7 @@ SignalR Ask(sessionId, kbIds, question)
   → 队列（Memory / Database）→ BackgroundService 消费
   → 解析(可选 OCR) → 切分(600字+100 overlap) → Embedding(批 32)
   → kb_chunks 入库 + 状态 Indexed / Failed(可重试)；Excel 台账逐行入 kb_ledger_rows
+  → 已入库文档可下线（Disabled）并恢复。下线保留向量，向量和关键词检索只召回 Indexed 文档。
 ```
 
 ## 快速开始
@@ -448,7 +451,7 @@ Key 绑定真实服务账号（权限完全按该账号计算，**切勿绑 admi
 | 表 | 说明 |
 |---|---|
 | `kb_knowledge_bases` | 知识库，`field_schema`(jsonb) 定义客户自定义元数据字段（含 `filterable` 标记） |
-| `kb_documents` / `kb_chunks` | 文档（status: Uploaded/Parsing/Indexed/Failed）与分块（`embedding vector(1024)` + metadata jsonb） |
+| `kb_documents` / `kb_chunks` | 文档（status: Uploaded/Parsing/Indexed/Failed/Disabled）与分块（`embedding vector(1024)` + metadata jsonb） |
 | `kb_ledger_rows` | 台账结构化数据（`RowDataJson` text，每行一个 JSON 对象；查询时转 jsonb 取键） |
 | `kb_permissions` | 库级 ACL（user_id \| role_id 二选一，Read / Manage），KbId 外键级联删除 |
 | `kb_document_grants` | 文档级白名单（无记录 = 跟随库权限） |
@@ -487,14 +490,14 @@ Key 绑定真实服务账号（权限完全按该账号计算，**切勿绑 admi
 
 ## API 一览
 
-业务 API 使用 JWT Bearer（SignalR 走 query string `?access_token=`）；登录与健康检查允许匿名访问，OpenAI 网关支持专用 API Key 或已有 JWT。标注（admin）的仅管理员可用。
+业务 API 使用 JWT Bearer（SignalR 走 query string `?access_token=`）；登录与 `/health` 允许匿名访问，OpenAI 网关支持专用 API Key 或已有 JWT。标注（admin）的仅管理员可用。
 
 - `POST /api/auth/login` · `GET /api/auth/me` · `POST /api/auth/change-password`
 - `GET/POST /api/users` · `PUT /api/users/{id}` · `PUT /api/users/{id}/password` 重置密码（均为 admin）
 - `GET/POST /api/roles` · `DELETE /api/roles/{id}`（均为 admin）
 - `GET/POST /api/kbs` · `PUT/DELETE /api/kbs/{id}` 知识库 CRUD（非管理员仅见被授权库）
 - `GET /api/kbs/{kbId}/permissions` · `POST /api/kbs/permissions` · `DELETE /api/kbs/permissions/{permissionId}` 授权管理
-- `POST /api/kbs/{kbId}/documents`（multipart）上传 → 异步入库 · `GET` 列表 · `POST {id}/retry` · `DELETE {id}` · `GET/PUT {id}/grants` 文档级授权
+- `POST /api/kbs/{kbId}/documents`（multipart，文件字段 `file`，可选 JSON 字符串字段 `metadataJson`，旧字段 `metadata` 将被忽略）上传 → 异步入库 · `GET` 列表 · `POST {id}/retry` · `PUT {id}/enabled` 下线或恢复 · `DELETE {id}` · `GET/PUT {id}/grants` 文档级授权
 - `GET/POST /api/chats` · `DELETE /api/chats/{id}` · `GET /api/chats/{id}/messages` 会话与历史
 - `GET /api/ai-usage/summary|daily|recent`（admin）AI 观测
 - `GET/POST /api/eval/cases` · `DELETE /api/eval/cases/{id}` · `GET/POST /api/eval/runs`（admin）维护检索用例、查看历史或发起评测
@@ -504,7 +507,7 @@ Key 绑定真实服务账号（权限完全按该账号计算，**切勿绑 admi
 - `GET/POST /api/eval/cases` · `DELETE /api/eval/cases/{id}` · `POST/GET /api/eval/runs` · `POST/GET /api/eval/answer-runs`（均为 admin）评测用例、检索层评测与回答层评测（回答层每题最多两次模型调用）
 - `GET/POST /api/agent-tools` · `GET/PUT/DELETE /api/agent-tools/{id}` · `PATCH /api/agent-tools/{id}/enabled` · `POST /api/agent-tools/test` · `GET/PUT /api/agent-tools/{id}/grants`（admin）工具管理
 - `GET /v1/models` · `POST /v1/chat/completions` OpenAI 兼容网关（默认关闭）
-- `GET /health`（匿名）分项健康检查；`unhealthy` 503 / `degraded` 200
+- `GET /health`（匿名）仅返回分项状态摘要，`unhealthy` 503 / `degraded` 200。`GET /api/health/report`（admin）返回完整诊断信息。
 - `GET /openapi/v1.json` · `GET /scalar` API 文档（默认关闭；开启后需 Basic 鉴权，`/scalar` 302 到 `/scalar/`）
 
 **SignalR 协议**（`/hubs/chat?access_token=<JWT>`）：客户端调用 `Ask(sessionId, kbIds, question)`（sessionId 传 null 自动建会话，kbIds 传空数组检索全部有权限的库）；服务端事件 `session`（会话 ID，开始生成前推送）、`token`（增量文本）、`citations`（引用数组，按序号顺序）、`done`（`{sessionId, answer}`）、`error`。工具开启「人工确认」时，调用前服务端先推 `approval_request`（`{id, toolName, summary}`），客户端用 `Approve(requestId, approved)` 放行或拒绝；未响应、拒绝、断开一律不执行。复用 sessionId 会加载该会话历史；未正常完成的回答会写入占位消息。

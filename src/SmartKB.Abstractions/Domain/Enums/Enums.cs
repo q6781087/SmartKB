@@ -23,7 +23,14 @@ public enum DocumentStatus
     Indexed = 2,
 
     /// <summary>解析失败</summary>
-    Failed = 3
+    Failed = 3,
+
+    /// <summary>
+    /// 已下线（软停用）：向量与原文件保留，不参与检索，恢复零成本。
+    /// 与 Failed 的区别：Failed 是处理失败、内容不可信；Disabled 是内容没问题、
+    /// 管理员主动摘出检索范围（合同改版、文档过期等场景）。
+    /// </summary>
+    Disabled = 4
 }
 
 /// <summary>知识库授权级别</summary>

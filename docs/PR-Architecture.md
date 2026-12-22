@@ -1,19 +1,26 @@
-# refactor: 独立数据库迁移执行器，整合领域模型并规范项目依赖
+# refactor: 为 29 个管理端点引入 CQRS，整合领域模型并独立执行数据库迁移
 
-<!--
-提交前检查（仅供维护者使用）
-- 等待 https://github.com/q6781087/SmartKB/pull/3 合并，再以 q6781087/SmartKB 的最新 main 为目标。
-- 本稿核对范围为 a732d10..9a1e7c4，共 7 个实现与文档提交，不含本说明文件。
-- 若上游保留了原提交历史，核对合并基点和三点差异。若采用 squash 或 rebase 导致提交历史分叉，
-  以实际补丁为准，必要时只重放本次增量。确认 PR #3 的 CQRS、Aspire 升级和前端改动未重复出现。
-- 同步基线后重新验证，按实际结果更新下方验证记录，再提交审核。
--->
+## 变更概览
 
-## 变更目的
+在 [PR #3](https://github.com/q6781087/SmartKB/pull/3) 中整合管理端点重构与数据库部署调整。系统采用 **Clean Architecture + CQRS + 业务 REST API + AI/RAG + Aspire**。读写共用 PostgreSQL 与请求作用域内的数据库上下文，HandlerR 在进程内分发命令和查询。
 
-本次重构将数据库升级从 API 启动流程中移出，统一领域模型与共享契约的归属，并明确各项目的依赖方向。变更范围以 [PR #3](https://github.com/q6781087/SmartKB/pull/3) 的代码为起点，保留已有业务接口、授权规则和前端交互。
+> [!IMPORTANT]
+> **上传接口的元数据字段已更名。** 调用 `POST /api/kbs/{kbId}/documents` 时，文件字段仍为 `file`，可选 JSON 字符串请使用 `metadataJson`。仅传旧字段 `metadata` 时文件仍可上传，但元数据将按缺省值 `{}` 保存。仅上传文件的客户端无需调整。
 
 **部署方需要调整启动顺序。** 使用仓库内的 Aspire 或 Docker Compose 配置时，编排已包含迁移步骤。自行托管 API 的环境需要在每次部署前运行同版本的 `SmartKB.DbMigrator`，确认退出码为 0 后再启动 API。
+
+## 建议审查顺序
+
+1. 对照 [CQRS 用例清单](PR-CQRS.md) 与 [交互式架构图](design/architecture.html)，检查六个模块的 21 个命令和 8 个查询。工具 9 个端点、文档 7 个、知识库 4 个、权限 3 个、配置和模型各 3 个。另有 1 个内部权限查询，由 SignalR 与 OpenAI 兼容网关复用。
+2. 检查对象级授权、建库与授权原子提交、配置与重建任务一致性，以及文档保存后入队。认证、用户、角色、会话、审计、AI 用量与检索和回答评测继续使用应用服务。
+3. 检查迁移执行器、领域模型归属、依赖方向和 [部署手册](../deploy/部署文档.md)。重点核对旧库升级和迁移失败时的启动顺序。
+
+## 上游同步与审核修复
+
+- 保留上游回答评测、文档生命周期和健康检查变更。文档启停通过 `SetEnabledDocumentCommand` 校验管理权限与库归属。下线保留向量，向量与关键词检索仅召回已入库文档。入库失败会尝试清理残留分块。
+- 对应[维护者反馈](https://github.com/q6781087/SmartKB/pull/3#issuecomment-7933168547)，工具使用 Query 鉴权时只向查询串追加凭据。上传表单与 API 统一使用 `metadataJson`，回归覆盖新字段、旧字段和省略字段。
+- 匿名 `/health` 只返回摘要，管理员通过 `/api/health/report` 查看详情。Compose 为 API 增加健康检查和 `kblogs` 日志卷。
+- Aspire 升至 17.0.2。Scalar 与 OpenAPI 默认关闭，启用时需要 Basic 鉴权并重建 Nginx 前端镜像。统一对话和嵌入模型的 Local 选项、SmartKB 品牌标识、登录页布局与后台提示样式。
 
 ## 主要改动
 
@@ -39,13 +46,13 @@ PostgreSQL 就绪 → migrations（SmartKB.DbMigrator）→ 成功退出 → 启
 ### 3. 精简依赖与整理测试
 
 - 通过中央版本管理将 Infrastructure 的 EF Core 依赖统一至 `10.0.16`。精简重复的项目和 NuGet 引用，保留加密包安全版本固定、测试项目的 EF Core 显式引用以及迁移项目的设计时依赖隔离。
-- 将 `SmartKB.Tests` 中的 37 个测试类和 2 个辅助文件按功能分入 10 个目录。测试命名空间与目录一致，公共辅助代码放在 `Support`。
+- 将 `SmartKB.Tests` 按功能分目录，文档生命周期与健康摘要回归分别归入 `Documents` 和 `Observability`。测试命名空间与目录一致，公共辅助代码放在 `Support`。
 
 ## 兼容性与升级注意事项
 
 | 范围 | 影响及处理方式 |
 |---|---|
-| 现有数据库 | 本次重构未新增表结构迁移。13 条历史迁移及其设计器只移动路径，迁移 ID 不变。当前快照同步实体完整类型名，无需重建数据库。 |
+| 现有数据库 | 本次重构未新增表结构迁移。14 条历史迁移（含 `AddAnswerEval`）及其设计器归入 DbMigrator，迁移 ID 不变。当前快照同步实体完整类型名，无需重建数据库。 |
 | 自定义部署 | 先备份数据库，确保迁移程序和 API 连接到同一数据库。即使已由 DBA 执行 SQL，也需要运行迁移程序完成种子和配置初始化。 |
 | 配置与密钥 | 初始管理员密码仅注入迁移程序，JWT 和模型密钥仅注入 API。Compose 要求提供 `ADMIN_INITIAL_PASSWORD`，重复运行不会重置已有管理员密码或覆盖已保存的模型配置。 |
 | 外部 .NET 调用方 | 原先引用 `SmartKB.Domain.dll` 的项目需改为引用 `SmartKB.Abstractions`，更新为 `SmartKB.Abstractions.Domain.Entities` 和 `SmartKB.Abstractions.Domain.Enums` 后重新编译。 |
@@ -55,17 +62,20 @@ PostgreSQL 就绪 → migrations（SmartKB.DbMigrator）→ 成功退出 → 启
 
 ## 验证记录
 
-以下为分支开发阶段的验证结果。同步上游基线后需重新确认。
+本地以架构分支 `129bb2b` 和 CQRS 分支 `8e1c57d` 为合并基线，验证包含以下整合修正。相对上游 `c7df83b` 未新增数据库迁移。
 
-| 检查项 | 已验证结果 |
+| 检查项 | 结果 |
 |---|---|
-| 全量回归 | 常规测试 422 项、宿主项目测试 104 项，共 526 项通过，0 失败、0 跳过 |
-| 用例完整性 | 排除测试命名空间前缀差异后，422 项用例名称与参数逐项一致 |
-| 数据库升级 | 覆盖旧库升级、缺少初始密码后重试、并发执行、已有密码和模型配置保留、原文与 1024 维向量保留 |
-| EF Core | 识别全部 13 条历史迁移，模型无待迁移差异，幂等 SQL 生成成功 |
-| 部署 | Compose 配置校验与 DbMigrator 镜像构建通过 |
-| 项目依赖 | 10 个项目、17 条直接引用与白名单一致，静态图构建通过，未发现循环依赖 |
-| NuGet | 依赖治理阶段审计了直接与传递依赖，未发现已知漏洞 |
+| 全量回归 | 468 项业务测试、113 项接口与宿主测试、2 项前端表单测试，共 583 项通过，0 失败、0 跳过 |
+| 数据库升级 | 隔离 PostgreSQL 17 + pgvector。空库缺少初始密码时失败，补齐后重试成功，再次运行保留管理员密码。两个迁移进程并发升级 13 条迁移的旧库至第 14 条，保留原文、1024 维向量与已有模型设置，GIN 和 HNSW 索引存在 |
+| EF Core | 无待迁移模型差异。生成幂等 SQL，在升级后的库上连续执行两次，迁移记录保持 14 条 |
+| 部署 | Compose 配置校验、API 与 DbMigrator 镜像构建通过。验证匿名健康摘要与未登录访问管理员报告返回 401 |
+| 项目依赖 | 10 个项目的 17 条直接项目引用符合白名单，静态图构建通过，无循环依赖。针对 [GHSA-r5w3-c3gf-w53h](https://github.com/advisories/GHSA-r5w3-c3gf-w53h) 将宿主依赖链中的 YamlDotNet 固定至 18.1.2，NuGet 直接与传递依赖复审未发现已知漏洞 |
+| 前端 | 生产构建通过，pnpm audit 无已知漏洞，peer 检查通过 |
+
+宿主测试使用模拟模型服务，未调用真实厂商账号。数据库升级使用由历史迁移脚本构造的样本库。EF CLI 10.0.13 低于运行时 10.0.16，前端构建有分包体积提示。
+
+两个镜像首次均按仓库 Dockerfile 构建成功。更新宿主依赖后的复验中，微软镜像仓库超时，DbMigrator 复用了首次构建的本地运行层并重新发布应用。迁移与 API 探活再次通过。迁移容器提示缺少 `libgssapi_krb5.so.2`，本次验证使用 PostgreSQL 密码认证，未验证 Kerberos。
 
 ### 复验命令
 
@@ -79,6 +89,11 @@ dotnet package list --project SmartKB.slnx --vulnerable --include-transitive --n
 dotnet ef migrations list --no-connect --no-build --project src/SmartKB.DbMigrator
 dotnet ef migrations has-pending-model-changes --no-build --project src/SmartKB.DbMigrator
 dotnet ef migrations script --idempotent --no-build --project src/SmartKB.DbMigrator --output src/SmartKB.DbMigrator/obj/review.sql
+node --test web/tests/documentUpload.test.js
+pnpm -C web run build
+pnpm -C web peers check
+pnpm --registry=https://registry.npmjs.org -C web audit
+docker build -f src/SmartKB.Api/Dockerfile -t smartkb-api:review .
 docker compose --env-file deploy/.env.example -f deploy/docker-compose.yaml config --quiet
 docker build -f src/SmartKB.DbMigrator/Dockerfile -t smartkb-dbmigrator:review .
 ```

@@ -15,6 +15,8 @@
     <PackageVersion Include="Aspire.Hosting.PostgreSQL" Version="17.0.2" />
     <PackageVersion Include="Aspire.Hosting.Docker" Version="17.0.2" />
     <PackageVersion Include="Aspire.Hosting.Testing" Version="17.0.2" />
+    <!-- GHSA-r5w3-c3gf-w53h：修复 Aspire 宿主及宿主测试的传递依赖。 -->
+    <PackageVersion Include="YamlDotNet" Version="18.1.2" />
     <PackageVersion Include="BCrypt.Net-Next" Version="4.2.1" />
     <!-- CVE-2026-128145：10.0.0-10.0.15 受影响，固定到修复版本。 -->
     <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />

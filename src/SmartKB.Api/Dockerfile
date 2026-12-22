@@ -20,6 +20,10 @@ RUN dotnet publish src/SmartKB.Api -c Release -o /app/publish --no-restore
 
 # ---------- 运行阶段 ----------
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
+# 运行时镜像不带 curl/wget：容器 healthcheck 用它探 /health（unhealthy 返回 503，curl -f 置为失败）
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build /app/publish .
 
