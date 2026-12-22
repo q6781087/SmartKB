@@ -14,8 +14,9 @@ public class CitationNumberingTests
         new(id, DocumentId: id * 10, FileName: $"doc{id}.md", Seq: seq,
             Content: content ?? $"片段{id}的正文", Title: null, Score: 0.9f);
 
+    // 首次命中，按顺序编全局序号且全部累积。
     [Fact]
-    public void 首次命中_按顺序编全局序号且全部累积()
+    public void FirstHits_AssignGlobalNumbersInOrderAndAccumulateAll()
     {
         var acc = new CitationAccumulator();
 
@@ -25,8 +26,9 @@ public class CitationNumberingTests
         Assert.Equal([1L, 2L, 3L], acc.Citations.Select(c => c.ChunkId));
     }
 
+    // 跨调用重复命中，回填既有序号且不重复累积。
     [Fact]
-    public void 跨调用重复命中_回填既有序号且不重复累积()
+    public void RepeatedHits_ReuseNumbersAcrossCallsWithoutDuplicates()
     {
         var acc = new CitationAccumulator();
         acc.Add([Chunk(1), Chunk(2)]);
@@ -38,8 +40,9 @@ public class CitationNumberingTests
         Assert.Equal([1L, 2L, 3L], acc.Citations.Select(c => c.ChunkId)); // 不重复累积
     }
 
+    // 整批重复命中，返回值仍与入参等长。
     [Fact]
-    public void 整批重复命中_返回值仍与入参等长()
+    public void DuplicateBatch_ReturnsOneNumberPerInput()
     {
         var acc = new CitationAccumulator();
         acc.Add([Chunk(1)]);
@@ -51,8 +54,9 @@ public class CitationNumberingTests
         Assert.Single(acc.Citations);
     }
 
+    // 重复与新片段混合，序号不错位。
     [Fact]
-    public void 重复与新片段混合_序号不错位()
+    public void MixedHits_PreserveNumberAlignment()
     {
         var acc = new CitationAccumulator();
         acc.Add([Chunk(1), Chunk(2)]);
@@ -67,8 +71,9 @@ public class CitationNumberingTests
         Assert.Equal(4, indexes[2]);   // 新片段 4
     }
 
+    // 同一片段重复命中，保留首次摘要不被覆盖。
     [Fact]
-    public void 同一片段重复命中_保留首次摘要不被覆盖()
+    public void RepeatedChunk_PreservesFirstSummary()
     {
         var acc = new CitationAccumulator();
         acc.Add([Chunk(1, content: "首次命中的正文")]);
@@ -78,8 +83,9 @@ public class CitationNumberingTests
         Assert.Equal("首次命中的正文", Assert.Single(acc.Citations).Excerpt);
     }
 
+    // 摘要按码点截断，不切坏 emoji。
     [Fact]
-    public void 摘要按码点截断_不切坏emoji()
+    public void Summary_TruncatesByCodePointWithoutSplittingEmoji()
     {
         var acc = new CitationAccumulator();
         var content = string.Concat(Enumerable.Repeat("🧩", 250)); // 250 个码点，500 个 char
@@ -91,8 +97,9 @@ public class CitationNumberingTests
         Assert.Equal(400, excerpt.Length);   // 200 个代理对 = 400 个 char，未切半
     }
 
+    // 并发命中同一片段，只编一个号且各线程拿到的号一致。
     [Fact]
-    public async Task 并发命中同一片段_只编一个号且各线程拿到的号一致()
+    public async Task ConcurrentHits_AssignOneConsistentNumberPerChunk()
     {
         var acc = new CitationAccumulator();
         const int threads = 8;

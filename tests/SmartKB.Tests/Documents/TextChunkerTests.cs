@@ -6,8 +6,9 @@ namespace SmartKB.Tests.Documents;
 /// <summary>切分边界：超长文本必须切块、每块不超硬上限、无标点文本硬切不丢内容</summary>
 public class TextChunkerTests
 {
+    // 长文本切分后，每块均不超过长度上限。
     [Fact]
-    public void 长文本_切成多块_且每块不超硬上限()
+    public void LongText_SplitsIntoChunksWithinHardLimit()
     {
         var text = string.Concat(Enumerable.Repeat("这是合同第一条款的约定内容。", 120));
         var doc = new ParsedDocument { Blocks = [new ParsedBlock("第一章", text, null)] };
@@ -20,8 +21,9 @@ public class TextChunkerTests
         Assert.All(chunks, c => Assert.Equal("第一章", c.TitlePath));
     }
 
+    // 无标点超长文本，硬切且不丢内容。
     [Fact]
-    public void 无标点超长文本_硬切且不丢内容()
+    public void UnpunctuatedText_SplitsWithoutLosingContent()
     {
         var text = new string('甲', 1500);
         var doc = new ParsedDocument { Blocks = [new ParsedBlock("附件", text, null)] };
@@ -35,8 +37,9 @@ public class TextChunkerTests
         Assert.True(chunks.Sum(c => c.Text.Length) >= text.Length, "重叠切分后总长度应覆盖原文");
     }
 
+    // 中英混排，句界切分保留分隔符。
     [Fact]
-    public void 中英混排_句界切分保留分隔符()
+    public void MixedLanguageText_PreservesSentenceDelimiters()
     {
         var doc = new ParsedDocument
         {
@@ -51,8 +54,9 @@ public class TextChunkerTests
         Assert.Contains("第三句？", chunks[0].Text);
     }
 
+    // 同标题短块，合并且不超上限。
     [Fact]
-    public void 同标题短块_合并且不超上限()
+    public void ShortChunks_MergeWithinSameHeadingAndSizeLimit()
     {
         var doc = new ParsedDocument
         {

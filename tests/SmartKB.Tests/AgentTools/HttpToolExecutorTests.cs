@@ -69,8 +69,9 @@ public class HttpToolExecutorTests
     private static Dictionary<string, object?> Args(params (string Key, object? Value)[] pairs) =>
         pairs.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
 
+    // 参数被 URL 编码且主机不被改写。
     [Fact]
-    public async Task 参数被URL编码且主机不被改写()
+    public async Task UrlEncoding_PreservesTargetHost()
     {
         var (executor, handler) = New(_ => Json("{\"status\":\"运行\"}"));
         var result = await executor.InvokeDetailedAsync(Def(), Args(
@@ -83,8 +84,9 @@ public class HttpToolExecutorTests
         Assert.Contains("year=2025", handler.Last.Url);
     }
 
+    // 缺少必填参数直接返回可读错误且不发请求。
     [Fact]
-    public async Task 缺少必填参数直接返回可读错误且不发请求()
+    public async Task MissingRequiredArgument_ReturnsErrorWithoutSendingRequest()
     {
         var (executor, handler) = New(_ => Json("{}"));
         var result = await executor.InvokeDetailedAsync(Def(), Args(), TestContext.Current.CancellationToken);
@@ -95,8 +97,9 @@ public class HttpToolExecutorTests
         Assert.Null(handler.Last);
     }
 
+    // 类型不匹配时提示收到的值，并与缺少参数的错误区分。
     [Fact]
-    public async Task 类型不符与缺失分开说_且回显收到的值()
+    public async Task TypeMismatch_ReportsReceivedValueInsteadOfMissingArgument()
     {
         var (executor, handler) = New(_ => Json("{}"));
         var ps = new[] { new ToolParameter("device_no", "integer", "设备编号", true, "path"),
@@ -112,8 +115,9 @@ public class HttpToolExecutorTests
         Assert.Null(handler.Last);                    // 没发请求
     }
 
+    // 类型不符的非必填参数被忽略，不阻塞调用。
     [Fact]
-    public async Task 类型不符的非必填参数被忽略_不阻塞调用()
+    public async Task InvalidOptionalArgument_IsIgnoredWithoutBlockingExecution()
     {
         var (executor, handler) = New(_ => Json("{\"ok\":true}"));
         var ps = new[] { new ToolParameter("device_no", "string", "设备编号", true, "path"),
@@ -126,10 +130,11 @@ public class HttpToolExecutorTests
         Assert.EndsWith("year=", handler.Last.Url);   // 占位符替换为空值
     }
 
+    // Query 凭据从环境变量取值追加到查询串，且不回显。
     [Theory]
     [InlineData(null)]
     [InlineData("")]
-    public async Task Query凭据从环境变量取值追加到查询串_且不回显(string? authHeader)
+    public async Task QueryCredentials_UseEnvironmentSecretWithoutEchoingIt(string? authHeader)
     {
         const string env = "SMARTKB_TEST_TOOL_QUERY_TOKEN";
         const string secret = "q-secret-42";
@@ -153,8 +158,9 @@ public class HttpToolExecutorTests
         }
     }
 
+    // Query 凭据与未规范化的空白请求头同时配置，拒绝发送。
     [Fact]
-    public async Task Query凭据与未规范化的空白请求头同时配置_拒绝发送()
+    public async Task QueryCredentials_RejectUnnormalizedBlankHeaderBeforeSending()
     {
         var (executor, handler) = New(_ => Json("{}"));
         var definition = Def(authHeader: "  ", authEnv: "SMARTKB_TEST_TOOL_QUERY_TOKEN", authQueryParam: "token");
@@ -166,8 +172,9 @@ public class HttpToolExecutorTests
         Assert.Null(handler.Last);
     }
 
+    // Query 凭据的值经过 URL 编码。
     [Fact]
-    public async Task Query凭据的值经过URL编码()
+    public async Task QueryCredentials_EncodeSecretInUrl()
     {
         const string env = "SMARTKB_TEST_TOOL_QUERY_TOKEN2";
         Environment.SetEnvironmentVariable(env, "a b&c=d");
@@ -188,8 +195,9 @@ public class HttpToolExecutorTests
         }
     }
 
+    // Query 凭据环境变量缺失，明确报错且不发请求。
     [Fact]
-    public async Task Query凭据环境变量缺失_明确报错且不发请求()
+    public async Task MissingQuerySecret_ReturnsErrorWithoutSendingRequest()
     {
         var (executor, handler) = New(_ => Json("{}"));
         var result = await executor.InvokeDetailedAsync(Def(authEnv: "SMARTKB_MISSING_QUERY_TOKEN_XYZ", authQueryParam: "token"),
@@ -200,8 +208,9 @@ public class HttpToolExecutorTests
         Assert.Null(handler.Last);
     }
 
+    // 密钥取自环境变量，请求头正确，但绝不回显到结果。
     [Fact]
-    public async Task 密钥取自环境变量_请求头正确_但绝不回显到结果()
+    public async Task AuthHeader_UsesEnvironmentSecretWithoutEchoingIt()
     {
         const string env = "SMARTKB_TEST_TOOL_TOKEN";
         const string secret = "super-secret-42";
@@ -221,8 +230,9 @@ public class HttpToolExecutorTests
         }
     }
 
+    // 未配置环境变量时返回错误，不暴露异常堆栈。
     [Fact]
-    public async Task 环境变量未配置时失败且不抛堆栈()
+    public async Task MissingEnvironmentVariable_FailsWithoutExposingStackTrace()
     {
         const string env = "SMARTKB_TEST_MISSING_TOKEN";
         Environment.SetEnvironmentVariable(env, null);
@@ -234,8 +244,9 @@ public class HttpToolExecutorTests
         Assert.Null(handler.Last);
     }
 
+    // 响应按字符截断。
     [Fact]
-    public async Task 响应按字符截断()
+    public async Task Response_TruncatesByCharacterCount()
     {
         var (executor, _) = New(_ => Json(new string('x', 20000)));
         var result = await executor.InvokeDetailedAsync(Def(maxChars: 500), Args(("device_no", "D-1")), TestContext.Current.CancellationToken);
@@ -245,8 +256,9 @@ public class HttpToolExecutorTests
         Assert.True(result.Output.Length < 600);
     }
 
+    // 非文本内容与非 2xx 都降级为可读文本。
     [Fact]
-    public async Task 非文本内容与非2xx都降级为可读文本()
+    public async Task NonTextOrUnsuccessfulResponse_ReturnsReadableMessage()
     {
         var binary = new HttpResponseMessage(HttpStatusCode.OK)
         {
@@ -265,8 +277,9 @@ public class HttpToolExecutorTests
         Assert.Contains("500", r2.Output);
     }
 
+    // 重定向不跟随。
     [Fact]
-    public async Task 重定向不跟随()
+    public async Task Redirect_IsNotFollowed()
     {
         var resp = new HttpResponseMessage(HttpStatusCode.Found);
         resp.Headers.Location = new Uri("http://169.254.169.254/latest/meta-data");
@@ -277,8 +290,9 @@ public class HttpToolExecutorTests
         Assert.Contains("不跟随", result.Output);
     }
 
+    // 超时降级为文本，不影响主流程。
     [Fact]
-    public async Task 超时降级为文本_不影响主流程()
+    public async Task Timeout_ReturnsMessageWithoutInterruptingWorkflow()
     {
         var (executor, _) = New(_ => Json("{}"), TimeSpan.FromSeconds(5));
         var result = await executor.InvokeDetailedAsync(Def(timeout: 1), Args(("device_no", "D-1")), TestContext.Current.CancellationToken);
@@ -287,8 +301,9 @@ public class HttpToolExecutorTests
         Assert.Contains("超时", result.Output);
     }
 
+    // POST 请求体按 JSON 字面量替换。
     [Fact]
-    public async Task POST请求体按JSON字面量替换()
+    public async Task PostBody_SubstitutesJsonLiterals()
     {
         var def = Def(
             method: "POST",
@@ -330,8 +345,9 @@ public class HttpToolExecutorTests
         }
     }
 
+    // 动态函数的 Schema 来自配置，调用计数生效。
     [Fact]
-    public async Task 动态函数的Schema来自配置_调用计数生效()
+    public async Task DynamicFunction_UsesConfiguredSchemaAndTracksCalls()
     {
         var executor = new FakeExecutor("设备正常");
         var calls = 0;

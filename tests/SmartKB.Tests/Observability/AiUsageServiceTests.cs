@@ -28,8 +28,9 @@ public class AiUsageServiceTests
         CreatedAt = at
     };
 
+    // 按天聚合，同一天多条合并且各项统计正确。
     [Fact]
-    public async Task 按天聚合_同一天多条合并且各项统计正确()
+    public async Task DailyUsage_AggregatesMetricsForSameDay()
     {
         await using var db = TestDb.Create();
         // 用相对日期（前天），固定日期会随时间推移滑出 30 天窗口——测试在 12-09 就这么失败过；
@@ -53,8 +54,9 @@ public class AiUsageServiceTests
         Assert.Equal(2000d, d.AvgTotalMs);     // (1000+3000+2000)/3
     }
 
+    // 按天聚合，跨天分组且按日期升序。
     [Fact]
-    public async Task 按天聚合_跨天分组且按日期升序()
+    public async Task DailyUsage_GroupsByDayInAscendingOrder()
     {
         await using var db = TestDb.Create();
         var today = DateTime.UtcNow.Date;
@@ -74,8 +76,9 @@ public class AiUsageServiceTests
         Assert.Equal(1, result[1].Invocations);   // 今天
     }
 
+    // 按天聚合，超出 days 范围的记录不计入。
     [Fact]
-    public async Task 按天聚合_超出days范围的记录不计入()
+    public async Task DailyUsage_ExcludesRecordsOutsideRequestedRange()
     {
         await using var db = TestDb.Create();
         db.AiInvocationLogs.AddRange(
@@ -89,8 +92,9 @@ public class AiUsageServiceTests
         Assert.Equal(1, result[0].Invocations);
     }
 
+    // 按天聚合，全零 token 返回 null，空表返回空列表。
     [Fact]
-    public async Task 按天聚合_全零token返回null_空表返回空列表()
+    public async Task DailyUsage_HandlesZeroTokensAndEmptyTables()
     {
         await using var empty = TestDb.Create();
         Assert.Empty(await NewService(empty).GetDailyAsync(30));
@@ -104,8 +108,9 @@ public class AiUsageServiceTests
         Assert.Equal(0, d.Failures);
     }
 
+    // 落库后，汇总与最近明细都能读到。
     [Fact]
-    public async Task 落库后_汇总与最近明细都能读到()
+    public async Task SavedUsage_AppearsInSummaryAndRecentEntries()
     {
         await using var db = TestDb.Create();
         var svc = NewService(db);
@@ -131,8 +136,9 @@ public class AiUsageServiceTests
         Assert.Equal(1, recent.Count(x => !x.Success));
     }
 
+    // 按天聚合，PostgreSQL 方言下不再是不可翻译的表达式。
     [Fact]
-    public async Task 按天聚合_PostgreSQL方言下不再是不可翻译的表达式()
+    public async Task DailyUsage_TranslatesToPostgreSql()
     {
         // 不连真实库：用 Npgsql 方言跑「翻译阶段」，端口 1 必然连接失败。
         // 旧实现 GroupBy(new DateTime(年,月,日)) + 条件投影会在连接之前先抛

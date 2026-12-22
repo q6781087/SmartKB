@@ -28,8 +28,9 @@ public class ChatHistoryTests
         return (chat, session.Id);
     }
 
+    // 按时间顺序返回，默认最近 8 条。
     [Fact]
-    public async Task 按时间顺序返回_默认最近8条()
+    public async Task History_ReturnsLastEightMessagesInChronologicalOrderByDefault()
     {
         var (chat, sessionId) = await SetupAsync(turns: 6);
 
@@ -41,8 +42,9 @@ public class ChatHistoryTests
         Assert.Equal(ChatMessageRole.Assistant, history[1].Role);
     }
 
+    // 条数由调用方指定，不再写死。
     [Fact]
-    public async Task 条数由调用方指定_不再写死()
+    public async Task History_RespectsRequestedMessageCount()
     {
         var (chat, sessionId) = await SetupAsync(turns: 6);
 
@@ -51,8 +53,9 @@ public class ChatHistoryTests
         Assert.Equal(["问5", "答5", "问6", "答6"], history.Select(h => h.Content).ToList());
     }
 
+    // 失败轮次，问和答之间夹着占位回答，顺序仍然正确。
     [Fact]
-    public async Task 失败轮次_问和答之间夹着占位回答_顺序仍然正确()
+    public async Task FailedTurn_PreservesMessageOrderWithPlaceholderReply()
     {
         var db = TestDb.Create();
         var session = new ChatSession { UserId = 1 };
@@ -71,8 +74,9 @@ public class ChatHistoryTests
             history.Select(h => h.Role).ToList());
     }
 
+    // 以助手消息开头的截断结果，丢掉开头的助手消息。
     [Fact]
-    public async Task 以助手消息开头的截断结果_丢掉开头的助手消息()
+    public async Task TruncatedHistory_DropsLeadingAssistantMessage()
     {
         var db = TestDb.Create();
         var session = new ChatSession { UserId = 1 };
@@ -90,11 +94,12 @@ public class ChatHistoryTests
         Assert.Equal(["问2", "答2"], history.Select(h => h.Content).ToList());
     }
 
+    // 越界的条数，被限制在合理范围。
     [Theory]
     [InlineData(0)]
     [InlineData(-5)]
     [InlineData(9999)]
-    public async Task 越界的条数_被限制在合理范围(int take)
+    public async Task History_ClampsOutOfRangeCounts(int take)
     {
         var (chat, sessionId) = await SetupAsync(turns: 6);
 
@@ -108,8 +113,9 @@ public class ChatHistoryTests
 /// <summary>Excel 日期单元格入库时统一成 ISO 格式</summary>
 public class XlsxDateParsingTests
 {
+    // 日期单元格，输出 ISO 格式，不跟显示格式走。
     [Fact]
-    public async Task 日期单元格_输出ISO格式_不跟显示格式走()
+    public async Task DateCell_UsesIsoFormatRegardlessOfDisplayStyle()
     {
         var path = Path.Combine(Path.GetTempPath(), $"smartkb-date-{Guid.NewGuid():N}.xlsx");
         try
@@ -148,8 +154,9 @@ public class XlsxDateParsingTests
         }
     }
 
+    // 只有时间的单元格，只输出时间。
     [Fact]
-    public void 只有时间的单元格_只输出时间()
+    public void TimeCell_ReturnsOnlyTime()
     {
         using var workbook = new XLWorkbook();
         var sheet = workbook.Worksheets.Add("排班");
@@ -159,8 +166,9 @@ public class XlsxDateParsingTests
         Assert.Equal("14:05:00", XlsxDocumentParser.ReadCell(cell));
     }
 
+    // 文本单元格，原样去空白。
     [Fact]
-    public void 文本单元格_原样去空白()
+    public void TextCell_TrimsSurroundingWhitespace()
     {
         using var workbook = new XLWorkbook();
         var sheet = workbook.Worksheets.Add("s");
@@ -179,8 +187,9 @@ public class ContextSettingsTests
             p => System.Text.Json.JsonDocument.Parse(p.Json).RootElement.Clone(),
             StringComparer.OrdinalIgnoreCase);
 
+    // 覆盖的历史消息条数限制在 2 到 20 条之间。
     [Fact]
-    public void 历史条数_覆盖生效并夹到2到20之间()
+    public void HistorySize_ClampsOverridesBetweenTwoAndTwenty()
     {
         var s = SettingsService.Apply(RagDefaults.Instance, O(("rag.history_messages", "16")));
         Assert.Equal(16, s.HistoryMessages);
@@ -195,8 +204,9 @@ public class ContextSettingsTests
         Assert.Equal(8, bad.HistoryMessages); // 类型不符回退默认
     }
 
+    // 追问改写开关，默认开启，可关闭。
     [Fact]
-    public void 追问改写开关_默认开启_可关闭()
+    public void QueryRewriting_DefaultsToEnabledAndCanBeDisabled()
     {
         Assert.True(RagDefaults.Instance.QueryRewriteEnabled);
 
@@ -207,8 +217,9 @@ public class ContextSettingsTests
         Assert.True(bad.QueryRewriteEnabled); // bool 只认 true/false
     }
 
+    // 两项都在后台可配置清单里。
     [Fact]
-    public void 两项都在后台可配置清单里()
+    public void SettingsCatalog_IncludesHistorySizeAndQueryRewriting()
     {
         var keys = RagDefaults.Descriptors.Select(d => d.Key).ToList();
 
@@ -218,15 +229,17 @@ public class ContextSettingsTests
             d => Assert.Equal("retrieval", d.Group));
     }
 
+    // 默认值与生效值一致。
     [Fact]
-    public void 默认值与生效值一致()
+    public void DefaultSettings_MatchEffectiveValues()
     {
         Assert.Equal(8, SettingsService.DefaultValue("rag.history_messages", RagDefaults.Instance).GetInt32());
         Assert.True(SettingsService.DefaultValue("rag.query_rewrite_enabled", RagDefaults.Instance).GetBoolean());
     }
 
+    // 更新配置时拒绝超出范围的历史消息条数。
     [Fact]
-    public async Task 更新_越界的历史条数被拒绝()
+    public async Task SettingsUpdate_RejectsOutOfRangeHistorySize()
     {
         using var scope = new CqrsTestScope(isAdmin: true);
 

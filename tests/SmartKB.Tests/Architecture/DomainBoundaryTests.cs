@@ -6,8 +6,9 @@ namespace SmartKB.Tests.Architecture;
 
 public class DomainBoundaryTests
 {
+    // 实体和枚举随契约程序集发布，仅依赖基础库。
     [Fact]
-    public void 实体和枚举随契约程序集发布_仅依赖基础库()
+    public void DomainTypes_ShipWithContractsAndDependOnlyOnBaseLibraries()
     {
         var assembly = typeof(IStore).Assembly;
         Assert.Same(assembly, typeof(KnowledgeBase).Assembly);
@@ -16,8 +17,9 @@ public class DomainBoundaryTests
             Assert.StartsWith("System.", reference.Name));
     }
 
+    // 领域类型的成员签名不依赖同程序集的端口和配置契约。
     [Fact]
-    public void 领域类型的成员签名不依赖同程序集的端口和配置契约()
+    public void DomainSignatures_ExcludePortsAndConfigurationContracts()
     {
         const BindingFlags flags = BindingFlags.DeclaredOnly | BindingFlags.Instance |
                                    BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;

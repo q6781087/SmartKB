@@ -46,8 +46,9 @@ public class ToolApprovalTests
             throw new InvalidOperationException("推送失败");
     }
 
+    // 批准后才调用上游。
     [Fact]
-    public async Task 批准后才调用上游()
+    public async Task Approval_CallsUpstreamOnlyAfterConsent()
     {
         var executor = new CountingExecutor();
         var gate = new FixedGate(true);
@@ -60,8 +61,9 @@ public class ToolApprovalTests
         Assert.Equal("下发操作", gate.LastToolName);
     }
 
+    // 拒绝时不调用上游。
     [Fact]
-    public async Task 拒绝时不调用上游()
+    public async Task Rejection_SkipsUpstreamCall()
     {
         var executor = new CountingExecutor();
         var function = new ConfiguredHttpToolFunction(
@@ -73,8 +75,9 @@ public class ToolApprovalTests
         Assert.Equal(0, executor.Calls);
     }
 
+    // 审批环节出错也不调用上游。
     [Fact]
-    public async Task 审批环节出错也不调用上游()
+    public async Task ApprovalFailure_SkipsUpstreamCall()
     {
         var executor = new CountingExecutor();
         var function = new ConfiguredHttpToolFunction(
@@ -86,8 +89,9 @@ public class ToolApprovalTests
         Assert.Equal(0, executor.Calls);
     }
 
+    // 未要求确认的工具直接调用。
     [Fact]
-    public async Task 未要求确认的工具直接调用()
+    public async Task UnrestrictedTool_CallsUpstreamWithoutConfirmation()
     {
         var executor = new CountingExecutor();
         var gate = new FixedGate(false);
@@ -99,8 +103,9 @@ public class ToolApprovalTests
         Assert.Null(gate.LastSummary);
     }
 
+    // 需要人工确认但未配置审批门时拒绝调用。
     [Fact]
-    public async Task 需要确认但没有审批门_直接拒绝()
+    public async Task MissingGate_DeniesToolsRequiringApproval()
     {
         // 网关等无弹窗链路：approvalGate 为 null。需要确认的工具必须拒绝，不能静默放行
         var executor = new CountingExecutor();
@@ -112,8 +117,9 @@ public class ToolApprovalTests
         Assert.Equal(0, executor.Calls);
     }
 
+    // 审批摘要包含参数值。
     [Fact]
-    public async Task 审批摘要包含参数值()
+    public async Task ApprovalSummary_IncludesArgumentValues()
     {
         var gate = new FixedGate(true);
         var function = new ConfiguredHttpToolFunction(
@@ -126,8 +132,9 @@ public class ToolApprovalTests
         Assert.Contains("count=2", gate.LastSummary ?? "");
     }
 
+    // 超长摘要硬截断到 500 字符以内。
     [Fact]
-    public async Task 超长摘要硬截断到500字符以内()
+    public async Task ApprovalSummary_TruncatesTo500Characters()
     {
         // 审计表列是 varchar(500)：摘要超长会让落库悄悄失败，所以必须硬截断
         var gate = new FixedGate(true);
@@ -147,8 +154,9 @@ public class ToolApprovalTests
         Assert.EndsWith("…", summary);
     }
 
+    // 用户作出决定后，Broker 将结果返回给等待方。
     [Fact]
-    public async Task Broker_用户决定后等待方拿到结果()
+    public async Task Broker_ReturnsUserDecisionToWaiter()
     {
         var broker = new ApprovalBroker();
         var request = broker.Create("u-1", "下发操作", "device_no=M-03");
@@ -158,8 +166,9 @@ public class ToolApprovalTests
         Assert.True(await waiting);
     }
 
+    // 用户拒绝后，Broker 向等待方返回 false。
     [Fact]
-    public async Task Broker_拒绝时等待方拿到false()
+    public async Task Broker_ReturnsFalseOnRejection()
     {
         var broker = new ApprovalBroker();
         var request = broker.Create("u-1", "下发操作", "摘要");
@@ -170,8 +179,9 @@ public class ToolApprovalTests
         Assert.False(await waiting);
     }
 
+    // Broker 拒绝其他用户代为审批。
     [Fact]
-    public async Task Broker_别人不能替用户决定()
+    public async Task Broker_RejectsDecisionsFromOtherUsers()
     {
         var broker = new ApprovalBroker();
         var request = broker.Create("u-1", "下发操作", "摘要");
@@ -182,8 +192,9 @@ public class ToolApprovalTests
         Assert.True(await waiting);
     }
 
+    // 服务端断开后，Broker 使待处理请求失效。
     [Fact]
-    public async Task Broker_服务端断开后请求作废()
+    public async Task Broker_InvalidatesRequestsOnServerDisconnect()
     {
         var broker = new ApprovalBroker();
         var request = broker.Create("u-1", "下发操作", "摘要");
@@ -193,8 +204,9 @@ public class ToolApprovalTests
         Assert.False(await broker.WaitAsync(request.Id, CancellationToken.None));
     }
 
+    // Broker 将审批超时视为拒绝。
     [Fact]
-    public async Task Broker_超时按拒绝()
+    public async Task Broker_TreatsTimeoutAsRejection()
     {
         var broker = new ApprovalBroker(TimeSpan.FromMilliseconds(40));
         var request = broker.Create("u-1", "下发操作", "摘要");
@@ -202,8 +214,9 @@ public class ToolApprovalTests
         Assert.False(await broker.WaitAsync(request.Id, CancellationToken.None));
     }
 
+    // 审批门通知前端后等待用户决定。
     [Fact]
-    public async Task Gate_通知前端后等待用户决定()
+    public async Task Gate_NotifiesClientAndWaitsForDecision()
     {
         var broker = new ApprovalBroker();
         ToolApprovalRequest? seen = null;
@@ -220,8 +233,9 @@ public class ToolApprovalTests
         Assert.Contains("M-03", seen.Summary);
     }
 
+    // 问答结束时未处理的审批请求失效。
     [Fact]
-    public async Task Gate_问答结束后遗留请求作废()
+    public async Task Gate_InvalidatesPendingRequestsWhenChatEnds()
     {
         var broker = new ApprovalBroker();
         var notified = new TaskCompletionSource<ToolApprovalRequest>(
@@ -240,8 +254,9 @@ public class ToolApprovalTests
         Assert.False(await call);
     }
 
+    // 将工具实体映射为定义时保留审批标记。
     [Fact]
-    public void 实体到定义_保留审批标记()
+    public void EntityMapping_PreservesApprovalRequirement()
     {
         var entity = new AgentTool
         {

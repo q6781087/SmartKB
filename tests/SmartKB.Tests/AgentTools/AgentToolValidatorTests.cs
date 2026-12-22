@@ -22,56 +22,63 @@ public class AgentToolValidatorTests
             method, url, body, parameters ?? OneParam,
             TimeoutSeconds: 8, MaxResponseChars: 4000, AllowedHosts: hosts);
 
+    // 合法配置通过校验。
     [Fact]
-    public void 合法配置通过校验()
+    public void Validation_AcceptsValidDefinition()
     {
         AgentToolValidator.Validate(Def());
     }
 
+    // URL 查询串写死疑似凭据被拒。
     [Theory]
     [InlineData("https://erp.internal/api/device?token=abc123&no={device_no}")]
     [InlineData("https://erp.internal/api/device?no={device_no}&token={token}")]
     [InlineData("https://erp.internal/api/device?no={device_no}&apikey=xyz")]
     [InlineData("https://erp.internal/api/device?no={device_no}&password=hunter2")]
-    public void URL查询串写死疑似凭据被拒(string url)
+    public void QueryString_RejectsHardcodedCredentials(string url)
     {
         // 写死的值会明文进库；{token} 占位符形式则意味着凭据由模型提供——两种都不行
         var ex = Assert.Throws<ArgumentException>(() => AgentToolValidator.Validate(Def(url)));
         Assert.Contains("疑似凭据", ex.Message);
     }
 
+    // 业务查询参数与凭据相似名不误报。
     [Fact]
-    public void 业务查询参数与凭据相似名不误报()
+    public void QueryString_AllowsSimilarBusinessParameterNames()
     {
         // monkey 里含 key 的字样，但 [?&] 锚定了参数名边界，不应误报
         AgentToolValidator.Validate(Def("https://erp.internal/api/device/{device_no}?monkey=1&year=2025"));
     }
 
+    // 合法的 Query 凭据配置通过校验。
     [Fact]
-    public void 合法的Query凭据配置通过校验()
+    public void QueryCredentials_AcceptValidConfiguration()
     {
         var d = Def() with { AuthQueryParam = "token", AuthEnvVar = "ERP_API_TOKEN" };
         AgentToolValidator.Validate(d);
     }
 
+    // 请求头与 Query 凭据同时配置被拒。
     [Fact]
-    public void 请求头与Query凭据同时配置被拒()
+    public void Authentication_RejectsCombinedHeaderAndQueryCredentials()
     {
         var d = Def() with { AuthHeaderName = "Authorization", AuthEnvVar = "ERP_API_TOKEN", AuthQueryParam = "token" };
         var ex = Assert.Throws<ArgumentException>(() => AgentToolValidator.Validate(d));
         Assert.Contains("二选一", ex.Message);
     }
 
+    // Query 凭据参数与声明参数重名被拒。
     [Fact]
-    public void Query凭据参数与声明参数重名被拒()
+    public void QueryCredentials_RejectDeclaredParameterNameCollision()
     {
         var d = Def() with { AuthQueryParam = "device_no", AuthEnvVar = "ERP_API_TOKEN" };
         var ex = Assert.Throws<ArgumentException>(() => AgentToolValidator.Validate(d));
         Assert.Contains("不能由模型提供", ex.Message);
     }
 
+    // Query 凭据配置了但 URL 里手写了参数被拒。
     [Fact]
-    public void Query凭据配置了但URL里手写了参数被拒()
+    public void QueryCredentials_RejectParametersAlreadyInUrl()
     {
         // sig 不在凭据名单里（能走到这一步），但配置为凭据参数后 URL 里不能手写它
         var d = Def("https://erp.internal/api/device/{device_no}?sig=") with
@@ -80,49 +87,55 @@ public class AgentToolValidatorTests
         Assert.Contains("自动从环境变量取值追加", ex.Message);
     }
 
+    // Query 凭据缺环境变量名被拒。
     [Fact]
-    public void Query凭据缺环境变量名被拒()
+    public void QueryCredentials_RequireEnvironmentVariableName()
     {
         var d = Def() with { AuthQueryParam = "token" };
         var ex = Assert.Throws<ArgumentException>(() => AgentToolValidator.Validate(d));
         Assert.Contains("环境变量", ex.Message);
     }
 
+    // 工具名不合规范被拒。
     [Theory]
     [InlineData("query-device")]      // 含连字符
     [InlineData("1_tool")]            // 数字开头
     [InlineData("a")]                 // 太短
-    public void 工具名不合规范被拒(string name)
+    public void ToolName_RejectsInvalidFormat(string name)
     {
         var ex = Assert.Throws<ArgumentException>(() =>
             AgentToolValidator.Validate(Def() with { Name = name }));
         Assert.Contains("工具名", ex.Message);
     }
 
+    // 相对地址与非法 scheme 被拒。
     [Fact]
-    public void 相对地址与非法scheme被拒()
+    public void Url_RejectsRelativePathsAndInvalidSchemes()
     {
         Assert.Throws<ArgumentException>(() => AgentToolValidator.Validate(Def("/api/device/{device_no}")));
         Assert.Throws<ArgumentException>(() => AgentToolValidator.Validate(Def("file:///etc/passwd")));
     }
 
+    // URL 中 userinfo 被拒。
     [Fact]
-    public void URL中userinfo被拒()
+    public void Url_RejectsUserInfo()
     {
         Assert.Throws<ArgumentException>(() =>
             AgentToolValidator.Validate(Def("https://user:pwd@erp.internal/api/{device_no}")));
     }
 
+    // 未声明的占位符被拒。
     [Fact]
-    public void 未声明的占位符被拒()
+    public void Template_RejectsUndeclaredPlaceholders()
     {
         var ex = Assert.Throws<ArgumentException>(() =>
             AgentToolValidator.Validate(Def("https://erp.internal/api/{device_no}?region={region_code}")));
         Assert.Contains("region_code", ex.Message);
     }
 
+    // 声明了参数但模板没有占位符被拒。
     [Fact]
-    public void 声明了参数但模板没有占位符被拒()
+    public void Template_RejectsUnusedParameters()
     {
         // query 参数忘了写进 URL 模板：值会被静默丢弃，工具永远查错数据还不报错
         var ex = Assert.Throws<ArgumentException>(() =>
@@ -143,8 +156,9 @@ public class AgentToolValidatorTests
         Assert.Contains("deep", ex2.Message);
     }
 
+    // Coerce 对 integer 类型拒绝小数，对 number 类型保留小数。
     [Fact]
-    public void Coerce_integer拒绝小数_number保留小数()
+    public void Coercion_RejectsFractionsForIntegersAndPreservesNumbers()
     {
         Assert.Null(AgentToolValidator.Coerce(JsonSerializer.SerializeToElement(3.14), "integer"));
         Assert.Equal("3", AgentToolValidator.Coerce(JsonSerializer.SerializeToElement(3), "integer"));
@@ -153,8 +167,9 @@ public class AgentToolValidatorTests
         Assert.Equal("3.14", AgentToolValidator.Coerce("3.14", "number"));
     }
 
+    // 主机白名单外的地址被拒。
     [Fact]
-    public void 主机白名单外的地址被拒()
+    public void HostAllowlist_RejectsUnknownHosts()
     {
         // 同主机（含显式端口）通过
         AgentToolValidator.Validate(Def(hosts: ["erp.internal"]));
@@ -165,8 +180,9 @@ public class AgentToolValidatorTests
         Assert.Contains("白名单", blocked.Message);
     }
 
+    // 参数类型与位置白名单生效。
     [Fact]
-    public void 参数类型与位置白名单生效()
+    public void Parameters_EnforceAllowedTypesAndLocations()
     {
         var badType = Def() with
         {
@@ -181,8 +197,9 @@ public class AgentToolValidatorTests
         Assert.Contains("location", Assert.Throws<ArgumentException>(() => AgentToolValidator.Validate(badLocation)).Message);
     }
 
+    // GET 工具不允许 body 参数与请求体模板。
     [Fact]
-    public void GET工具不允许body参数与请求体模板()
+    public void GetRequest_RejectsBodyParametersAndTemplates()
     {
         var withBodyParam = Def() with
         {
@@ -193,8 +210,9 @@ public class AgentToolValidatorTests
             AgentToolValidator.Validate(Def(body: "{\"x\":{device_no}}")));
     }
 
+    // 鉴权头必须配环境变量名，且禁止改写 Host。
     [Fact]
-    public void 鉴权头必须配环境变量名_且禁止改写Host()
+    public void AuthHeader_RequiresEnvironmentVariableAndForbidsHostOverride()
     {
         var noEnv = Def() with { AuthHeaderName = "Authorization", AuthEnvVar = null };
         Assert.Contains("环境变量", Assert.Throws<ArgumentException>(() => AgentToolValidator.Validate(noEnv)).Message);
@@ -211,14 +229,16 @@ public class AgentToolValidatorTests
             Assert.Throws<ArgumentException>(() => AgentToolValidator.Validate(envOnly)).Message);
     }
 
+    // 超时范围钳制。
     [Theory]
     [InlineData(0)]
     [InlineData(31)]
-    public void 超时范围钳制(int seconds) =>
+    public void Timeout_EnforcesAllowedRange(int seconds) =>
         Assert.Throws<ArgumentException>(() => AgentToolValidator.Validate(Def() with { TimeoutSeconds = seconds }));
 
+    // Schema 来自配置且不泄露鉴权信息。
     [Fact]
-    public void Schema来自配置且不泄露鉴权信息()
+    public void Schema_UsesConfigurationWithoutExposingCredentials()
     {
         var schema = AgentToolValidator.BuildJsonSchema(Def() with
         {
@@ -237,8 +257,9 @@ public class AgentToolValidatorTests
         Assert.DoesNotContain("ERP_TOKEN", schema.GetRawText());
     }
 
+    // 参数值不改变目标主机，且被 URL 编码。
     [Fact]
-    public void 参数值不改变目标主机_且被URL编码()
+    public void ParameterValues_AreUrlEncodedWithoutChangingHost()
     {
         var values = new Dictionary<string, string>
         {
@@ -255,8 +276,9 @@ public class AgentToolValidatorTests
         Assert.EndsWith("year=", uri.Query); // 未提供的可选参数替换为空串
     }
 
+    // 请求体占位符替换为 JSON 字面量，字符串自动转义。
     [Fact]
-    public void 请求体占位符替换为JSON字面量_字符串自动转义()
+    public void BodyTemplate_InsertsJsonLiteralsAndEscapesStrings()
     {
         var def = Def(
             "https://erp.internal/api/query",
@@ -276,21 +298,23 @@ public class AgentToolValidatorTests
         Assert.True(doc.RootElement.GetProperty("deep").GetBoolean());
     }
 
+    // 参数数组中的非对象返回具体位置。
     [Theory]
     [InlineData("1")]
     [InlineData("null")]
     [InlineData("false")]
     [InlineData("[]")]
     [InlineData("\"text\"")]
-    public void 参数数组中的非对象返回具体位置(string item)
+    public void ParameterArray_ReportsIndexOfNonObjectEntry(string item)
     {
         var error = Assert.Throws<ArgumentException>(() =>
             AgentToolValidator.ParseParameters("[{\"name\":\"valid\"}," + item + "]"));
         Assert.Equal("参数定义第 2 项必须是 JSON 对象", error.Message);
     }
 
+    // 参数 DSL 解析与白名单主机解析。
     [Fact]
-    public void 参数DSL解析与白名单主机解析()
+    public void Parsing_ReadsParameterDefinitionsAndAllowedHosts()
     {
         var ps = AgentToolValidator.ParseParameters(
             "[{\"name\":\"a\",\"type\":\"integer\",\"required\":true,\"location\":\"query\",\"description\":\"年份\"}]");

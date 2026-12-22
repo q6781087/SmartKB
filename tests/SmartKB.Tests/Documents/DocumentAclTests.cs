@@ -44,8 +44,9 @@ public class DocumentAclTests
         return db;
     }
 
+    // 文档列表，只读用户看不到未授权的受限文档，管理员全量。
     [Fact]
-    public async Task 文档列表_只读用户看不到未授权的受限文档_管理员全量()
+    public async Task DocumentList_HidesRestrictedDocumentsFromReadersButNotAdmins()
     {
         await using var db = await SeedAsync();
         var ct = TestContext.Current.CancellationToken;
@@ -63,8 +64,9 @@ public class DocumentAclTests
         Assert.Equal(4, seenAdmin.Count);
     }
 
+    // 文档授权支持全量覆盖，拒绝不存在的授权对象和其他库的文档。
     [Fact]
-    public async Task 授权管理_全量覆盖_悬空目标被拒绝_跨库文档被拒绝()
+    public async Task ReplaceGrants_RejectsMissingTargetsAndCrossBaseDocuments()
     {
         await using var db = await SeedAsync();
         var ct = TestContext.Current.CancellationToken;
@@ -88,8 +90,9 @@ public class DocumentAclTests
         Assert.Empty(cleared.RoleIds);
     }
 
+    // 角色授予管理权后可读写白名单，撤销后优先拒绝未授权请求。
     [Fact]
-    public async Task 角色授予管理权后可读写白名单_撤销后优先拒绝未授权请求()
+    public async Task RoleManagementGrant_AllowsAclChangesUntilRevoked()
     {
         await using var db = await SeedAsync();
         var ct = TestContext.Current.CancellationToken;

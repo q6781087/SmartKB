@@ -29,8 +29,9 @@ namespace SmartKB.Hosting.Tests;
 [Trait("Category", "Hosting")]
 public class ModelManagementHostingTests(AppHostFixture fixture)
 {
+    // 旧库升级补齐模型配置，保留页面值与已有向量，重复启动不覆盖。
     [Fact]
-    public async Task 旧库升级补齐模型配置_保留页面值与已有向量_重复启动不覆盖()
+    public async Task ModelUpgrade_FillsMissingSettingsAndPreservesExistingValuesAndVectors()
     {
         var ct = TestContext.Current.CancellationToken;
         var connectionString = await fixture.App.GetConnectionStringAsync("smartkb", ct);
@@ -99,8 +100,9 @@ public class ModelManagementHostingTests(AppHostFixture fixture)
         }
     }
 
+    // 首次启动导入旧模型参数，后续不再暴露这七个参数，访问模型接口需要登录。
     [Fact]
-    public async Task 不再暴露七个模型参数_旧参数首次导入_模型接口需要登录()
+    public async Task ModelParameters_ImportLegacyValuesOnceAndRequireAuthenticatedAccess()
     {
         var model = fixture.App.Services.GetRequiredService<DistributedApplicationModel>();
         var parameters = model.Resources.OfType<ParameterResource>().Select(r => r.Name).ToArray();
@@ -123,8 +125,9 @@ public class ModelManagementHostingTests(AppHostFixture fixture)
         Assert.False(await db.Settings.AnyAsync(s => s.Key.Contains("api_key"), ct));
     }
 
+    // 在 PostgreSQL 上验证重建失败时保留旧向量，重试后原子切换并保留引用与授权。
     [Fact]
-    public async Task PostgreSQL真实重建_失败保留旧向量_重试原子切换且保留引用与授权()
+    public async Task EmbeddingRebuild_PreservesVectorsOnFailureAndSwitchesAtomicallyOnRetry()
     {
         var ct = TestContext.Current.CancellationToken;
         var mockBuilder = WebApplication.CreateSlimBuilder();

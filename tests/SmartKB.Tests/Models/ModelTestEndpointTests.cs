@@ -22,10 +22,11 @@ public class ModelTestEndpointTests
         return await handler.HandleAsync(new TestModelConnectionCommand(input), ct);
     }
 
+    // 缺少各自密钥时独立报错，不发起任何模型调用。
     [Theory]
     [InlineData("chat", "对话")]
     [InlineData("embedding", "嵌入")]
-    public async Task 缺少各自密钥时独立报错_不发起任何模型调用(string kind, string label)
+    public async Task MissingKeys_ReportIndependentErrorsWithoutModelCalls(string kind, string label)
     {
         var factory = new Factory(_ => throw new InvalidOperationException("不应调用"));
         var result = await ProbeAsync(factory, Request(kind, "Online"), Ct);
@@ -37,8 +38,9 @@ public class ModelTestEndpointTests
         Assert.Equal(0, factory.Calls);
     }
 
+    // 对话配置不可用不影响嵌入测试，只使用嵌入密钥。
     [Fact]
-    public async Task 对话配置不可用不影响嵌入测试_只使用嵌入密钥()
+    public async Task EmbeddingTest_UsesOnlyEmbeddingKeyWhenChatIsUnavailable()
     {
         string? key = null;
         var factory = new Factory(req =>
@@ -58,6 +60,7 @@ public class ModelTestEndpointTests
         Assert.DoesNotContain("embedding-only-secret", JsonSerializer.Serialize(result));
     }
 
+    // 服务错误按类别返回，不回显原始异常或密钥。
     [Theory]
     [InlineData(401, "authentication_failed")]
     [InlineData(403, "authentication_failed")]
@@ -68,7 +71,7 @@ public class ModelTestEndpointTests
     [InlineData(503, "service_unavailable")]
     [InlineData(418, "http_error")]
     [InlineData(0, "connection_failed")]
-    public async Task 服务错误按类别返回_不回显原始异常或密钥(int status, string code)
+    public async Task ServiceErrors_AreClassifiedWithoutExposingExceptionsOrKeys(int status, string code)
     {
         var factory = new Factory(_ => throw new HttpRequestException("private-error-secret", null,
             status == 0 ? null : (HttpStatusCode)status));
@@ -79,8 +82,9 @@ public class ModelTestEndpointTests
         Assert.DoesNotContain("private-error-secret", result.Message);
     }
 
+    // 远程 401 返回测试失败，不是本机登录失效，不回显响应正文。
     [Fact]
-    public async Task 远程401返回测试失败_不是本机登录失效_不回显响应正文()
+    public async Task Upstream401_ReportsTestFailureWithoutInvalidatingLoginOrExposingBody()
     {
         var factory = new Factory(_ => new(HttpStatusCode.Unauthorized)
         {
@@ -91,8 +95,9 @@ public class ModelTestEndpointTests
         Assert.DoesNotContain("upstream-private-secret", result.Message);
     }
 
+    // 超时有独立原因，不会与维度错误混淆。
     [Fact]
-    public async Task 超时有独立原因_不会与维度错误混淆()
+    public async Task Timeout_ReportsDistinctReasonFromDimensionMismatch()
     {
         var factory = new Factory(_ => throw new TaskCanceledException("private-timeout"));
         var result = await ProbeAsync(factory, Request(), Ct);
@@ -101,8 +106,9 @@ public class ModelTestEndpointTests
         Assert.DoesNotContain("维度", result.Message);
     }
 
+    // 向量维度不符给出 1024 维原因。
     [Fact]
-    public async Task 向量维度不符给出1024维原因()
+    public async Task DimensionMismatch_ReportsExpected1024Dimensions()
     {
         var result = await ProbeAsync(new Factory(_ => GoodEmbedding(768)), Request(), Ct);
         Assert.False(result.Success);
@@ -111,12 +117,13 @@ public class ModelTestEndpointTests
         Assert.DoesNotContain("对话", result.Message);
     }
 
+    // 非法响应返回分类错误，不返回原始内容。
     [Theory]
     [InlineData("null")]
     [InlineData("{\"data\":null}")]
     [InlineData("{\"data\":[]}")]
     [InlineData("not-json")]
-    public async Task 非法响应返回分类错误_不返回原始内容(string payload)
+    public async Task MalformedResponse_ReturnsClassifiedErrorWithoutRawContent(string payload)
     {
         var factory = new Factory(_ => new(HttpStatusCode.OK) { Content = new StringContent(payload) });
         var result = await ProbeAsync(factory, Request(), Ct);
@@ -124,8 +131,9 @@ public class ModelTestEndpointTests
         Assert.Equal("invalid_response", result.Code);
     }
 
+    // 表单维度校验失败属于嵌入配置错误，没有网络请求。
     [Fact]
-    public async Task 表单维度校验失败属于嵌入配置错误_没有网络请求()
+    public async Task InvalidFormDimensions_ReportConfigurationErrorWithoutNetworkCall()
     {
         var factory = new Factory(_ => throw new InvalidOperationException("不应调用"));
         var result = await ProbeAsync(factory, Request(dims: 768), Ct);
@@ -134,8 +142,9 @@ public class ModelTestEndpointTests
         Assert.Equal(0, factory.Calls);
     }
 
+    // 测试被客户端取消时继续传播取消。
     [Fact]
-    public async Task 测试被客户端取消时继续传播取消()
+    public async Task ClientCancellation_PropagatesToCaller()
     {
         var factory = new Factory(_ => GoodEmbedding());
         using var cancelled = CancellationTokenSource.CreateLinkedTokenSource(Ct);

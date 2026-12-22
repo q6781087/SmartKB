@@ -60,8 +60,9 @@ public class FoundryEmbeddingTests
         data = new[] { new { index = 0, embedding = Enumerable.Repeat(0.1f, 1024).ToArray() } }
     });
 
+    // 本地模式调用 embeddings 端点，按 index 还原顺序，无需配置 API Key。
     [Fact]
-    public async Task 本地模式_走embeddings端点_按index归位_无需ApiKey()
+    public async Task LocalEmbeddings_RestoreIndexOrderWithoutRequiringApiKey()
     {
         var handler = new RecordingHandler(ValidResponse);
         var provider = new OpenAiEmbeddingProvider(
@@ -78,8 +79,9 @@ public class FoundryEmbeddingTests
         Assert.Contains("\"dimensions\":1024", handler.LastBody!);
     }
 
+    // 本地模式，配置了 ApiKey 时作为 Bearer 发出。
     [Fact]
-    public async Task 本地模式_配置了ApiKey时作为Bearer发出()
+    public async Task LocalEmbeddings_SendConfiguredApiKeyAsBearer()
     {
         var handler = new RecordingHandler(SingleResponse);
         var provider = new OpenAiEmbeddingProvider(
@@ -91,8 +93,9 @@ public class FoundryEmbeddingTests
         Assert.Equal("local-placeholder", handler.LastRequest.Headers.Authorization.Parameter);
     }
 
+    // 在线模式，必须带 ApiKey，且发出 Bearer。
     [Fact]
-    public async Task 在线模式_必须带ApiKey_且发出Bearer()
+    public async Task OnlineEmbeddings_RequireApiKeyAndSendBearer()
     {
         var missing = new OpenAiEmbeddingProvider(
             new FakeFactory(new HttpClient(new RecordingHandler(ValidResponse))),
@@ -110,8 +113,9 @@ public class FoundryEmbeddingTests
         Assert.Equal("sk-cloud", handler.LastRequest.Headers.Authorization.Parameter);
     }
 
+    // 裸地址自动补 v1，兼容 Ollama 默认端口。
     [Fact]
-    public async Task 裸地址自动补v1_兼容Ollama默认端口()
+    public async Task BareEndpoint_AppendsV1ForDefaultOllamaPort()
     {
         var handler = new RecordingHandler(SingleResponse);
         var options = Options();
@@ -125,8 +129,9 @@ public class FoundryEmbeddingTests
         Assert.Contains("bge-m3", handler.LastBody!);
     }
 
+    // 返回数量不符时抛错。
     [Fact]
-    public async Task 返回数量不符时抛错()
+    public async Task EmbeddingResponse_RejectsUnexpectedResultCount()
     {
         var handler = new RecordingHandler("""{"data":[{"index":0,"embedding":[0.1]}]}""");
         var provider = new OpenAiEmbeddingProvider(

@@ -49,8 +49,9 @@ public class DocumentLifecycleTests
         return db;
     }
 
+    // 已入库文档，停用成功，向量保留。
     [Fact]
-    public async Task 已入库文档_停用成功_向量保留()
+    public async Task DisableIndexedDocument_PreservesVectors()
     {
         await using var db = await SeedAsync(DocumentStatus.Indexed);
         var ct = TestContext.Current.CancellationToken;
@@ -64,8 +65,9 @@ public class DocumentLifecycleTests
         Assert.Equal(1, await db.Chunks.CountAsync(ct));
     }
 
+    // 已下线文档，恢复成功，状态回到已入库。
     [Fact]
-    public async Task 已下线文档_恢复成功_状态回到已入库()
+    public async Task RestoreDisabledDocument_ReturnsToIndexedState()
     {
         await using var db = await SeedAsync(DocumentStatus.Disabled);
         var ct = TestContext.Current.CancellationToken;
@@ -77,8 +79,9 @@ public class DocumentLifecycleTests
         Assert.Equal(DocumentStatus.Indexed, doc.Status);
     }
 
+    // 仅已入库可停用，解析中或失败状态被拒。
     [Fact]
-    public async Task 仅已入库可停用_解析中或失败状态被拒()
+    public async Task DisableDocument_RejectsNonIndexedStates()
     {
         await using var db = await SeedAsync(DocumentStatus.Failed);
         var ct = TestContext.Current.CancellationToken;
@@ -93,8 +96,9 @@ public class DocumentLifecycleTests
         Assert.Equal(DocumentStatus.Failed, doc.Status);
     }
 
+    // 仅已下线可恢复，已入库文档直接恢复被拒。
     [Fact]
-    public async Task 仅已下线可恢复_已入库文档直接恢复被拒()
+    public async Task RestoreDocument_RequiresDisabledState()
     {
         await using var db = await SeedAsync(DocumentStatus.Indexed);
         var ct = TestContext.Current.CancellationToken;
@@ -105,8 +109,9 @@ public class DocumentLifecycleTests
         Assert.Contains("仅已下线", ex.Message);
     }
 
+    // 跨库停用，被归属校验拒绝。
     [Fact]
-    public async Task 跨库停用_被归属校验拒绝()
+    public async Task DisableDocument_RejectsCrossBaseAccess()
     {
         await using var db = await SeedAsync(DocumentStatus.Indexed);
         var ct = TestContext.Current.CancellationToken;
@@ -117,8 +122,9 @@ public class DocumentLifecycleTests
         Assert.Contains("不属于该知识库", ex.Message);
     }
 
+    // 无管理权限，不能停用。
     [Fact]
-    public async Task 无管理权限_不能停用()
+    public async Task DisableDocument_RequiresManagementPermission()
     {
         await using var db = await SeedAsync(DocumentStatus.Indexed);
         var ct = TestContext.Current.CancellationToken;
@@ -163,8 +169,9 @@ public class IngestionFailureTests
         new ConfigurationBuilder().Build(),
         NullLogger<DocumentIngestionService>.Instance);
 
+    // 解析失败，状态 Failed，库中无分块。
     [Fact]
-    public async Task 解析失败_状态Failed_库中无分块()
+    public async Task ParsingFailure_MarksDocumentFailedAndLeavesNoChunks()
     {
         var db = await SetupDbAsync();
         await using var scope = db;
@@ -178,8 +185,9 @@ public class IngestionFailureTests
         Assert.Equal(0, await db.Chunks.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
+    // 第二批向量化失败后清理第一批已写入的分块。
     [Fact]
-    public async Task 向量化第二批失败_已写入的第一批被清掉_不留半套()
+    public async Task EmbeddingBatchFailure_RemovesPreviouslySavedChunks()
     {
         // 40 个块 → 两批（每批 32）：第二批失败时第一批已落库，不清理就是半套内容参与检索
         var db = await SetupDbAsync();
@@ -196,8 +204,9 @@ public class IngestionFailureTests
         Assert.Equal(0, await db.Chunks.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
+    // 入库成功，分块落库，状态 Indexed。
     [Fact]
-    public async Task 入库成功_分块落库_状态Indexed()
+    public async Task SuccessfulIngestion_PersistsChunksAndMarksDocumentIndexed()
     {
         var db = await SetupDbAsync(status: DocumentStatus.Uploaded);
         await using var scope = db;
@@ -275,15 +284,17 @@ public class IngestionFailureTests
 /// </summary>
 public class RetrievalStoreSqlTests
 {
+    // 向量路与关键词路，都带文档状态过滤。
     [Fact]
-    public void 向量路与关键词路_都带文档状态过滤()
+    public void Retrieval_FiltersDocumentStatusInVectorAndKeywordQueries()
     {
         Assert.Contains(RetrievalStore.StatusFilterFragment, RetrievalStore.VectorSearchSql);
         Assert.Contains(RetrievalStore.StatusFilterFragment, RetrievalStore.KeywordSearchSqlTemplate);
     }
 
+    // 状态过滤的参数名，两条路一致。
     [Fact]
-    public void 状态过滤的参数名_两条路一致()
+    public void StatusFilter_UsesSameParameterInBothQueries()
     {
         // 参数名不一致会导致某一路执行时缺参数——文本断言顺带把参数名锁住
         var count = CountOccurrences(RetrievalStore.VectorSearchSql, "@idxStatus")

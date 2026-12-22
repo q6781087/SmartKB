@@ -30,8 +30,9 @@ public class AgentToolGrantTests
         return (a.Id, b.Id, c.Id, role.Id);
     }
 
+    // 未设限工具公开，设限工具仅用户白名单可见，管理员不受限。
     [Fact]
-    public async Task 未设限工具公开_设限工具仅用户白名单可见_管理员不受限()
+    public async Task ToolVisibility_RespectsUserAllowlistAndAdminBypass()
     {
         using var scope = new CqrsTestScope();
         var ct = TestContext.Current.CancellationToken;
@@ -52,8 +53,9 @@ public class AgentToolGrantTests
         Assert.Equal(2, forAdmin.Count);
     }
 
+    // 角色白名单对用户所属角色生效。
     [Fact]
-    public async Task 角色白名单对用户所属角色生效()
+    public async Task RoleAllowlist_GrantsAccessToRoleMembers()
     {
         using var scope = new CqrsTestScope();
         var ct = TestContext.Current.CancellationToken;
@@ -69,8 +71,9 @@ public class AgentToolGrantTests
         Assert.Single(forB);
     }
 
+    // 授权变更立即失效注册表缓存。
     [Fact]
-    public async Task 授权变更立即失效注册表缓存()
+    public async Task GrantChanges_InvalidateRegistryCacheImmediately()
     {
         using var scope = new CqrsTestScope();
         var ct = TestContext.Current.CancellationToken;
@@ -85,8 +88,9 @@ public class AgentToolGrantTests
         Assert.Single(await scope.Registry.GetEnabledForAsync(new ToolCaller(p.B, false), ct));
     }
 
+    // 覆盖授权名单时同步更新受限标记，清空名单后恢复公开。
     [Fact]
-    public async Task 授权管理闭环_覆盖_恢复公开_受限标记()
+    public async Task ReplaceGrants_UpdatesRestrictionFlagAndRestoresPublicAccess()
     {
         using var scope = new CqrsTestScope();
         var ct = TestContext.Current.CancellationToken;
@@ -112,8 +116,9 @@ public class AgentToolGrantTests
         Assert.False((await scope.Sender.SendAsync(new ListAgentToolsQuery(), ct)).Single(x => x.Id == tool.Id).Restricted);
     }
 
+    // 授权到不存在的用户或角色直接拒绝。
     [Fact]
-    public async Task 授权到不存在的用户或角色直接拒绝()
+    public async Task Grant_RejectsMissingUsersAndRoles()
     {
         using var scope = new CqrsTestScope();
         var ct = TestContext.Current.CancellationToken;

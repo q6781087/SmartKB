@@ -30,8 +30,9 @@ public class ModelManagementTests
     private static Task<EmbeddingRebuildJob?> LatestAsync(SmartKbDbContext db, CancellationToken ct) =>
         new EmbeddingRebuildStore(db).GetLatestJobAsync(ct);
 
+    // 直接调度六个管理请求仍需系统管理员。
     [Fact]
-    public async Task 直接调度六个管理请求仍需系统管理员()
+    public async Task DirectDispatch_RequiresAdminForAllSixManagementRequests()
     {
         using var scope = new CqrsTestScope();
         var sender = scope.Sender;
@@ -51,12 +52,13 @@ public class ModelManagementTests
         Assert.Equal(0, scope.Cache.Version);
     }
 
+    // 非待应用或失败状态不允许重复排队或放弃。
     [Theory]
     [InlineData("queued")]
     [InlineData("running")]
     [InlineData("completed")]
     [InlineData("cancelled")]
-    public async Task 非待应用或失败状态不允许重复排队或放弃(string status)
+    public async Task RebuildCommands_RequirePendingOrFailedStatusToQueueOrDiscard(string status)
     {
         using var scope = new CqrsTestScope(isAdmin: true);
         var job = new EmbeddingRebuildJob { Status = status };
@@ -70,8 +72,9 @@ public class ModelManagementTests
         Assert.False(scope.Db.ChangeTracker.HasChanges());
     }
 
+    // 批量校验失败保留待重建任务与缓存，成功后才刷新。
     [Fact]
-    public async Task 批量校验失败保留待重建任务与缓存_成功后才刷新()
+    public async Task BatchValidationFailure_PreservesPendingRebuildAndCacheUntilSuccess()
     {
         using var scope = new CqrsTestScope(isAdmin: true);
         scope.Db.Chunks.Add(new KbChunk { Content = "原文" });
@@ -92,8 +95,9 @@ public class ModelManagementTests
         Assert.Equal(17, (await scope.Runtime.GetAsync(Ct)).TopK);
     }
 
+    // 旧 Aspire 参数仅补齐缺失值，重复导入不覆盖页面配置，也不保存密钥。
     [Fact]
-    public async Task 首次导入_页面值优先_旧Aspire值导入_幂等且不保存密钥()
+    public async Task LegacyImport_PreservesOverridesAndSkipsSecretsOnRepeatedRuns()
     {
         await using var db = NewDb();
         db.Settings.Add(new SysSetting { Key = "llm.chat.model", ValueJson = "\"page-chat\"" });
@@ -117,8 +121,9 @@ public class ModelManagementTests
         Assert.DoesNotContain(values, s => s.Key.Contains("api_key") || s.ValueJson.Contains("secret") || s.ValueJson.Contains("DO-NOT-IMPORT"));
     }
 
+    // 空库直接应用，有分块时暂存，对话仍立即生效。
     [Fact]
-    public async Task 空库直接应用_有分块时暂存_对话仍立即生效()
+    public async Task EmbeddingChanges_StageOnlyWhenChunksExistAndApplyChatImmediately()
     {
         await using var db = NewDb();
         using var scope = new CqrsTestScope(db: db, isAdmin: true, baseline: Baseline());
@@ -136,8 +141,9 @@ public class ModelManagementTests
         Assert.DoesNotContain("secret", JsonSerializer.Serialize(response));
     }
 
+    // 重建失败保留原模型，重试复用已完成批次，保持分块和引用。
     [Fact]
-    public async Task 重建失败保留原模型_重试复用已完成批次_保持分块和引用()
+    public async Task RebuildRetry_ReusesCompletedBatchesAndPreservesModelChunksAndCitations()
     {
         await using var db = NewDb();
         for (var i = 1; i <= 34; i++) db.Chunks.Add(new KbChunk { Id = i, Content = "分块" + i, DocumentId = 5, KbId = 2 });
@@ -163,8 +169,9 @@ public class ModelManagementTests
         Assert.Empty(await db.EmbeddingRebuildVectors.ToListAsync(Ct));
     }
 
+    // 重建期间新增与删除分块，激活前追平，可恢复 running 任务。
     [Fact]
-    public async Task 重建期间新增与删除分块_激活前追平_可恢复running任务()
+    public async Task ResumedRebuild_ReconcilesAddedAndDeletedChunksBeforeActivation()
     {
         await using var db = NewDb();
         db.Chunks.Add(new KbChunk { Id = 1, Content = "旧分块" });
@@ -191,8 +198,9 @@ public class ModelManagementTests
         Assert.Equal("next", (await scope.Runtime.GetLlmAsync(Ct)).EmbeddingModel);
     }
 
+    // 待应用配置可以继续编辑，队列中禁止修改与重置，取消不改变生效值。
     [Fact]
-    public async Task 待应用配置可以继续编辑_队列中禁止修改与重置_取消不改变生效值()
+    public async Task PendingSettings_AllowEditsUntilQueuedAndPreserveActiveValuesOnCancel()
     {
         await using var db = NewDb();
         db.Chunks.Add(new KbChunk { Content = "text" });
@@ -210,8 +218,9 @@ public class ModelManagementTests
         await Assert.ThrowsAsync<BusinessRuleException>(async () => await scope.Sender.SendAsync(new ResetSettingsCommand(), Ct));
     }
 
+    // 恢复默认值不能绕过重建。
     [Fact]
-    public async Task 恢复默认值不能绕过重建()
+    public async Task RestoreDefaults_CannotBypassRebuild()
     {
         await using var db = NewDb();
         using var scope = new CqrsTestScope(db: db, isAdmin: true, baseline: Baseline());
@@ -224,6 +233,7 @@ public class ModelManagementTests
         Assert.Equal("old-embed", pending["llm.embedding.model"].GetString());
     }
 
+    // 非法模型参数被拒绝且不落库。
     [Theory]
     [InlineData("llm.embedding.dims", "768")]
     [InlineData("llm.embedding.dims", "null")]
@@ -231,7 +241,7 @@ public class ModelManagementTests
     [InlineData("llm.embedding.base_url", "\"http://user:password@localhost/v1\"")]
     [InlineData("llm.embedding.base_url", "\"http://localhost/v1?api_key=secret\"")]
     [InlineData("llm.embedding.mode", "\"unknown\"")]
-    public async Task 非法模型参数被拒绝且不落库(string key, string json)
+    public async Task InvalidModelParameters_AreRejectedWithoutSaving(string key, string json)
     {
         await using var db = NewDb();
         using var scope = new CqrsTestScope(db: db, isAdmin: true, baseline: Baseline());
@@ -240,8 +250,9 @@ public class ModelManagementTests
         Assert.Empty(await db.Settings.ToListAsync(Ct));
     }
 
+    // 模型响应维度不符，任务失败且不激活。
     [Fact]
-    public async Task 模型响应维度不符_任务失败且不激活()
+    public async Task DimensionMismatch_FailsRebuildWithoutActivation()
     {
         await using var db = NewDb();
         db.Chunks.Add(new KbChunk { Content = "text" });

@@ -30,10 +30,11 @@ public class PermissionCommandTests
         return scope;
     }
 
+    // 只读或未授权用户不能修改权限、自行授权、查看授权或跨库撤权。
     [Theory]
     [InlineData(30, 103)]
     [InlineData(40, 104)]
-    public async Task 只读或无权限时禁止修改_自授权_查看授权_跨库回收(long kbId, long permissionId)
+    public async Task InsufficientPermissions_BlockGrantManagementAndCrossBaseRevocation(long kbId, long permissionId)
     {
         using var scope = await SetupAsync();
         var ct = TestContext.Current.CancellationToken;
@@ -53,8 +54,9 @@ public class PermissionCommandTests
         Assert.False(scope.Db.ChangeTracker.HasChanges());
     }
 
+    // 直接授权与角色授权取并集，撤销后管理权和检索范围同步变化。
     [Fact]
-    public async Task 直接授权与角色授权取并集_撤销后管理权和检索范围同步变化()
+    public async Task CombinedGrants_UpdateManagementAndRetrievalAccessOnRevocation()
     {
         using var scope = await SetupAsync();
         var sender = scope.Sender;
@@ -81,6 +83,7 @@ public class PermissionCommandTests
         Assert.Equal(4, (await admin.Sender.SendAsync(new ListKnowledgeBasesQuery(), ct)).Count);
     }
 
+    // 非法或重复授权不能写入。
     [Theory]
     [InlineData(null, null, 1)]
     [InlineData(2L, 8L, 1)]
@@ -89,7 +92,7 @@ public class PermissionCommandTests
     [InlineData(999L, null, 1)]
     [InlineData(null, 999L, 1)]
     [InlineData(1L, null, 1)]
-    public async Task 非法或重复授权不能写入(long? user, long? role, int level)
+    public async Task Grant_RejectsInvalidAndDuplicatePermissions(long? user, long? role, int level)
     {
         using var scope = await SetupAsync();
         var ct = TestContext.Current.CancellationToken;

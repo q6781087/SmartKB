@@ -21,21 +21,23 @@ public class OcrSidecarTests
         Enabled = enabled, Endpoint = endpoint, MinTextChars = 120
     };
 
+    // 触发门槛，按文档类型与文本长度判定。
     [Theory]
     [InlineData(true, true, 2, 119, true)]   // 启用 + PDF + 文本不足 → 触发
     [InlineData(true, true, 2, 120, false)]  // 达到阈值 → 不触发
     [InlineData(true, true, 1, 10, false)]   // 非 PDF（docx）→ 不触发
     [InlineData(false, true, 2, 10, false)]  // 未启用 → 不触发
     [InlineData(true, false, 2, 10, false)]  // 未配置端点 → 不触发
-    public void 触发门槛_按文档类型与文本长度判定(
+    public void OcrThreshold_DependsOnDocumentTypeAndTextLength(
         bool enabled, bool hasEndpoint, int docType, int textChars, bool expected)
     {
         var opts = Opts(enabled, hasEndpoint ? "http://ocr.local/api" : "");
         Assert.Equal(expected, OcrGate.ShouldAttempt(opts, (DocumentType)docType, textChars));
     }
 
+    // 响应解析，兼容 JSON 的 text 字段与纯文本，并截断。
     [Fact]
-    public void 响应解析_兼容JSON的text字段与纯文本_并截断()
+    public void ResponseParser_ExtractsAndTruncatesJsonOrPlainText()
     {
         Assert.Equal("你好", HttpOcrClient.ParseText("""{"text": "你好"}""", 100));
         Assert.Equal("纯文本结果", HttpOcrClient.ParseText("纯文本结果", 100));
@@ -45,8 +47,9 @@ public class OcrSidecarTests
         Assert.Null(HttpOcrClient.ParseText("""{"other": 1}""", 100));
     }
 
+    // 入库流水线，解析文本过少的 PDF 触发 OCR 补文本，状态 Indexed。
     [Fact]
-    public async Task 入库流水线_解析文本过少的PDF触发OCR补文本_状态Indexed()
+    public async Task PdfIngestion_UsesOcrToIndexSparseText()
     {
         var (db, ingest, ocr) = SetupAsync(ocrText: new string('扫', 500));
         await ingest.IngestAsync(5, TestContext.Current.CancellationToken);
@@ -58,8 +61,9 @@ public class OcrSidecarTests
         Assert.Contains(contents, c => c.Contains('扫'));
     }
 
+    // 入库流水线，未启用 OCR，短文本仍正常入库且不触发 OCR。
     [Fact]
-    public async Task 入库流水线_未启用OCR_短文本仍正常入库且不触发OCR()
+    public async Task DisabledOcr_IndexesShortTextWithoutCallingSidecar()
     {
         var (db, ingest, ocr) = SetupAsync(ocrText: null, ocrEnabled: false);
         await ingest.IngestAsync(5, TestContext.Current.CancellationToken);
@@ -69,8 +73,9 @@ public class OcrSidecarTests
         Assert.Equal(0, ocr.Calls);
     }
 
+    // 入库流水线，完全无文本且未启用 OCR，按未提取到有效文本失败。
     [Fact]
-    public async Task 入库流水线_完全无文本且未启用OCR_按未提取到有效文本失败()
+    public async Task DisabledOcr_FailsIngestionWhenNoTextIsExtracted()
     {
         var (db, ingest, ocr) = SetupAsync(ocrText: null, ocrEnabled: false, emptyParse: true);
         await Assert.ThrowsAnyAsync<Exception>(() => ingest.IngestAsync(5, TestContext.Current.CancellationToken));

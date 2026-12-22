@@ -18,8 +18,9 @@ public class AgentToolCommandTests
         "[{\"name\":\"device_no\",\"type\":\"string\",\"description\":\"设备编号\",\"required\":true,\"location\":\"path\"}]",
         null, null, null, null, 8, 4000, enabled, 0);
 
+    // 创建和更新共用字段校验且失败不写入。
     [Fact]
-    public async Task 创建和更新共用字段校验且失败不写入()
+    public async Task CreateAndUpdate_ShareValidationAndSkipInvalidWrites()
     {
         using var scope = new CqrsTestScope();
         var ct = TestContext.Current.CancellationToken;
@@ -40,8 +41,9 @@ public class AgentToolCommandTests
         Assert.Empty(saved.AllowedKbIds);
     }
 
+    // 试运行拒绝缺失参数并复核数据库中的工具定义。
     [Fact]
-    public async Task 试运行拒绝缺失参数并复核数据库中的工具定义()
+    public async Task TrialRun_RejectsMissingArgumentsAndRechecksStoredDefinition()
     {
         using var scope = new CqrsTestScope();
         var ct = TestContext.Current.CancellationToken;
@@ -57,8 +59,9 @@ public class AgentToolCommandTests
             await scope.Sender.SendAsync(new TestAgentToolCommand(new(created.Id, [])), ct));
     }
 
+    // 非法配置在保存时被拦住。
     [Fact]
-    public async Task 非法配置在保存时被拦住()
+    public async Task Save_RejectsInvalidToolConfiguration()
     {
         using var scope = new CqrsTestScope();
         var ct = TestContext.Current.CancellationToken;
@@ -75,8 +78,9 @@ public class AgentToolCommandTests
             await scope.Sender.SendAsync(new CreateAgentToolCommand(Dto(url: "https://erp.internal/api/{undeclared}")), ct));
     }
 
+    // 主机白名单由部署配置强制。
     [Fact]
-    public async Task 主机白名单由部署配置强制()
+    public async Task ToolHost_EnforcesConfiguredAllowlist()
     {
         using var scope = new CqrsTestScope("erp.internal");
         var ct = TestContext.Current.CancellationToken;
@@ -87,8 +91,9 @@ public class AgentToolCommandTests
             await scope.Sender.SendAsync(new CreateAgentToolCommand(Dto(name: "other_tool", url: "https://evil.example.com/api/{device_no}")), ct));
     }
 
+    // 同名工具不可重复。
     [Fact]
-    public async Task 同名工具不可重复()
+    public async Task Create_RejectsDuplicateToolNames()
     {
         using var scope = new CqrsTestScope();
         var ct = TestContext.Current.CancellationToken;
@@ -97,8 +102,9 @@ public class AgentToolCommandTests
             await scope.Sender.SendAsync(new CreateAgentToolCommand(Dto(name: "query_device")), ct));
     }
 
+    // 保存后注册表立即生效，停用删除均失效缓存。
     [Fact]
-    public async Task 保存后注册表立即生效_停用删除均失效缓存()
+    public async Task Registry_ReflectsSavesDisablesAndDeletesImmediately()
     {
         using var scope = new CqrsTestScope();
         var ct = TestContext.Current.CancellationToken;
@@ -118,8 +124,9 @@ public class AgentToolCommandTests
         Assert.Empty(await scope.Registry.GetEnabledAsync(ct));
     }
 
+    // 坏配置直接改库也只跳过该工具，不影响其他工具。
     [Fact]
-    public async Task 坏配置直接改库也只跳过该工具_不影响其他工具()
+    public async Task Registry_SkipsOnlyInvalidStoredDefinitions()
     {
         using var scope = new CqrsTestScope();
         var ct = TestContext.Current.CancellationToken;
@@ -148,8 +155,9 @@ public class AgentToolCommandTests
         Assert.Equal("good_tool", loaded[0].Name);
     }
 
+    // 启用数量有上限。
     [Fact]
-    public async Task 启用数量有上限()
+    public async Task EnableTool_RejectsRequestsOverQuota()
     {
         using var scope = new CqrsTestScope();
         var ct = TestContext.Current.CancellationToken;
@@ -160,8 +168,9 @@ public class AgentToolCommandTests
             await scope.Sender.SendAsync(new CreateAgentToolCommand(Dto(name: "one_too_many")), ct));
     }
 
+    // 试运行返回上游结果且能回读编辑。
     [Fact]
-    public async Task 试运行返回上游结果且能回读编辑()
+    public async Task TrialRun_ReturnsUpstreamResultAndReadsBackEdits()
     {
         using var scope = new CqrsTestScope();
         var ct = TestContext.Current.CancellationToken;
@@ -183,8 +192,9 @@ public class AgentToolCommandTests
         Assert.Equal(2000, updated.MaxResponseChars);
     }
 
+    // 密钥状态只显示是否已配置，不回显值。
     [Fact]
-    public async Task 密钥状态只显示是否已配置_不回显值()
+    public async Task CredentialStatus_ReportsPresenceWithoutRevealingValue()
     {
         var env = $"SMARTKB_TEST_{Guid.NewGuid():N}";
         var marker = Guid.NewGuid().ToString("N");

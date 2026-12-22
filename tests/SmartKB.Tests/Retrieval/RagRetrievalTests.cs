@@ -15,8 +15,9 @@ public class RagRetrievalTests
          {"name":"bad.name","label":"注入字段名","type":"string","filterable":true}]
         """;
 
+    // 可过滤字段，排除显式关闭与非法字段名，并跨库去重。
     [Fact]
-    public void 可过滤字段_排除显式关闭与非法字段名_并跨库去重()
+    public void FilterableFields_ExcludeDisabledAndInvalidNamesAndDeduplicateAcrossBases()
     {
         var other = """[{"name":"contract_year","label":"年度"},{"name":"region","label":"区域"}]""";
 
@@ -26,15 +27,17 @@ public class RagRetrievalTests
         Assert.Equal("合同年度", fields[0].Label); // 先出现的库优先
     }
 
+    // 空 Schema 与坏 JSON，返回空列表，不抛异常。
     [Fact]
-    public void 空Schema与坏JSON_返回空列表_不抛异常()
+    public void InvalidOrEmptySchema_ReturnsEmptyFieldList()
     {
         Assert.Empty(MetadataFilterEngine.ParseFilterableFields(["", "[]", "{}", "{bad"]));
         Assert.Contains("未配置可过滤字段", MetadataFilterEngine.Describe([]));
     }
 
+    // 解析 filters，兼容空值与单对象，数字值转字符串。
     [Fact]
-    public void 解析filters_兼容空值与单对象_数字值转字符串()
+    public void FilterParsing_AcceptsEmptyInputAndConvertsSingleObjectNumbersToText()
     {
         Assert.Empty(MetadataFilterEngine.ParseFilters(null));
         Assert.Empty(MetadataFilterEngine.ParseFilters("  "));
@@ -57,8 +60,9 @@ public class RagRetrievalTests
         Assert.Throws<ArgumentException>(() => MetadataFilterEngine.ParseFilters("\"字符串\""));
     }
 
+    // 白名单校验，拒绝未知字段注入字段非法操作符与超量条件。
     [Fact]
-    public void 白名单校验_拒绝未知字段注入字段非法操作符与超量条件()
+    public void FilterValidation_RejectsUnknownFieldsUnsafeInputAndExcessConditions()
     {
         var allowed = MetadataFilterEngine.ParseFilterableFields([Schema]);
         MetadataFilterEngine.Validate([new MetadataFilter("contract_year", "GTE", "2025")], allowed); // 大小写不敏感
@@ -77,8 +81,9 @@ public class RagRetrievalTests
                 allowed));
     }
 
+    // 元数据匹配，六种操作符与多条件 AND。
     [Fact]
-    public void 元数据匹配_六种操作符与多条件AND()
+    public void MetadataMatching_SupportsSixOperatorsAndRequiresAllConditions()
     {
         const string meta = """{"contract_year":"2025","dept":"财务部","title":"设备采购合同"}""";
 
@@ -106,15 +111,17 @@ public class RagRetrievalTests
         Assert.True(MetadataFilterEngine.Matches(meta, [])); // 无过滤条件不排除任何文档
     }
 
+    // 元数据匹配，字段名大小写不敏感兜底。
     [Fact]
-    public void 元数据匹配_字段名大小写不敏感兜底()
+    public void MetadataMatching_FallsBackToCaseInsensitiveFieldNames()
     {
         const string meta = """{"ContractYear":2026}""";
         Assert.True(MetadataFilterEngine.Matches(meta, [new MetadataFilter("contractyear", "eq", "2026")]));
     }
 
+    // RRF 融合后优先排列两路共同命中的结果，并保留全部候选。
     [Fact]
-    public void RRF融合_双路共同命中排最前_且保留全部候选()
+    public void ReciprocalRankFusion_PrioritizesSharedHitsAndRetainsAllCandidates()
     {
         var fused = HybridFusion.RrfFuse([1L, 2L, 3L], [3L, 1L, 4L], k: 60);
 
@@ -125,8 +132,9 @@ public class RagRetrievalTests
         Assert.True(fused[1].Score > fused[2].Score);
     }
 
+    // 单路融合，保持原始排名，分数递减。
     [Fact]
-    public void 单路融合_保持原始排名_分数递减()
+    public void SingleSourceFusion_PreservesRankWithDecreasingScores()
     {
         var fused = HybridFusion.Single([10L, 20L, 30L], k: 60);
 
@@ -135,8 +143,9 @@ public class RagRetrievalTests
         Assert.Empty(HybridFusion.RrfFuse([], [], 60));
     }
 
+    // 提取关键词时保留编号与型号，过滤虚词，并限制关键词数量。
     [Fact]
-    public void 关键词提取_保留编号型号_过滤虚词_并受上限约束()
+    public void KeywordExtraction_PreservesModelNumbersRemovesStopWordsAndLimitsResults()
     {
         var keywords = HybridFusion.ExtractKeywords("合同编号 HT-2025-001 的金额是多少？设备型号 AB/C-9", max: 8);
 
@@ -149,8 +158,9 @@ public class RagRetrievalTests
         Assert.Equal(2, HybridFusion.ExtractKeywords("合同 编号 金额 条款", max: 2).Count);
     }
 
+    // 启发式重排，精确命中的片段压过融合分高但不贴题的片段。
     [Fact]
-    public async Task 启发式重排_精确命中的片段压过融合分高但不贴题的片段()
+    public async Task HeuristicReranking_PrefersExactMatchesOverHigherFusionScores()
     {
         var candidates = new List<RerankCandidate>
         {
@@ -165,8 +175,9 @@ public class RagRetrievalTests
         Assert.Equal(2, ranked.Count);
     }
 
+    // 启发式重排，topN 截断，无关键词时退化为按融合分排序。
     [Fact]
-    public async Task 启发式重排_topN截断_无关键词时退化为按融合分排序()
+    public async Task HeuristicReranking_LimitsResultsAndUsesFusionScoresWithoutKeywords()
     {
         var provider = new HeuristicRerankProvider();
         var candidates = new List<RerankCandidate>
@@ -183,8 +194,9 @@ public class RagRetrievalTests
         Assert.Empty(await provider.RerankAsync("x", [], topN: 3, ct: TestContext.Current.CancellationToken));
     }
 
+    // 未知重排实现，回退启发式，不因配置写错而中断问答。
     [Fact]
-    public async Task 未知重排实现_回退启发式_不因配置写错而中断问答()
+    public async Task UnknownReranker_FallsBackToHeuristics()
     {
         var service = new RerankService([new HeuristicRerankProvider()]);
         var ranked = await service.RerankAsync("NotExistProvider", "合同金额", [new RerankCandidate(7, "合同金额 500 万", 0.6f)], topN: 1, ct: TestContext.Current.CancellationToken);

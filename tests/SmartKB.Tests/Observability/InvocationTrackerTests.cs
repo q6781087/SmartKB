@@ -8,23 +8,26 @@ namespace SmartKB.Tests.Observability;
 /// </summary>
 public class InvocationTrackerTests
 {
+    // 短文本原样返回。
     [Fact]
-    public void 短文本原样返回()
+    public void Truncate_PreservesShortText()
     {
         Assert.Equal("设备保养周期", InvocationTracker.Truncate("设备保养周期", 200));
         Assert.Equal(string.Empty, InvocationTracker.Truncate(null, 200));
         Assert.Equal(string.Empty, InvocationTracker.Truncate("", 200));
     }
 
+    // 超长文本截断到上限。
     [Fact]
-    public void 超长文本截断到上限()
+    public void Truncate_LimitsLongText()
     {
         var text = new string('a', 800);
         Assert.Equal(500, InvocationTracker.Truncate(text, 500).Length);
     }
 
+    // 截断不切在 emoji 代理对中间。
     [Fact]
-    public void 截断不切在emoji代理对中间()
+    public void Truncate_PreservesEmojiSurrogatePairs()
     {
         // emoji 占 2 个 UTF-16 字符但只算 1 个码点；混排汉字让"按字符切"和"按码点切"必然不同
         var text = "\U0001F9CA" + new string('保', 300); // 🧊 + 300 汉字 = 301 码点 / 302 字符
@@ -37,8 +40,9 @@ public class InvocationTrackerTests
         Assert.NotEqual(text[..100], cut);
     }
 
+    // 码点数与列宽口径一致。
     [Fact]
-    public void 码点数与列宽口径一致()
+    public void CodePointCount_MatchesDatabaseColumnWidth()
     {
         // 3 个 emoji(3 码点) + 5 个汉字(5 码点) = 8 码点
         var text = "\U0001F9CA\U0001F9CA\U0001F9CA保养周期表";

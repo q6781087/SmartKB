@@ -22,8 +22,9 @@ namespace SmartKB.Tests.Evaluation;
 /// </summary>
 public class EvalKeywordValidationTests
 {
+    // 关键词自动 Trim 去空去重。
     [Fact]
-    public async Task 关键词自动Trim去空去重()
+    public async Task Keywords_TrimAndDeduplicateNonEmptyValues()
     {
         var store = new StubEvalStore();
         var service = CreateService(store);
@@ -35,8 +36,9 @@ public class EvalKeywordValidationTests
         Assert.Equal(["更换周期", "润滑"], Deserialize(saved.ExpectedKeywordsJson));
     }
 
+    // 关键词超上限，拒绝入库。
     [Fact]
-    public async Task 关键词超上限_拒绝入库()
+    public async Task KeywordCount_RejectsExcessEntriesBeforeSaving()
     {
         var service = CreateService(new StubEvalStore());
         var keywords = Enumerable.Range(1, EvalService.MaxKeywords + 1).Select(i => $"关键词{i}").ToList();
@@ -47,8 +49,9 @@ public class EvalKeywordValidationTests
         Assert.Contains("最多", ex.Message);
     }
 
+    // 单个关键词超长，拒绝入库。
     [Fact]
-    public async Task 单个关键词超长_拒绝入库()
+    public async Task KeywordLength_RejectsOversizedEntriesBeforeSaving()
     {
         var service = CreateService(new StubEvalStore());
         var tooLong = new string('长', EvalService.MaxKeywordLength + 1);
@@ -59,8 +62,9 @@ public class EvalKeywordValidationTests
         Assert.Contains("超过", ex.Message);
     }
 
+    // 拒绝非管理员发起的评测请求。
     [Fact]
-    public async Task 非管理员_直接拒绝()
+    public async Task Evaluation_RejectsNonAdmins()
     {
         var service = CreateService(new StubEvalStore(), isAdmin: false);
 
@@ -131,8 +135,9 @@ public class EvalKeywordValidationTests
 /// </summary>
 public class AnswerEvalRunnerTests
 {
+    // 正常路径，关键词与裁判两层结论都落明细。
     [Fact]
-    public async Task 正常路径_关键词与裁判两层结论都落明细()
+    public async Task AnswerEvaluation_RecordsKeywordAndModelVerdicts()
     {
         var retrieval = RetrievalStub.Ok(("手册.md", "主轴承更换周期为 6 个月"));
         var judge = StubJudge.Pass;
@@ -150,8 +155,9 @@ public class AnswerEvalRunnerTests
         Assert.Equal(AnswerVerdict.Pass, detail.Verdict);
     }
 
+    // 检索失败，每题记 Error，整轮照常汇总。
     [Fact]
-    public async Task 检索失败_每题记Error_整轮照常汇总()
+    public async Task RetrievalFailure_RecordsPerQuestionErrorsAndCompletesRun()
     {
         // 检索桩对所有题都抛异常：两题各记一个 Error，跑批不中断、指标不炸
         var retrieval = new ThrowingRetrieval();
@@ -166,8 +172,9 @@ public class AnswerEvalRunnerTests
         Assert.Equal("检索失败", details[0].Error);
     }
 
+    // 裁判失败时保留关键词结果，记录 Error 且不计入答错数。
     [Fact]
-    public async Task 裁判失败_关键词判定照常有效_记Error不计答错()
+    public async Task JudgeFailure_PreservesKeywordResultAndExcludesErrorFromFailures()
     {
         var retrieval = RetrievalStub.Ok(("手册.md", "内容"));
         var runner = CreateRunner(retrieval, AnswerOf("答案里有关键词"), StubJudge.Error);
@@ -182,8 +189,9 @@ public class AnswerEvalRunnerTests
         Assert.Equal(AnswerVerdict.Error, detail.Verdict);
     }
 
+    // 答案生成失败时记录 Error，不判定为答错。
     [Fact]
-    public async Task 答案生成失败_记Error_不判fail()
+    public async Task AnswerGenerationFailure_RecordsErrorInsteadOfFailedVerdict()
     {
         var retrieval = RetrievalStub.Ok(("手册.md", "内容"));
         var runner = CreateRunner(retrieval, ThrowOf("模型超时"), StubJudge.Pass);
@@ -194,8 +202,9 @@ public class AnswerEvalRunnerTests
         Assert.Null(Deserialize(run.DetailsJson).Single().Answer);
     }
 
+    // 空评测集，全部指标为 0，不是满分。
     [Fact]
-    public async Task 空评测集_全部指标为0_不是满分()
+    public async Task EmptyEvaluationSet_ReturnsZeroForAllMetrics()
     {
         var runner = CreateRunner(RetrievalStub.Ok(), AnswerOf("x"), StubJudge.Pass);
 

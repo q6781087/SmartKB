@@ -11,8 +11,9 @@ namespace SmartKB.Tests.Evaluation;
 /// </summary>
 public class KeywordJudgeTests
 {
+    // 答案包含全部预期关键词时判定通过。
     [Fact]
-    public void 关键词全部出现_判通过()
+    public void KeywordJudge_PassesWhenAllKeywordsAppear()
     {
         var (hits, missing) = KeywordJudge.Evaluate(
             "主轴承的更换周期为 6 个月，需同步检查润滑。", ["更换周期", "润滑"]);
@@ -22,8 +23,9 @@ public class KeywordJudgeTests
         Assert.True(KeywordJudge.IsPass(missing));
     }
 
+    // 缺失关键词，不通过，缺失清单完整。
     [Fact]
-    public void 缺失关键词_不通过_缺失清单完整()
+    public void KeywordJudge_ListsAllMissingKeywordsOnFailure()
     {
         var (hits, missing) = KeywordJudge.Evaluate(
             "主轴承的更换周期为 6 个月。", ["更换周期", "润滑", "扭矩"]);
@@ -33,8 +35,9 @@ public class KeywordJudgeTests
         Assert.False(KeywordJudge.IsPass(missing));
     }
 
+    // 大小写不敏感，型号判定不受大小写影响。
     [Fact]
-    public void 大小写不敏感_型号判定不受大小写影响()
+    public void KeywordJudge_MatchesModelNumbersIgnoringCase()
     {
         var (_, missing) = KeywordJudge.Evaluate(
             "适用型号为 SKF-6204。", ["skf-6204"]);
@@ -42,8 +45,9 @@ public class KeywordJudgeTests
         Assert.Empty(missing);
     }
 
+    // 带空格或空串的关键词，清洗后参与判定。
     [Fact]
-    public void 带空格或空串的关键词_清洗后参与判定()
+    public void KeywordJudge_TrimsKeywordsAndIgnoresEmptyEntries()
     {
         // 源头已 Trim，纯函数再兜一层：" 更换 " 带空格存进来不该永远判不中
         var (hits, missing) = KeywordJudge.Evaluate(
@@ -53,8 +57,9 @@ public class KeywordJudgeTests
         Assert.Equal(["保养"], missing);
     }
 
+    // 答案为空或 null，全部关键词缺失。
     [Fact]
-    public void 答案为空或null_全部关键词缺失()
+    public void EmptyAnswer_ReportsAllKeywordsMissing()
     {
         var (hits, missing) = KeywordJudge.Evaluate(null, ["更换"]);
         Assert.Empty(hits);
@@ -64,8 +69,9 @@ public class KeywordJudgeTests
         Assert.Empty(hits2);
     }
 
+    // 期望关键词为空，视为通过，没有标准不扣分。
     [Fact]
-    public void 期望关键词为空_视为通过_没有标准不扣分()
+    public void EmptyKeywordList_PassesWithoutPenalty()
     {
         var (_, missing) = KeywordJudge.Evaluate("任意回答", []);
         Assert.True(KeywordJudge.IsPass(missing));
@@ -78,8 +84,9 @@ public class KeywordJudgeTests
 /// </summary>
 public class JudgeVerdictParserTests
 {
+    // 纯 JSON，解析成功。
     [Fact]
-    public void 纯JSON_解析成功()
+    public void VerdictParser_AcceptsPlainJson()
     {
         var outcome = JudgeVerdictParser.Parse("""{"verdict":"pass","reason":"覆盖全部要点"}""");
 
@@ -88,8 +95,9 @@ public class JudgeVerdictParserTests
         Assert.Equal("覆盖全部要点", outcome.Reason);
     }
 
+    // 代码围栏与前后闲话，照常解析。
     [Fact]
-    public void 代码围栏与前后闲话_照常解析()
+    public void VerdictParser_HandlesCodeFencesAndSurroundingText()
     {
         var outcome = JudgeVerdictParser.Parse(
             "好的，以下是评判结果：\n```json\n{\"verdict\":\"fail\",\"reason\":\"缺少润滑要点\"}\n```\n以上。");
@@ -99,34 +107,38 @@ public class JudgeVerdictParserTests
         Assert.Equal("缺少润滑要点", outcome.Reason);
     }
 
+    // verdict 大小写归一。
     [Fact]
-    public void verdict大小写归一()
+    public void VerdictParser_NormalizesVerdictCase()
     {
         Assert.Equal(AnswerVerdict.Pass, JudgeVerdictParser.Parse("""{"verdict":"PASS"}""")!.Verdict);
         Assert.Equal(AnswerVerdict.Fail, JudgeVerdictParser.Parse("""{"verdict":" Fail "}""")!.Verdict);
     }
 
+    // 无法解析裁判结果时返回 null，由调用方按失败处理。
     [Theory]
     [InlineData("""{"verdict":"正确"}""")]        // 白名单外
     [InlineData("""{"verdict":""}""")]            // 空
     [InlineData("这不是 JSON")]                    // 无 JSON
     [InlineData("""{"reason":"没有verdict"}""")]  // 缺字段
     [InlineData("")]                              // 空输出
-    public void 不可解析_一律返回null_交由调用方fail_closed(string output)
+    public void VerdictParser_ReturnsNullForInvalidOutput(string output)
     {
         Assert.Null(JudgeVerdictParser.Parse(output));
     }
 
+    // 截断的 JSON，解析失败返回 null。
     [Fact]
-    public void 截断的JSON_解析失败返回null()
+    public void VerdictParser_ReturnsNullForTruncatedJson()
     {
         // 模型输出被 MaxOutputTokens 截断是常见场景：reason 字符串没闭合
         var truncated = "{\"verdict\":\"pass\",\"reason\":\"断在半路";
         Assert.Null(JudgeVerdictParser.Parse(truncated));
     }
 
+    // 空理由统一转换为 null。
     [Fact]
-    public void 空理由_归一为null()
+    public void VerdictParser_NormalizesEmptyReasonToNull()
     {
         var outcome = JudgeVerdictParser.Parse("""{"verdict":"pass","reason":"  "}""");
         Assert.NotNull(outcome);
@@ -137,8 +149,9 @@ public class JudgeVerdictParserTests
 /// <summary>裁判调用纪律：温度 0、输出上限低、超时短、失败记 Error 不抛</summary>
 public class LlmAnswerJudgeTests
 {
+    // 模型返回合法 JSON，给出结论。
     [Fact]
-    public async Task 模型返回合法JSON_给出结论()
+    public async Task ModelJudge_ReturnsVerdictForValidJson()
     {
         var client = Make("""{"verdict":"fail","reason":"答非所问"}""");
         var judge = new LlmAnswerJudge(client, NullLogger<LlmAnswerJudge>.Instance);
@@ -149,8 +162,9 @@ public class LlmAnswerJudgeTests
         Assert.Equal("答非所问", outcome.Reason);
     }
 
+    // 裁判调用异常时记录 Error，不向上抛出异常。
     [Fact]
-    public async Task 裁判调用抛异常_记Error_不上抛()
+    public async Task ModelJudge_RecordsCallExceptionsAsErrors()
     {
         var client = Make(_ => throw new HttpRequestException("boom"));
         var judge = new LlmAnswerJudge(client, NullLogger<LlmAnswerJudge>.Instance);
@@ -160,8 +174,9 @@ public class LlmAnswerJudgeTests
         Assert.Equal(AnswerVerdict.Error, outcome.Verdict);
     }
 
+    // 无法解析裁判输出时记录 Error，不推测结论。
     [Fact]
-    public async Task 裁判输出不可解析_记Error_不猜()
+    public async Task ModelJudge_RecordsUnparseableOutputAsError()
     {
         var client = Make("我认为这个答案写得不错");
         var judge = new LlmAnswerJudge(client, NullLogger<LlmAnswerJudge>.Instance);
@@ -171,8 +186,9 @@ public class LlmAnswerJudgeTests
         Assert.Equal(AnswerVerdict.Error, outcome.Verdict);
     }
 
+    // 外部取消，向上传递。
     [Fact]
-    public async Task 外部取消_向上传递()
+    public async Task ModelJudge_PropagatesExternalCancellation()
     {
         using var cts = new CancellationTokenSource();
         cts.Cancel();
@@ -183,8 +199,9 @@ public class LlmAnswerJudgeTests
             () => judge.JudgeAsync("问题", ["要点"], "答案", cts.Token));
     }
 
+    // 调用参数，温度为 0，输出上限 200。
     [Fact]
-    public async Task 调用参数_温度为0_输出上限200()
+    public async Task ModelJudge_UsesZeroTemperatureAnd200TokenLimit()
     {
         ChatOptions? captured = null;
         var client = new StubJudgeClient(_ => """{"verdict":"pass"}""", capture: o => captured = o);

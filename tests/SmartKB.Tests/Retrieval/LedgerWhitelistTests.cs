@@ -21,8 +21,9 @@ public class LedgerWhitelistTests
         return (db, new LedgerQueryService(new LedgerStore(db), new UserStore(db)));
     }
 
+    // 伪造字段，被白名单拒绝。
     [Fact]
-    public async Task 伪造字段_被白名单拒绝()
+    public async Task FieldAllowlist_RejectsUnknownFields()
     {
         var (db, svc) = await SetupAsync();
         await using var scope = db;
@@ -32,8 +33,9 @@ public class LedgerWhitelistTests
         Assert.Contains("非法台账字段", ex.Message);
     }
 
+    // 危险操作符，被固定集合拒绝。
     [Fact]
-    public async Task 危险操作符_被固定集合拒绝()
+    public async Task OperatorAllowlist_RejectsUnsafeOperators()
     {
         var (db, svc) = await SetupAsync();
         await using var scope = db;
@@ -43,8 +45,9 @@ public class LedgerWhitelistTests
         Assert.Contains("非法操作符", ex.Message);
     }
 
+    // 字段白名单，只来自真实数据键。
     [Fact]
-    public async Task 字段白名单_只来自真实数据键()
+    public async Task FieldAllowlist_UsesOnlyActualDataKeys()
     {
         var (db, svc) = await SetupAsync();
         await using var scope = db;
@@ -55,8 +58,9 @@ public class LedgerWhitelistTests
         Assert.DoesNotContain("恶意字段", fields);
     }
 
+    // 无过滤条件，直接拒绝。
     [Fact]
-    public async Task 无过滤条件_直接拒绝()
+    public async Task LedgerQuery_RequiresFilters()
     {
         var (db, svc) = await SetupAsync();
         await using var scope = db;

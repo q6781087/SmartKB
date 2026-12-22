@@ -143,8 +143,9 @@ public sealed class AppHostTests(AppHostFixture fixture)
         public bool IsAdmin => true;
     }
 
+    // 配置写入失败时，暂存任务一并回滚，缓存保持有效。
     [Fact]
-    public async Task 配置写入失败时暂存任务一并回滚且缓存不失效()
+    public async Task SettingsWriteFailure_RollsBackRebuildAndPreservesCache()
     {
         var ct = TestContext.Current.CancellationToken;
         var connection = await fixture.App.GetConnectionStringAsync("smartkb", ct);
@@ -186,8 +187,9 @@ public sealed class AppHostTests(AppHostFixture fixture)
         public bool IsAdmin => false;
     }
 
+    // 创建者授权外键失败时建库一并回滚。
     [Fact]
-    public async Task 创建者授权外键失败时建库一并回滚()
+    public async Task CreatorGrantFailure_RollsBackKnowledgeBaseCreation()
     {
         var ct = TestContext.Current.CancellationToken;
         var connection = await fixture.App.GetConnectionStringAsync("smartkb", ct);
@@ -211,8 +213,9 @@ public sealed class AppHostTests(AppHostFixture fixture)
         Assert.False(await verify.Permissions.AnyAsync(p => p.UserId == creator.UserId, ct));
     }
 
+    // 建库时授予创建者管理权限，并发授权只成功一次，撤权和删库后清理相关数据。
     [Fact]
-    public async Task 建库写入创建者权限_并发授权仅成功一次_撤权和删库清理正确()
+    public async Task KnowledgeBasePermissions_SerializeGrantsAndCleanUpOnRevokeAndDelete()
     {
         var ct = TestContext.Current.CancellationToken;
         using var client = fixture.App.CreateHttpClient("api", "http");
@@ -255,8 +258,9 @@ public sealed class AppHostTests(AppHostFixture fixture)
         Assert.False(await db.KnowledgeBases.AnyAsync(k => k.Id == kb.Id, ct));
     }
 
+    // 删除文档时同时清理分块、台账、授权和物理文件。
     [Fact]
-    public async Task 删除文档同时清理分块台账授权和物理文件()
+    public async Task DeleteDocument_RemovesChunksLedgerRowsGrantsAndFile()
     {
         var ct = TestContext.Current.CancellationToken;
         using var client = fixture.App.CreateHttpClient("api", "http");
@@ -320,8 +324,9 @@ public sealed class AppHostTests(AppHostFixture fixture)
         finally { File.Delete(file); }
     }
 
+    // 数据库初始化成功且模型不可用时仍保持就绪。
     [Fact]
-    public async Task 数据库初始化成功且模型不可用时仍保持就绪()
+    public async Task Readiness_SucceedsAfterInitializationWhenModelIsUnavailable()
     {
         using var client = fixture.App.CreateHttpClient("api", "http");
         var ct = TestContext.Current.CancellationToken;
@@ -336,8 +341,9 @@ public sealed class AppHostTests(AppHostFixture fixture)
                 && check.GetProperty("status").GetString() == "healthy");
     }
 
+    // 前端可访问且代理登录与 SignalR 协商成功。
     [Fact]
-    public async Task 前端可访问且代理登录与SignalR协商成功()
+    public async Task WebProxy_SupportsLoginAndSignalRNegotiation()
     {
         using var client = fixture.App.CreateHttpClient("web", "http");
         var ct = TestContext.Current.CancellationToken;

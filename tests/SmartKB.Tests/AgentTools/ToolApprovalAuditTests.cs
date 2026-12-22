@@ -38,8 +38,9 @@ public class ToolApprovalAuditTests
         lock (audit.Records) return audit.Records[0];
     }
 
+    // 批准后只记录一条 approved 事件。
     [Fact]
-    public async Task 批准_记一条approved()
+    public async Task Approval_RecordsOneApprovedEvent()
     {
         var (broker, audit) = NewBroker();
         var request = broker.Create("u-1", "下发操作", "device_no=M-03", 42, "张三", audit.RecordAsync);
@@ -56,8 +57,9 @@ public class ToolApprovalAuditTests
         Assert.Single(audit.Records);
     }
 
+    // 拒绝后只记录一条 rejected 事件。
     [Fact]
-    public async Task 拒绝_记一条rejected()
+    public async Task Rejection_RecordsOneRejectedEvent()
     {
         var (broker, audit) = NewBroker();
         var request = broker.Create("u-1", "下发操作", "摘要", audit: audit.RecordAsync);
@@ -70,8 +72,9 @@ public class ToolApprovalAuditTests
         Assert.Single(audit.Records);
     }
 
+    // 超时后只记录一条 timeout 事件。
     [Fact]
-    public async Task 超时_记一条timeout()
+    public async Task Timeout_RecordsOneTimeoutEvent()
     {
         var (broker, audit) = NewBroker(TimeSpan.FromMilliseconds(40));
         var request = broker.Create("u-1", "下发操作", "摘要", audit: audit.RecordAsync);
@@ -83,8 +86,9 @@ public class ToolApprovalAuditTests
         Assert.Single(audit.Records);
     }
 
+    // 客户端断开时只记录一条 disconnected 事件。
     [Fact]
-    public async Task 客户端断开_记一条disconnected()
+    public async Task ClientDisconnect_RecordsOneDisconnectedEvent()
     {
         var (broker, audit) = NewBroker();
         var request = broker.Create("u-1", "下发操作", "摘要", audit: audit.RecordAsync);
@@ -99,8 +103,9 @@ public class ToolApprovalAuditTests
         Assert.Single(audit.Records);
     }
 
+    // 撤销后只记录一条 revoked 事件。
     [Fact]
-    public async Task 撤销_记一条revoked()
+    public async Task Revocation_RecordsOneRevokedEvent()
     {
         var (broker, audit) = NewBroker();
         var request = broker.Create("u-1", "下发操作", "摘要", audit: audit.RecordAsync);
@@ -111,8 +116,9 @@ public class ToolApprovalAuditTests
         Assert.Single(audit.Records);
     }
 
+    // 冒领失败，不记审计。
     [Fact]
-    public async Task 冒领失败_不记审计()
+    public async Task UnauthorizedDecision_DoesNotWriteAuditEntry()
     {
         var (broker, audit) = NewBroker();
         var request = broker.Create("u-1", "下发操作", "摘要", audit: audit.RecordAsync);
@@ -129,8 +135,9 @@ public class ToolApprovalAuditTests
         Assert.Equal("u-1", audit.Records[0].UserId);
     }
 
+    // 审计回调抛异常，不影响批准结果。
     [Fact]
-    public async Task 审计回调抛异常_不影响批准结果()
+    public async Task AuditCallbackFailure_PreservesApprovalResult()
     {
         var broker = new ApprovalBroker();
         var request = broker.Create(
@@ -144,8 +151,9 @@ public class ToolApprovalAuditTests
         broker.Remove(request.Id);
     }
 
+    // 审计记录只含摘要，不含密钥。
     [Fact]
-    public async Task 审计记录只含摘要_不含密钥()
+    public async Task AuditEntry_ContainsSummaryWithoutSecrets()
     {
         var (broker, audit) = NewBroker();
         var request = broker.Create(

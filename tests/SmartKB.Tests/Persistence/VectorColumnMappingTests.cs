@@ -18,8 +18,9 @@ public class VectorColumnMappingTests
                 npgsql => npgsql.UseVector())
             .Options);
 
+    // 分块向量列，映射为 vector1024，并经 float 数组往返。
     [Fact]
-    public void 分块向量列_映射为vector1024_并经float数组往返()
+    public void ChunkEmbedding_RoundTripsFloatArraysAsVector1024()
     {
         using var db = NpgsqlModel();
         var property = db.Model.FindEntityType(typeof(KbChunk))!
@@ -39,8 +40,9 @@ public class VectorColumnMappingTests
         Assert.Equal(embedding, roundTrip);
     }
 
+    // 分块向量列，保留 HNSW 余弦索引。
     [Fact]
-    public void 分块向量列_保留HNSW余弦索引()
+    public void ChunkEmbedding_PreservesHnswCosineIndex()
     {
         using var db = NpgsqlModel();
         var ddl = db.Database.GenerateCreateScript();
@@ -52,8 +54,9 @@ public class VectorColumnMappingTests
         Assert.Contains("vector_cosine_ops", ddl, StringComparison.Ordinal);
     }
 
+    // 暂存向量列，同样映射为 vector1024。
     [Fact]
-    public void 暂存向量列_同样映射为vector1024()
+    public void StagedEmbedding_MapsToVector1024()
     {
         using var db = NpgsqlModel();
         var property = db.Model.FindEntityType(typeof(EmbeddingRebuildVector))!
@@ -63,8 +66,9 @@ public class VectorColumnMappingTests
         Assert.NotNull(property.GetValueConverter());
     }
 
+    // 空向量在数据库中按 null 存取。
     [Fact]
-    public void 空向量_按null列存取()
+    public void EmptyVector_UsesNullStorage()
     {
         using var db = NpgsqlModel();
         var converter = db.Model.FindEntityType(typeof(KbChunk))!

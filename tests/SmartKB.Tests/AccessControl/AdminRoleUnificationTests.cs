@@ -41,8 +41,9 @@ public class AdminRoleUnificationTests
 
     // ---------- 判定助手 ----------
 
+    // 判断 admin 角色时忽略大小写，普通角色不具备管理员权限。
     [Fact]
-    public void 角色名判定_admin大小写不敏感_普通角色不算管理员()
+    public void RoleName_MatchesOnlyAdminIgnoringCase()
     {
         Assert.True(SystemRoles.IsAdmin(["admin"]));
         Assert.True(SystemRoles.IsAdmin(["Admin"]));
@@ -50,8 +51,9 @@ public class AdminRoleUnificationTests
         Assert.False(SystemRoles.IsAdmin([]));
     }
 
+    // 只要用户具有 admin 角色，即使管理员标志为 false 也按管理员处理。
     [Fact]
-    public void 用户挂admin角色_即使列为false_也算系统管理员()
+    public void AdminRole_OverridesFalseAdminFlag()
     {
         var user = new User { Id = 1, IsAdmin = false };
         user.Roles.Add(AdminRole());
@@ -62,29 +64,33 @@ public class AdminRoleUnificationTests
 
     // ---------- ClaimsPrincipal / JWT ----------
 
+    // 仅凭 admin 角色声明即可识别系统管理员。
     [Fact]
-    public void Claims_只有admin角色_也判定为系统管理员()
+    public void Claims_RecognizeAdminRoleAlone()
     {
         var p = Principal(new Claim(ClaimTypes.Role, SystemRoles.Admin));
         Assert.True(p.IsAdmin());
     }
 
+    // 兼容旧令牌中的 isadmin 声明。
     [Fact]
-    public void Claims_兼容旧token的isadmin声明()
+    public void Claims_AcceptLegacyAdminFlag()
     {
         var p = Principal(new Claim("isadmin", "true"));
         Assert.True(p.IsAdmin());
     }
 
+    // 普通用户的声明不授予系统管理员权限。
     [Fact]
-    public void Claims_普通用户_不是系统管理员()
+    public void Claims_RejectRegularUsersAsAdmins()
     {
         var p = Principal(new Claim(ClaimTypes.Role, "kb_manager"), new Claim("isadmin", "false"));
         Assert.False(p.IsAdmin());
     }
 
+    // 签发 JWT 时按 admin 角色设置 isadmin 声明，不依赖数据库标志。
     [Fact]
-    public void JWT_按admin角色签发isadmin声明_不依赖列值()
+    public void Jwt_DerivesAdminClaimFromRoles()
     {
         var user = new User
         {
@@ -103,8 +109,9 @@ public class AdminRoleUnificationTests
 
     // ---------- 用户管理：请求里的 IsAdmin 一律忽略 ----------
 
+    // 创建用户时若指定 admin 角色，即使请求标志为 false 仍保存为管理员。
     [Fact]
-    public async Task 创建用户_挂admin角色_忽略请求的false_落库为管理员()
+    public async Task CreateUser_AdminRoleOverridesFalseFlag()
     {
         await using var db = TestDb.Create();
         db.Roles.Add(AdminRole());
@@ -120,8 +127,9 @@ public class AdminRoleUnificationTests
         Assert.True(entity.IsSystemAdmin());
     }
 
+    // 创建用户时未指定 admin 角色，即使 IsAdmin 为 true 也保存为普通用户。
     [Fact]
-    public async Task 创建用户_请求IsAdmin为true但无admin角色_落库为非管理员()
+    public async Task CreateUser_IgnoresTrueFlagWithoutAdminRole()
     {
         await using var db = TestDb.Create();
         var svc = new UserService(new UserStore(db), new RoleStore(db));
@@ -133,8 +141,9 @@ public class AdminRoleUnificationTests
         Assert.False((await db.Users.SingleAsync(cancellationToken: TestContext.Current.CancellationToken)).IsAdmin);
     }
 
+    // 移除 admin 角色时同步清除管理员标志。
     [Fact]
-    public async Task 更新用户_摘掉admin角色_管理员标志同步取消()
+    public async Task UpdateUser_ClearsAdminFlagWhenRoleIsRemoved()
     {
         await using var db = TestDb.Create();
         db.Roles.Add(AdminRole());
@@ -153,8 +162,9 @@ public class AdminRoleUnificationTests
 
     // ---------- 下游消费方 ----------
 
+    // 登录响应和 JWT 均按 admin 角色判定管理员身份。
     [Fact]
-    public async Task 登录响应_按admin角色返回管理员_与JWT一致()
+    public async Task Login_ReportsRoleBasedAdminStatusConsistentWithJwt()
     {
         await using var db = TestDb.Create();
         var role = AdminRole();
@@ -176,8 +186,9 @@ public class AdminRoleUnificationTests
         Assert.Contains(SystemRoles.Admin, response.User.Roles);
     }
 
+    // 管理员的可访问库列表返回 null，检索时不限制知识库。
     [Fact]
-    public async Task 检索权限_admin角色用户返回null_不做知识库过滤()
+    public async Task AccessibleKnowledgeBases_ReturnNullForAdmin()
     {
         await using var db = TestDb.Create();
         var role = AdminRole();
@@ -195,8 +206,9 @@ public class AdminRoleUnificationTests
 
     // ---------- EF 模型：外键配置 ----------
 
+    // KbPermission 使用 KbId 外键，不生成 KnowledgeBaseId 影子列，删库时级联删除授权。
     [Fact]
-    public void EF模型_KbPermission使用KbId外键_无KnowledgeBaseId影子列_删库级联()
+    public void PermissionMapping_UsesKbIdWithCascadeAndNoShadowKey()
     {
         using var db = TestDb.Create();
         var entityType = db.Model.FindEntityType(typeof(KbPermission))!;

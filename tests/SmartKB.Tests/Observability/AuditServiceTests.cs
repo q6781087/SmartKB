@@ -38,8 +38,9 @@ public class AuditServiceTests
         await svc.RecordAsync(failedLogin);
     }
 
+    // 分页查询，分类结果与关键字过滤均生效。
     [Fact]
-    public async Task 分页查询_分类结果与关键字过滤均生效()
+    public async Task PagedQuery_FiltersByCategoryResultAndKeyword()
     {
         using var db = TestDb.Create();
         var svc = NewService(db);
@@ -71,8 +72,9 @@ public class AuditServiceTests
         Assert.Equal(6, future.TodayCount); // 今日统计不受列表过滤影响
     }
 
+    // 分页参数，越界自动钳制。
     [Fact]
-    public async Task 分页参数_越界自动钳制()
+    public async Task Pagination_ClampsOutOfRangeValues()
     {
         using var db = TestDb.Create();
         var svc = NewService(db);
@@ -88,8 +90,9 @@ public class AuditServiceTests
         Assert.Equal(6, page2.Total);
     }
 
+    // 审计写入失败，不抛异常，不影响业务请求。
     [Fact]
-    public async Task 审计写入失败_不抛异常_不影响业务请求()
+    public async Task AuditWriteFailure_DoesNotInterruptRequest()
     {
         var db = TestDb.Create();
         db.Dispose(); // 已释放的 DbContext 必然写入失败
@@ -98,8 +101,9 @@ public class AuditServiceTests
         await svc.RecordAsync(Log("kbs", "create_kb", "张工"), TestContext.Current.CancellationToken);
     }
 
+    // 从 ActionResult 读取状态码，避免将 Forbid 误记为 200。
     [Fact]
-    public void 状态码_从ActionResult读取_避免Forbid被误记为200()
+    public void ResponseStatus_UsesActionResultToPreserveForbiddenStatus()
     {
         // ActionFilter 阶段 Response.StatusCode 仍是 200，必须看 Result
         Assert.Equal(403, AuditLogEntryFactory.ResolveStatus(null, new ForbidResult(), 200));
@@ -110,8 +114,9 @@ public class AuditServiceTests
         Assert.Equal(200, AuditLogEntryFactory.ResolveStatus(null, new OkResult(), 200));
     }
 
+    // 根据业务异常类型将状态码映射为 403 或 400。
     [Fact]
-    public void 状态码_业务异常按类型映射为403或400()
+    public void BusinessException_MapsTo403Or400ByType()
     {
         Assert.Equal(403, AuditLogEntryFactory.ResolveStatus(new ForbiddenException(), null, 200));
         Assert.Equal(400, AuditLogEntryFactory.ResolveStatus(new BusinessRuleException("x"), null, 200));

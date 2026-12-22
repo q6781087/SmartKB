@@ -6,23 +6,26 @@ namespace SmartKB.Tests.AgentTools;
 /// <summary>工具知识库范围（v1.6）：空 = 不限制；解析失败直接拒绝，坏配置不静默放开</summary>
 public class ToolKbScopeTests
 {
+    // 未指定范围时允许访问所有知识库。
     [Theory]
     [InlineData(null)]
     [InlineData("")]
     [InlineData("  ")]
     [InlineData("[]")]
-    public void 空配置_解析为不限范围(string? json)
+    public void EmptyScope_AllowsAllKnowledgeBases(string? json)
     {
         Assert.Empty(AgentToolValidator.ParseAllowedKbIds(json));
     }
 
+    // 合法数组，解析去重。
     [Fact]
-    public void 合法数组_解析去重()
+    public void ScopeParsing_DeduplicatesValidIds()
     {
         var ids = AgentToolValidator.ParseAllowedKbIds("[1, 3, 3, 7]");
         Assert.Equal([1L, 3L, 7L], ids);
     }
 
+    // 配置无效时抛出带有可读说明的异常。
     [Theory]
     [InlineData("[0]")]
     [InlineData("[-1]")]
@@ -30,13 +33,14 @@ public class ToolKbScopeTests
     [InlineData("[\"1\"]")]
     [InlineData("{}")]
     [InlineData("[1,")]
-    public void 非法配置_抛可读异常(string json)
+    public void InvalidScope_ThrowsReadableException(string json)
     {
         Assert.ThrowsAny<Exception>(() => AgentToolValidator.ParseAllowedKbIds(json));
     }
 
+    // 超过上限，校验拒绝。
     [Fact]
-    public void 超过上限_校验拒绝()
+    public void ScopeValidation_RejectsTooManyIds()
     {
         var tooMany = Enumerable.Range(1, AgentToolValidator.MaxAllowedKbIds + 1)
             .Select(i => (long)i).ToList();
@@ -45,8 +49,9 @@ public class ToolKbScopeTests
         Assert.Contains("知识库范围", ex.Message);
     }
 
+    // 实体映射，带范围字段。
     [Fact]
-    public void 实体映射_带范围字段()
+    public void EntityMapping_PreservesKnowledgeBaseScope()
     {
         var entity = new AgentTool
         {

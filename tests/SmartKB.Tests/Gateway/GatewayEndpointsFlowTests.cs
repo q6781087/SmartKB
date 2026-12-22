@@ -153,8 +153,9 @@ public class GatewayEndpointsFlowTests : IDisposable
     }
     """;
 
+    // 网关模型列表仅显示服务账号可访问的知识库。
     [Fact]
-    public async Task 网关模型列表仅显示服务账号可访问的知识库()
+    public async Task ModelList_ShowsOnlyKnowledgeBasesAccessibleToServiceAccount()
     {
         var (endpoints, http, _, _, _) = New(CompletionBody, []);
         scope.Db.KnowledgeBases.AddRange(
@@ -172,8 +173,9 @@ public class GatewayEndpointsFlowTests : IDisposable
         Assert.DoesNotContain("smartkb:3", models);
     }
 
+    // 非流式返回标准 OpenAI 结构与引用扩展，权限闭包正确。
     [Fact]
-    public async Task 非流式返回标准OpenAI结构与引用扩展_权限闭包正确()
+    public async Task NonStreamingChat_ReturnsAuthorizedOpenAiResponseWithCitations()
     {
         var (endpoints, http, orchestrator, chat, usage) = New(
             CompletionBody,
@@ -216,8 +218,9 @@ public class GatewayEndpointsFlowTests : IDisposable
         Assert.Equal("保修期多久？", usage.Last.Question);
     }
 
+    // 流式输出标准 SSE 分块，usage 与引用扩展。
     [Fact]
-    public async Task 流式输出标准SSE分块_usage与引用扩展()
+    public async Task StreamingChat_EmitsSseChunksWithUsageAndCitations()
     {
         const string body = """
         {
@@ -251,8 +254,9 @@ public class GatewayEndpointsFlowTests : IDisposable
         Assert.Equal("你好", chat.SavedAnswer);
     }
 
+    // 编排器错误以 OpenAI 错误格式返回。
     [Fact]
-    public async Task 编排器错误以OpenAI错误格式返回()
+    public async Task OrchestratorFailure_ReturnsOpenAiError()
     {
         var (endpoints, http, _, _, usage) = New(CompletionBody,
         [
@@ -268,8 +272,9 @@ public class GatewayEndpointsFlowTests : IDisposable
         Assert.False(usage.Last!.Success);
     }
 
+    // 允许开关开启时 system 消息才覆盖系统提示词。
     [Fact]
-    public async Task 允许开关开启时system消息才覆盖系统提示词()
+    public async Task SystemMessage_OverridesPromptOnlyWhenAllowed()
     {
         var (endpoints, http, orchestrator, _, _) = New(
             CompletionBody,

@@ -25,8 +25,9 @@ public class GatewayProtocolTests
         return GatewayRequestParser.Parse(doc.RootElement, maxMessages, maxQuestion);
     }
 
+    // 解析标准请求，model 路由与多轮历史。
     [Fact]
-    public void 解析标准请求_model路由与多轮历史()
+    public void RequestParsing_ResolvesModelAndConversationHistory()
     {
         const string json = """
         {
@@ -62,8 +63,9 @@ public class GatewayProtocolTests
         Assert.Equal(ChatMessageRole.Assistant, history[1].Role);
     }
 
+    // kb_ids 优先于 model，未知模型名不会导致报错。
     [Fact]
-    public void kb_ids优先于model_未知model不报错()
+    public void KnowledgeBaseIds_OverrideModelAndAllowUnknownModels()
     {
         var a = Parse("""{"model":"smartkb:9","kb_ids":[3,4],"messages":[{"role":"user","content":"Q"}]}""");
         Assert.Equal(new long[] { 3, 4 }, a.KbIds);
@@ -77,8 +79,9 @@ public class GatewayProtocolTests
         Assert.Empty(c.KbIds);
     }
 
+    // 多模态 content 只取文本片段。
     [Fact]
-    public void 多模态content只取文本片段()
+    public void MultimodalContent_ExtractsOnlyTextParts()
     {
         var req = Parse("""
         {"messages":[{"role":"user","content":[
@@ -90,8 +93,9 @@ public class GatewayProtocolTests
         Assert.Equal("第一段\n第二段", req.Question);
     }
 
+    // 非法请求一律返回可读错误。
     [Fact]
-    public void 非法请求一律返回可读错误()
+    public void InvalidRequests_ReturnReadableErrors()
     {
         Assert.Throws<GatewayRequestException>(() => Parse("""{"messages":[]}"""));
         Assert.Throws<GatewayRequestException>(() =>
@@ -113,8 +117,9 @@ public class GatewayProtocolTests
         """, maxMessages: 3));
     }
 
+    // 鉴权配置项必须三者齐备才算启用。
     [Fact]
-    public void 鉴权配置项必须三者齐备才算启用()
+    public void GatewayAuthentication_RequiresAllThreeSettings()
     {
         Assert.False(new GatewayAuthOptions { Enabled = true, ApiKey = "k" }.Configured);
         Assert.False(new GatewayAuthOptions { Enabled = true, ServiceUsername = "svc" }.Configured);
@@ -129,8 +134,9 @@ public class GatewayProtocolTests
 /// <summary>密钥比对：定长哈希比较，不因长度或前缀误判（纯函数）</summary>
 public class GatewaySecretComparerTests
 {
+    // 定长比较，不因长度或前缀误判。
     [Fact]
-    public void 定长比较_不因长度或前缀误判()
+    public void FixedTimeComparison_RejectsLengthAndPrefixMismatches()
     {
         Assert.True(GatewaySecretComparer.Matches("token-123", "token-123"));
         Assert.False(GatewaySecretComparer.Matches("token-123", "token-124"));
@@ -166,8 +172,9 @@ public class GatewayAuthServiceTests
         Enabled = true, ApiKey = "s3cr3t", ServiceUsername = "svc"
     };
 
+    // 静态 Key 命中后绑定服务账号且身份不含密钥。
     [Fact]
-    public async Task 静态Key命中后绑定服务账号且身份不含密钥()
+    public async Task StaticKey_BindsServiceAccountWithoutExposingSecret()
     {
         var (db, auth) = NewService(Ready());
         using (db)
@@ -183,8 +190,9 @@ public class GatewayAuthServiceTests
         }
     }
 
+    // 服务账号缺失视为配置错误而非认证失败。
     [Fact]
-    public async Task 服务账号缺失视为配置错误而非认证失败()
+    public async Task MissingServiceAccount_ReportsConfigurationError()
     {
         var (db, auth) = NewService(Ready(), createUser: false);
         using (db)
@@ -194,8 +202,9 @@ public class GatewayAuthServiceTests
         }
     }
 
+    // 配置不完整时静态 Key 一律不匹配。
     [Fact]
-    public void 配置不完整时静态Key一律不匹配()
+    public void IncompleteConfiguration_RejectsStaticKeys()
     {
         var (db, auth) = NewService(new GatewayAuthOptions { Enabled = true, ApiKey = "s3cr3t" });
         using (db)
@@ -205,8 +214,9 @@ public class GatewayAuthServiceTests
         }
     }
 
+    // claims 映射为身份，用户名缺失时兜底为通用名。
     [Fact]
-    public void claims映射为身份_用户名缺失时兜底为通用名()
+    public void ClaimsMapping_UsesFallbackNameWhenUsernameIsMissing()
     {
         var (db, auth) = NewService(Ready());
         using (db)
@@ -223,24 +233,28 @@ public class BearerTokenReaderTests
 {
     private static readonly AuthorizationHeaderBearerReader Reader = new();
 
+    // 标准 Bearer 头，取出原文。
     [Fact]
-    public void 标准Bearer头_取出原文() =>
+    public void BearerHeader_ExtractsOriginalToken() =>
         Assert.Equal("token-123", Reader.Read("Bearer token-123"));
 
+    // 方案大小写不敏感且去除尾随空格。
     [Fact]
-    public void 方案大小写不敏感且去除尾随空格() =>
+    public void BearerScheme_IgnoresCaseAndTrimsTrailingSpaces() =>
         Assert.Equal("token-123", Reader.Read("bearer token-123   "));
 
+    // 非 Bearer 方案与空头，返回 null。
     [Fact]
-    public void 非Bearer方案与空头_返回null()
+    public void MissingOrNonBearerHeader_ReturnsNull()
     {
         Assert.Null(Reader.Read("Basic dXNlcjpwYXNz"));
         Assert.Null(Reader.Read(""));
         Assert.Null(Reader.Read(null));
     }
 
+    // 只有方案没有凭据时，返回空串由编排层判为无效。
     [Fact]
-    public void 只有方案没有凭据时_返回空串由编排层判为无效() =>
+    public void BearerSchemeWithoutCredentials_ReturnsEmptyToken() =>
         Assert.Equal(string.Empty, Reader.Read("Bearer "));
 }
 
@@ -250,8 +264,9 @@ public class JwtClaimMapperTests
     private static ClaimsPrincipal Principal(params Claim[] claims) =>
         new(new ClaimsIdentity(claims, authenticationType: "test"));
 
+    // 优先取 NameIdentifier，缺失时兼容 sub。
     [Fact]
-    public void 优先取NameIdentifier_缺失时兼容sub()
+    public void UserId_PrefersNameIdentifierAndFallsBackToSubject()
     {
         var both = JwtClaimMapper.Map(Principal(
             new Claim(ClaimTypes.NameIdentifier, "11"), new Claim("sub", "22")));
@@ -261,16 +276,18 @@ public class JwtClaimMapperTests
         Assert.Equal(33, onlySub!.UserId);
     }
 
+    // 无用户标识或标识非法，返回 null。
     [Fact]
-    public void 无用户标识或标识非法_返回null()
+    public void UserId_ReturnsNullForMissingOrInvalidClaims()
     {
         Assert.Null(JwtClaimMapper.Map(Principal(new Claim(ClaimTypes.Name, "张三"))));
         Assert.Null(JwtClaimMapper.Map(Principal(new Claim("sub", "abc"))));
         Assert.Null(JwtClaimMapper.Map(null));
     }
 
+    // 管理员判定以 admin 角色为真相源，并兼容旧 isadmin 声明。
     [Fact]
-    public void 管理员判定以admin角色为真相源_并兼容旧isadmin声明()
+    public void AdminCheck_UsesAdminRoleAndSupportsLegacyClaim()
     {
         var byRole = JwtClaimMapper.Map(Principal(
             new Claim(ClaimTypes.NameIdentifier, "1"), new Claim(ClaimTypes.Role, SystemRoles.Admin)));
@@ -342,8 +359,9 @@ public class GatewayAuthenticatorTests
         return http;
     }
 
+    // 静态 Key 命中，直接返回绑定账号且不触发 JWT 验签。
     [Fact]
-    public async Task 静态Key命中_直接返回绑定账号且不触发JWT验签()
+    public async Task MatchingStaticKey_ReturnsServiceAccountWithoutJwtValidation()
     {
         var service = new StubAuthService();
         var auth = new GatewayAuthenticator(
@@ -358,8 +376,9 @@ public class GatewayAuthenticatorTests
         Assert.True(service.ServiceAccountResolved);
     }
 
+    // 静态 Key 不命中，回落到 JWT 身份。
     [Fact]
-    public async Task 静态Key不命中_回落到JWT身份()
+    public async Task UnmatchedStaticKey_FallsBackToJwtIdentity()
     {
         var principal = new ClaimsPrincipal(new ClaimsIdentity(
             [new Claim("sub", "9"), new Claim("isadmin", "true")], "test"));
@@ -377,8 +396,9 @@ public class GatewayAuthenticatorTests
         Assert.Equal("jwt-user", identity.Username);
     }
 
+    // 缺少凭据头时直接拒绝请求，跳过凭据校验。
     [Fact]
-    public async Task 无凭据头_直接拒绝且不触发任何校验()
+    public async Task MissingCredentials_SkipValidationAndDenyAccess()
     {
         var auth = new GatewayAuthenticator(
             new StubAuthService(), new AuthorizationHeaderBearerReader(),
@@ -399,8 +419,9 @@ public class GatewayEndpointsTests
             Task.FromResult<GatewayIdentity?>(new GatewayIdentity(1, "x", false));
     }
 
+    // 网关默认关闭时返回 OpenAI 格式错误。
     [Fact]
-    public async Task 网关默认关闭时返回OpenAI格式错误()
+    public async Task DisabledGateway_ReturnsOpenAiErrorByDefault()
     {
         var http = new DefaultHttpContext();
         var endpoints = new GatewayEndpoints(

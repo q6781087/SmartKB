@@ -18,8 +18,9 @@ namespace SmartKB.Hosting.Tests;
 [Trait("Category", "Hosting")]
 public sealed class AgentToolQuotaTests(AppHostFixture fixture)
 {
+    // 仅剩一个名额时，并发创建、编辑和启用工具的请求中只能有一个成功。
     [Fact]
-    public async Task 仅剩一个名额时并发创建编辑和启用只能成功一次()
+    public async Task ConcurrentToolWrites_AllowOnlyOneRequestForLastSlot()
     {
         var ct = TestContext.Current.CancellationToken;
         using var client = fixture.App.CreateHttpClient("api", "http");

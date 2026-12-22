@@ -18,8 +18,9 @@ public class HealthReportSummaryTests
             new("llm", "degraded", 180, "对话: 可达（HTTP 200，Online）；向量: 探活失败（Local）: connection refused")
         ]);
 
+    // 精简版保留分项名，状态，耗时与顺序。
     [Fact]
-    public void 精简版保留分项名_状态_耗时与顺序()
+    public void Summary_PreservesCheckNamesStatusesDurationsAndOrder()
     {
         var summary = Full.ToSummary();
 
@@ -35,8 +36,9 @@ public class HealthReportSummaryTests
         }
     }
 
+    // 精简版类型本身没有 Detail 字段。
     [Fact]
-    public void 精简版类型本身没有Detail字段()
+    public void SummaryType_ExcludesDetailProperty()
     {
         // HealthComponentSummary 是 record，编译期就没有 Detail；
         // 序列化输出只可能有 name/status/latencyMs 三个属性。
@@ -49,8 +51,9 @@ public class HealthReportSummaryTests
         Assert.DoesNotContain("/app/storage", json);
     }
 
+    // 没有分项时，摘要仍保留完整结构。
     [Fact]
-    public void 空分项_精简版结构完整()
+    public void Summary_PreservesStructureForEmptyChecks()
     {
         var empty = new HealthReport("healthy", "ok", DateTime.UtcNow, []);
         var summary = empty.ToSummary();

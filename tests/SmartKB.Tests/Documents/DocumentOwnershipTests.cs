@@ -36,8 +36,9 @@ public class DocumentOwnershipTests
         return scope;
     }
 
+    // 跨知识库删除，被归属校验拒绝，文档仍在。
     [Fact]
-    public async Task 跨知识库删除_被归属校验拒绝_文档仍在()
+    public async Task CrossBaseDelete_RejectsRequestAndPreservesDocument()
     {
         using var scope = await SetupAsync();
         var ct = TestContext.Current.CancellationToken;
@@ -48,8 +49,9 @@ public class DocumentOwnershipTests
         Assert.Equal(1, await scope.Db.Documents.CountAsync(ct));
     }
 
+    // 跨知识库重试，被归属校验拒绝，状态不变。
     [Fact]
-    public async Task 跨知识库重试_被归属校验拒绝_状态不变()
+    public async Task CrossBaseRetry_RejectsRequestAndPreservesStatus()
     {
         using var scope = await SetupAsync();
         var ct = TestContext.Current.CancellationToken;
@@ -62,8 +64,9 @@ public class DocumentOwnershipTests
         Assert.Empty(scope.Enqueued);
     }
 
+    // 失败文档仅可重试一次并清空错误。
     [Fact]
-    public async Task 失败文档仅可重试一次并清空错误()
+    public async Task FailedDocument_AllowsOneRetryAndClearsError()
     {
         using var scope = await SetupAsync();
         var ct = TestContext.Current.CancellationToken;
@@ -76,8 +79,9 @@ public class DocumentOwnershipTests
         Assert.Equal([5L], scope.Enqueued);
     }
 
+    // 上传保留元数据并按当前用户建档入队。
     [Fact]
-    public async Task 上传保留元数据并按当前用户建档入队()
+    public async Task Upload_PreservesMetadataAndQueuesDocumentForCurrentUser()
     {
         var temp = Directory.CreateTempSubdirectory("smartkb-upload-");
         try
@@ -103,8 +107,9 @@ public class DocumentOwnershipTests
         finally { temp.Delete(recursive: true); }
     }
 
+    // 文件复制期间撤销管理权，建档前重新鉴权并清理文件。
     [Fact]
-    public async Task 文件复制期间撤销管理权_建档前重新鉴权并清理文件()
+    public async Task Upload_RechecksRevokedAccessAfterCopyAndRemovesFile()
     {
         var temp = Directory.CreateTempSubdirectory("smartkb-revoke-");
         try
@@ -135,8 +140,9 @@ public class DocumentOwnershipTests
         }
     }
 
+    // 上传中断不保留半个文件也不入队。
     [Fact]
-    public async Task 上传中断不保留半个文件也不入队()
+    public async Task InterruptedUpload_LeavesNoPartialFileOrQueueEntry()
     {
         var temp = Directory.CreateTempSubdirectory("smartkb-interrupted-");
         try
@@ -162,8 +168,9 @@ public class DocumentOwnershipTests
         }
     }
 
+    // 无管理权限的用户，不能上传文档。
     [Fact]
-    public async Task 无管理权限的用户_不能上传文档()
+    public async Task Upload_RequiresManagementPermission()
     {
         using var scope = await SetupAsync(userId: 2);
         var ct = TestContext.Current.CancellationToken;
@@ -174,8 +181,9 @@ public class DocumentOwnershipTests
         Assert.Equal(1, await scope.Db.Documents.CountAsync(ct));
     }
 
+    // 无授权用户，不能枚举知识库文档列表。
     [Fact]
-    public async Task 无授权用户_不能枚举知识库文档列表()
+    public async Task DocumentList_RejectsUsersWithoutAccess()
     {
         using var scope = await SetupAsync(userId: 2);
         var ct = TestContext.Current.CancellationToken;

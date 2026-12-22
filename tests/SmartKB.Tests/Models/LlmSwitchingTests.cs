@@ -44,8 +44,9 @@ public class LlmSwitchingTests
 
     // ---------- Merge：运行时设置合并进静态配置 ----------
 
+    // 空运行时设置，合并结果与静态配置一致。
     [Fact]
-    public void 空运行时设置_合并结果与静态配置一致()
+    public void EmptyRuntimeSettings_PreserveDeploymentConfiguration()
     {
         var merged = LlmDefaults.Merge(Baseline(), LlmRuntimeSettings.Empty);
 
@@ -57,8 +58,9 @@ public class LlmSwitchingTests
         Assert.Equal(1024, merged.Embedding.EmbeddingDims);
     }
 
+    // 运行时覆盖，对话模式端点模型生效，ApiKey 与 Embedding 不受影响。
     [Fact]
-    public void 运行时覆盖_对话模式端点模型生效_ApiKey与Embedding不受影响()
+    public void ChatOverrides_LeaveApiKeyAndEmbeddingSettingsUnchanged()
     {
         var merged = LlmDefaults.Merge(Baseline(), new LlmRuntimeSettings
         {
@@ -75,8 +77,9 @@ public class LlmSwitchingTests
         Assert.Equal("bge-m3", merged.Embedding.EmbeddingModel); // Embedding 不随对话切换
     }
 
+    // 本地对话与在线嵌入的组合，两块独立保持。
     [Fact]
-    public void 本地对话与在线嵌入的组合_两块独立保持()
+    public void MixedModes_KeepLocalChatAndOnlineEmbeddingsIndependent()
     {
         var baseline = Baseline();
         baseline.Chat.Mode = LlmModes.Local;
@@ -90,8 +93,9 @@ public class LlmSwitchingTests
         Assert.Equal("embedding-3", merged.Embedding.EmbeddingModel);
     }
 
+    // 非法模式，回退部署配置，不静默落到 Online。
     [Fact]
-    public void 非法模式_回退部署配置_不静默落到Online()
+    public void InvalidMode_FallsBackToDeploymentConfiguration()
     {
         var merged = LlmDefaults.Merge(Baseline(), new LlmRuntimeSettings { ChatMode = "GPT-5" });
 
@@ -101,8 +105,9 @@ public class LlmSwitchingTests
 
     // ---------- Apply：sys_settings 覆盖应用（纯函数） ----------
 
+    // 应用覆盖值时去除首尾空白，空值回退到默认配置。
     [Fact]
-    public void 覆盖应用_值生效_留空回退默认_首尾空白剔除()
+    public void Overrides_TrimValuesAndFallBackForBlankEntries()
     {
         var defaults = LlmDefaults.FromOptions(Baseline());
         var s = LlmDefaults.Apply(defaults, O(
@@ -115,8 +120,9 @@ public class LlmSwitchingTests
         Assert.Equal("https://open.bigmodel.cn/api/paas/v4", s.ChatBaseUrl);
     }
 
+    // 覆盖值类型或模式无效时回退到默认配置，问答仍可继续。
     [Fact]
-    public void 覆盖应用_坏类型与非法模式_静默回退不拖垮问答()
+    public void InvalidOverrides_FallBackWithoutBreakingChat()
     {
         var defaults = LlmDefaults.FromOptions(Baseline());
         var s = LlmDefaults.Apply(defaults, O(
@@ -128,8 +134,9 @@ public class LlmSwitchingTests
         Assert.Equal(defaults.ChatModel, s.ChatModel);
     }
 
+    // 覆盖应用，嵌入配置可独立覆盖。
     [Fact]
-    public void 覆盖应用_嵌入配置可独立覆盖()
+    public void EmbeddingOverrides_ApplyIndependently()
     {
         var defaults = LlmDefaults.FromOptions(Baseline());
         var s = LlmDefaults.Apply(defaults, O(
@@ -141,8 +148,9 @@ public class LlmSwitchingTests
         Assert.Equal(defaults.ChatModel, s.ChatModel);
     }
 
+    // 解析当前模型名，跟随运行时对话配置。
     [Fact]
-    public void 解析当前模型名_跟随运行时对话配置()
+    public void CurrentModelName_FollowsRuntimeChatSettings()
     {
         var baseline = Baseline();
         Assert.Equal("glm-4.7", LlmDefaults.ResolveChatModel(baseline, LlmRuntimeSettings.Empty));
@@ -152,8 +160,9 @@ public class LlmSwitchingTests
 
     // ---------- BaseUrl 归一 ----------
 
+    // 规范化 BaseUrl 时保留已有版本路径，为裸地址补上 /v1。
     [Fact]
-    public void BaseUrl归一_版本路径保持_裸地址补v1()
+    public void BaseUrl_PreservesVersionPathsAndAppendsV1ToBareHosts()
     {
         Assert.Equal("https://open.bigmodel.cn/api/paas/v4/",
             OpenAiEndpoint.Normalize("https://open.bigmodel.cn/api/paas/v4"));
@@ -165,8 +174,9 @@ public class LlmSwitchingTests
 
     // ---------- 配置项元数据 ----------
 
+    // 描述符包含三项对话配置和四项嵌入配置，不包含密钥。
     [Fact]
-    public void 描述符_对话三项与嵌入四项_不包含密钥()
+    public void Descriptors_ExposeChatAndEmbeddingFieldsWithoutSecrets()
     {
         var keys = LlmDefaults.Descriptors.Select(d => d.Key).ToList();
 
@@ -182,8 +192,9 @@ public class LlmSwitchingTests
 
     // ---------- sys_settings 读写闭环 ----------
 
+    // 更新模型配置，保存即生效，标记为数据库覆盖。
     [Fact]
-    public async Task 更新模型配置_保存即生效_标记为数据库覆盖()
+    public async Task ModelUpdate_ImmediatelyAppliesDatabaseOverrides()
     {
         using var scope = new CqrsTestScope(isAdmin: true);
 
@@ -202,8 +213,9 @@ public class LlmSwitchingTests
         Assert.NotNull(all.Items.Single(i => i.Key == "llm.chat.model").UpdatedAt);
     }
 
+    // 没有覆盖值时，GetLlmAsync 返回部署默认值及嵌入配置快照。
     [Fact]
-    public async Task GetLlmAsync_未覆盖时返回部署默认值_含Embedding快照()
+    public async Task GetLlmAsync_ReturnsDeploymentDefaultsWithEmbeddingSnapshot()
     {
         using var scope = new CqrsTestScope(isAdmin: true);
         var llm = await scope.Runtime.GetLlmAsync(TestContext.Current.CancellationToken);
@@ -214,8 +226,9 @@ public class LlmSwitchingTests
         Assert.Equal("bge-m3", llm.EmbeddingModel);
     }
 
+    // 更新时遇到非法模式或 URL 会抛出业务异常，配置不落库。
     [Fact]
-    public async Task 更新_非法模式与非法URL_抛业务异常且不落库()
+    public async Task InvalidModeOrUrl_RaisesBusinessErrorWithoutSaving()
     {
         using var scope = new CqrsTestScope(isAdmin: true);
 
@@ -234,8 +247,9 @@ public class LlmSwitchingTests
         Assert.All(all.Items, i => Assert.Equal("default", i.Source));
     }
 
+    // 重置会删除模型覆盖项并恢复部署默认值。
     [Fact]
-    public async Task 重置_删除llm覆盖_回到部署默认()
+    public async Task Reset_RemovesModelOverridesAndRestoresDeploymentDefaults()
     {
         using var scope = new CqrsTestScope(isAdmin: true);
         await scope.Sender.SendAsync(new UpdateSettingsCommand(O(("llm.chat.mode", "\"Local\""))), TestContext.Current.CancellationToken);
@@ -251,8 +265,9 @@ public class LlmSwitchingTests
         Assert.All(all.Items, i => Assert.Equal("default", i.Source));
     }
 
+    // 模型与 RAG 配置，保存互不影响，重置一起清空。
     [Fact]
-    public async Task 模型与RAG配置_保存互不影响_重置一起清空()
+    public async Task ModelAndRagSettings_SaveIndependentlyAndResetTogether()
     {
         using var scope = new CqrsTestScope(isAdmin: true);
         await scope.Sender.SendAsync(new UpdateSettingsCommand(O(("llm.chat.mode", "\"Local\""))), TestContext.Current.CancellationToken);
@@ -270,8 +285,9 @@ public class LlmSwitchingTests
 
     // ---------- 缓存 ----------
 
+    // 模型缓存写入后可命中，调用 Invalidate 后失效。
     [Fact]
-    public void LLM缓存_Set后命中_Invalidate后失效()
+    public void ModelCache_ReturnsStoredSettingsUntilInvalidated()
     {
         var cache = new SettingsCache();
         Assert.Null(cache.GetLlm());

@@ -24,8 +24,9 @@ public class KbAccessGuardTests
         return (db, new KbAccessGuard(new UserStore(db), new PermissionStore(db), new FakeCurrentUser(1, isAdmin)));
     }
 
+    // 只有 Read 权限时不能执行管理操作。
     [Fact]
-    public async Task Read_级别_不能执行_管理操作()
+    public async Task ReadPermission_DeniesManagement()
     {
         var (db, guard) = await SetupAsync();
         await using var scope = db;
@@ -34,8 +35,9 @@ public class KbAccessGuardTests
         Assert.Contains("无权管理", ex.Message);
     }
 
+    // Manage 权限同时允许读取和管理。
     [Fact]
-    public async Task Manage_级别_可读可管()
+    public async Task ManagePermission_AllowsReadingAndManagement()
     {
         var (db, guard) = await SetupAsync();
         await using var scope = db;
@@ -45,8 +47,9 @@ public class KbAccessGuardTests
         await guard.AssertReadAsync(10, TestContext.Current.CancellationToken);
     }
 
+    // 没有授权时，知识库的读写请求均被拒绝。
     [Fact]
-    public async Task 无授权的知识库_读写都被拒()
+    public async Task MissingGrant_DeniesReadingAndManagement()
     {
         var (db, guard) = await SetupAsync();
         await using var scope = db;
@@ -56,8 +59,9 @@ public class KbAccessGuardTests
         await Assert.ThrowsAsync<ForbiddenException>(() => guard.AssertReadAsync(999, TestContext.Current.CancellationToken));
     }
 
+    // 管理员无需额外的知识库授权。
     [Fact]
-    public async Task 管理员_短路放行()
+    public async Task Admin_BypassesPermissionChecks()
     {
         var (db, guard) = await SetupAsync(isAdmin: true);
         await using var scope = db;
@@ -67,8 +71,9 @@ public class KbAccessGuardTests
         guard.AssertAdmin();
     }
 
+    // 非管理员调用 AssertAdmin 时被拒绝。
     [Fact]
-    public void 非管理员_AssertAdmin_被拒()
+    public void AssertAdmin_RejectsNonAdmin()
     {
         using var db = TestDb.Create();
         var guard = new KbAccessGuard(new UserStore(db), new PermissionStore(db), new FakeCurrentUser(1));
@@ -76,8 +81,9 @@ public class KbAccessGuardTests
         Assert.Throws<ForbiddenException>(() => guard.AssertAdmin());
     }
 
+    // 通过角色获得的授权同样生效。
     [Fact]
-    public async Task 角色授权_同样生效()
+    public async Task RoleGrant_ConfersKnowledgeBaseAccess()
     {
         await using var db = TestDb.Create();
         var role = new Role { Id = 7, Name = "销售部" };

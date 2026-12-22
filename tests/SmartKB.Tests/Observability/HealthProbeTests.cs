@@ -40,8 +40,9 @@ public class HealthProbeTests
         new(new DbHealthProbe(db), config, new FakeFactory(client ?? new HttpClient(new NoNetworkHandler())),
             cache ?? new HealthCheckCache(), NullLogger<HealthProbe>.Instance, llmSettings);
 
+    // 运行时模型配置读取与数据库探活不并发使用同一上下文。
     [Fact]
-    public async Task 运行时模型配置读取与数据库探活不并发使用同一上下文()
+    public async Task HealthChecks_AvoidConcurrentDbContextUseForSettingsAndDatabase()
     {
         var options = new DbContextOptionsBuilder<SmartKbDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
@@ -62,8 +63,9 @@ public class HealthProbeTests
         }
     }
 
+    // 数据库与运行时配置不可用时仍返回完整报告且不泄露异常内容。
     [Fact]
-    public async Task 数据库与运行时配置不可用时仍返回完整报告且不泄露异常内容()
+    public async Task UnavailableDatabaseAndSettings_ReturnFullReportWithoutExceptionDetails()
     {
         using var db = TestDb.Create();
         db.Dispose();
@@ -119,8 +121,9 @@ public class HealthProbeTests
             Task.FromException<LlmRuntimeSettings>(new InvalidOperationException("secret-value"));
     }
 
+    // 内存 Provider 与未配置 ApiKey，整体 degraded，四项检查齐全。
     [Fact]
-    public async Task 内存Provider与未配置ApiKey_整体degraded_四项检查齐全()
+    public async Task InMemoryDatabaseAndMissingKey_ReturnDegradedWithAllFourChecks()
     {
         using var db = TestDb.Create();
         var dir = TempDir();
@@ -148,8 +151,9 @@ public class HealthProbeTests
         }
     }
 
+    // LLM 端点不可达时返回 degraded，不回显密钥。
     [Fact]
-    public async Task LLM端点不可达_只降级不判死_且密钥不回显()
+    public async Task UnreachableModel_DegradesWithoutExposingKey()
     {
         using var db = TestDb.Create();
         var dir = TempDir();
@@ -174,8 +178,9 @@ public class HealthProbeTests
         }
     }
 
+    // 数据库不可用，判为 unhealthy 且 db 字段为 error。
     [Fact]
-    public async Task 数据库不可用_判为unhealthy且db字段为error()
+    public async Task UnavailableDatabase_ReturnsUnhealthyWithDatabaseError()
     {
         var db = TestDb.Create();
         var dir = TempDir();
@@ -201,8 +206,9 @@ public class HealthProbeTests
         }
     }
 
+    // 缓存命中时，不重复探测外部 LLM 端点。
     [Fact]
-    public async Task 缓存命中时_不重复探测外部LLM端点()
+    public async Task CachedReport_SkipsRepeatedModelProbe()
     {
         using var db = TestDb.Create();
         var dir = TempDir();

@@ -25,8 +25,9 @@ public class ApiDocsHostingTests
         return app;
     }
 
+    // 默认关闭时不映射文档端点。
     [Fact]
-    public async Task 默认关闭时不映射文档端点()
+    public async Task ApiDocs_OmitRoutesByDefault()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var app = CreateApp(new ApiDocsOptions());
@@ -37,21 +38,23 @@ public class ApiDocsHostingTests
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/scalar", ct)).StatusCode);
     }
 
+    // 开启但缺少凭据时拒绝启动。
     [Fact]
-    public void 开启但缺少凭据时拒绝启动()
+    public void Startup_RejectsEnabledDocsWithoutCredentials()
     {
         var options = new ApiDocsOptions { Enabled = true, Username = "docs", Password = " " };
         var ex = Assert.Throws<InvalidOperationException>(() => CreateApp(options));
         Assert.Contains("ApiDocs", ex.Message);
     }
 
+    // 未提供凭据时返回 401，并提示使用 Basic 认证。
     [Theory]
     [InlineData("/openapi/v1.json")]
     [InlineData("/scalar")]
     [InlineData("/scalar/")]
     [InlineData("/OPENAPI/v1.json")]
     [InlineData("/Scalar")]
-    public async Task 未携带凭据返回401并引导Basic(string path)
+    public async Task ApiDocs_ChallengeMissingCredentialsWithBasicAuth(string path)
     {
         var ct = TestContext.Current.CancellationToken;
         await using var app = CreateApp(new ApiDocsOptions { Enabled = true, Username = "docs", Password = "p@ss" });
@@ -64,8 +67,9 @@ public class ApiDocsHostingTests
         Assert.Equal("Basic", challenge.Scheme);
     }
 
+    // 错误凭据返回 401，正确凭据可访问 JSON 与 UI。
     [Fact]
-    public async Task 错误凭据返回401_正确凭据可访问JSON与UI()
+    public async Task ApiDocs_RequireValidCredentialsForJsonAndUi()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var app = CreateApp(new ApiDocsOptions { Enabled = true, Username = "docs", Password = "p@ss" });
@@ -99,8 +103,9 @@ public class ApiDocsHostingTests
         Assert.Contains("javascript", scriptResponse.Content.Headers.ContentType?.MediaType);
     }
 
+    // 非文档路径不受文档鉴权影响。
     [Fact]
-    public async Task 非文档路径不受文档鉴权影响()
+    public async Task DocsAuthentication_LeavesOtherRoutesUnaffected()
     {
         var ct = TestContext.Current.CancellationToken;
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Production" });

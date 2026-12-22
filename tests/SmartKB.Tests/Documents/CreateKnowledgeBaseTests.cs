@@ -8,10 +8,11 @@ namespace SmartKB.Tests.Documents;
 
 public class CreateKnowledgeBaseTests
 {
+    // 建库为创建者写入直接管理权，降级后仍可见并管理。
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task 建库为创建者写入直接管理权_降级后仍可见并管理(bool admin)
+    public async Task CreatorGrant_PreservesManagementAfterRoleDowngrade(bool admin)
     {
         var ct = TestContext.Current.CancellationToken;
         using var creator = new CqrsTestScope(userId: 3, isAdmin: admin);
@@ -34,8 +35,9 @@ public class CreateKnowledgeBaseTests
             await user.Sender.SendAsync(new DeleteKnowledgeBaseCommand(created.Id), ct));
     }
 
+    // 知识库名称按数据库字符数校验，补充平面汉字只计一次。
     [Fact]
-    public async Task 知识库名称按数据库字符数校验_补充平面汉字只计一次()
+    public async Task NameValidation_CountsSupplementaryCharactersOnce()
     {
         using var scope = new CqrsTestScope();
         var ct = TestContext.Current.CancellationToken;
@@ -47,8 +49,9 @@ public class CreateKnowledgeBaseTests
         Assert.Equal(name, Assert.Single(scope.Db.KnowledgeBases).Name);
     }
 
+    // 重名建库，不产生库与授权。
     [Fact]
-    public async Task 重名建库_不产生库与授权()
+    public async Task DuplicateName_CreatesNeitherKnowledgeBaseNorGrant()
     {
         using var scope = new CqrsTestScope();
         var ct = TestContext.Current.CancellationToken;
@@ -59,13 +62,14 @@ public class CreateKnowledgeBaseTests
         Assert.Single(scope.Db.Permissions);
     }
 
+    // 字段定义不合法时拒绝建库且不产生授权。
     [Theory]
     [InlineData("null")]
     [InlineData("[1]")]
     [InlineData("[{\"name\":1,\"label\":\"标题\"}]")]
     [InlineData("[{\"name\":\"n\",\"label\":\"标题\",\"type\":false}]")]
     [InlineData("[{\"name\":\"n\",\"label\":\"标题\"},{\"name\":\"n\",\"label\":\"重复\"}]")]
-    public async Task 字段定义不合法时拒绝建库且不产生授权(string schema)
+    public async Task InvalidFields_PreventKnowledgeBaseAndGrantCreation(string schema)
     {
         using var scope = new CqrsTestScope();
         await Assert.ThrowsAsync<BusinessRuleException>(async () =>

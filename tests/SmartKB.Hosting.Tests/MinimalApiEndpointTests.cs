@@ -115,7 +115,7 @@ public sealed class MinimalApiEndpointTests
     [InlineData("POST", "/api/settings/models/rebuild")]
     [InlineData("POST", "/api/settings/models/cancel")]
     [InlineData("POST", "/api/settings/models/test")]
-    public async Task 受保护端点未携带令牌时一律返回401(string method, string path)
+    public async Task ProtectedEndpoints_Return401WithoutToken(string method, string path)
     {
         await using var app = CreateApp(out _);
         await app.StartAsync(TestContext.Current.CancellationToken);
@@ -133,7 +133,7 @@ public sealed class MinimalApiEndpointTests
     /// 这条用例防止"开发环境诊断能力"在重构中悄悄消失。
     /// </summary>
     [Fact]
-    public async Task 移除MVC管道后OpenAPI仍能生成文档()
+    public async Task OpenApi_GeneratesDocumentWithoutMvc()
     {
         await using var app = CreateApp(out _);
         await app.StartAsync(TestContext.Current.CancellationToken);
@@ -147,8 +147,9 @@ public sealed class MinimalApiEndpointTests
             Assert.True(paths.TryGetProperty(expected, out _), $"OpenAPI 缺少路径 {expected}");
     }
 
+    // 审计端点不带尾斜杠即可命中且管理员返回分页内容。
     [Fact]
-    public async Task 审计端点不带尾斜杠即可命中且管理员返回分页内容()
+    public async Task AuditEndpoint_ReturnsPagedResultsToAdminWithoutTrailingSlash()
     {
         await using var app = CreateApp(out _);
         await app.StartAsync(TestContext.Current.CancellationToken);
@@ -167,6 +168,7 @@ public sealed class MinimalApiEndpointTests
         Assert.True(doc.RootElement.TryGetProperty("todayFailures", out _));
     }
 
+    // 评测接口拒绝非管理员且写操作留审计。
     [Theory]
     [InlineData("GET", "/api/eval/cases")]
     [InlineData("POST", "/api/eval/cases")]
@@ -175,7 +177,7 @@ public sealed class MinimalApiEndpointTests
     [InlineData("GET", "/api/eval/runs")]
     [InlineData("POST", "/api/eval/answer-runs")]
     [InlineData("GET", "/api/eval/answer-runs")]
-    public async Task 评测接口拒绝非管理员且写操作留审计(string method, string path)
+    public async Task EvaluationEndpoints_RequireAdminAndAuditWrites(string method, string path)
     {
         var ct = TestContext.Current.CancellationToken;
         await using var app = CreateApp(out var writer);
@@ -191,8 +193,9 @@ public sealed class MinimalApiEndpointTests
         else Assert.Equal("eval", Assert.Single(writer.Entries).Category);
     }
 
+    // 非管理员访问审计端点时返回 403，ProblemDetails 包含前端所需的 message。
     [Fact]
-    public async Task 审计端点非管理员返回403ProblemDetails且带前端message()
+    public async Task AuditEndpoint_Returns403ProblemDetailsWithMessageForNonAdmin()
     {
         await using var app = CreateApp(out _);
         await app.StartAsync(TestContext.Current.CancellationToken);
@@ -214,8 +217,9 @@ public sealed class MinimalApiEndpointTests
 
     // ---------- 健康端点：匿名精简 / 授权完整，两种可见面 ----------
 
+    // 匿名健康端点只回精简版，不带任何诊断细节。
     [Fact]
-    public async Task 匿名健康端点只回精简版_不带任何诊断细节()
+    public async Task AnonymousHealth_OmitsDiagnosticDetails()
     {
         await using var app = CreateApp(out _);
         await app.StartAsync(TestContext.Current.CancellationToken);
@@ -245,8 +249,9 @@ public sealed class MinimalApiEndpointTests
         Assert.DoesNotContain("refused", raw);
     }
 
+    // 完整健康报告管理员可见且含诊断细节。
     [Fact]
-    public async Task 完整健康报告管理员可见且含诊断细节()
+    public async Task HealthReport_IncludesDetailsForAdmin()
     {
         await using var app = CreateApp(out _);
         await app.StartAsync(TestContext.Current.CancellationToken);
@@ -266,8 +271,9 @@ public sealed class MinimalApiEndpointTests
         Assert.Contains("refused", llm.GetProperty("detail").GetString());
     }
 
+    // 完整健康报告拒绝非管理员。
     [Fact]
-    public async Task 完整健康报告拒绝非管理员()
+    public async Task HealthReport_RejectsNonAdmins()
     {
         await using var app = CreateApp(out _);
         await app.StartAsync(TestContext.Current.CancellationToken);
@@ -285,8 +291,9 @@ public sealed class MinimalApiEndpointTests
 
     // ---------- 错误信封：四类来源都必须收敛到同一个 ProblemDetails ----------
 
+    // 参数绑定失败返回 400ProblemDetails。
     [Fact]
-    public async Task 参数绑定失败返回400ProblemDetails()
+    public async Task BindingFailure_Returns400ProblemDetails()
     {
         await using var app = CreateApp(out _);
         await app.StartAsync(TestContext.Current.CancellationToken);
@@ -306,8 +313,9 @@ public sealed class MinimalApiEndpointTests
         Assert.True(root.TryGetProperty("traceId", out _));
     }
 
+    // 业务规则异常返回 400ProblemDetails 且 detail 与 message 一致。
     [Fact]
-    public async Task 业务规则异常返回400ProblemDetails且detail与message一致()
+    public async Task BusinessRuleViolation_Returns400WithMatchingDetailAndMessage()
     {
         await using var app = CreateApp(out _);
         await app.StartAsync(TestContext.Current.CancellationToken);
@@ -323,8 +331,9 @@ public sealed class MinimalApiEndpointTests
         Assert.Equal("业务规则被触发", doc.RootElement.GetProperty("message").GetString());
     }
 
+    // 未处理异常返回 500 且不外泄内部细节。
     [Fact]
-    public async Task 未处理异常返回500且不外泄内部细节()
+    public async Task UnhandledException_Returns500WithoutInternalDetails()
     {
         await using var app = CreateApp(out _);
         await app.StartAsync(TestContext.Current.CancellationToken);
@@ -347,7 +356,7 @@ public sealed class MinimalApiEndpointTests
     /// 认证管道产生的 401 仍是无 body 的空响应 —— 这保证改动没有波及前端契约的其余部分。
     /// </summary>
     [Fact]
-    public async Task 认证失败仍是401空体_ProblemDetails不外溢到认证管道()
+    public async Task AuthenticationFailure_Returns401WithEmptyBody()
     {
         await using var app = CreateApp(out _);
         await app.StartAsync(TestContext.Current.CancellationToken);
@@ -359,8 +368,9 @@ public sealed class MinimalApiEndpointTests
         Assert.Empty(await response.Content.ReadAsByteArrayAsync(ct));
     }
 
+    // 登录写操作经端点过滤器照常落审计。
     [Fact]
-    public async Task 登录写操作经端点过滤器照常落审计()
+    public async Task Login_RecordsAuditThroughEndpointFilter()
     {
         await using var app = CreateApp(out var writer);
         await app.StartAsync(TestContext.Current.CancellationToken);
@@ -380,8 +390,9 @@ public sealed class MinimalApiEndpointTests
         Assert.True(entry.Success);
     }
 
+    // 网关关闭时仍按 OpenAI 错误格式返回 503。
     [Fact]
-    public async Task 网关关闭时仍按OpenAI错误格式返回503()
+    public async Task DisabledGateway_Returns503WithOpenAiError()
     {
         await using var app = CreateApp(out _);
         await app.StartAsync(TestContext.Current.CancellationToken);
@@ -398,8 +409,9 @@ public sealed class MinimalApiEndpointTests
         Assert.Contains("网关未启用", error.GetProperty("message").GetString());
     }
 
+    // 工具校验先鉴权再返回字段错误且不写入。
     [Fact]
-    public async Task 工具校验先鉴权再返回字段错误且不写入()
+    public async Task ToolValidation_AuthorizesBeforeReportingFieldErrorsAndSkipsWrites()
     {
         await using var app = CreateApp(out _);
         var ct = TestContext.Current.CancellationToken;
@@ -422,8 +434,9 @@ public sealed class MinimalApiEndpointTests
         Assert.Empty((await client.GetFromJsonAsync<AgentToolDto[]>("/api/agent-tools", ct))!);
     }
 
+    // 新建工具可在后续请求中查到，只有写操作记录审计。
     [Fact]
-    public async Task 工具写入后可跨请求查询且仅写操作记审计()
+    public async Task ToolEndpoints_PersistAcrossRequestsAndAuditOnlyWrites()
     {
         await using var app = CreateApp(out var writer);
         var ct = TestContext.Current.CancellationToken;
@@ -441,10 +454,11 @@ public sealed class MinimalApiEndpointTests
         Assert.Equal("create_tool", Assert.Single(writer.Entries).Action);
     }
 
+    // 工具参数数组包含非对象时返回 400 且不落库。
     [Theory]
     [InlineData("[1]")]
     [InlineData("[null]")]
-    public async Task 工具参数数组包含非对象时返回400且不落库(string parametersJson)
+    public async Task ToolParameters_RejectNonObjectEntriesWithoutSaving(string parametersJson)
     {
         await using var app = CreateApp(out _);
         var ct = TestContext.Current.CancellationToken;
@@ -461,11 +475,12 @@ public sealed class MinimalApiEndpointTests
         Assert.Empty((await client.GetFromJsonAsync<AgentToolDto[]>("/api/agent-tools", ct))!);
     }
 
+    // 上传只读取 metadataJson 字段，上传和重试均记录审计。
     [Theory]
     [InlineData("metadataJson", """{"year":2026}""")]
     [InlineData("metadata", "{}")]
     [InlineData(null, "{}")]
-    public async Task 文档上传仅读取metadataJson且重试保留审计记录(string? fieldName, string expectedMetadataJson)
+    public async Task DocumentUpload_ReadsOnlyMetadataJsonAndAuditsRetries(string? fieldName, string expectedMetadataJson)
     {
         await using var app = CreateApp(out var writer);
         var ct = TestContext.Current.CancellationToken;
@@ -506,8 +521,9 @@ public sealed class MinimalApiEndpointTests
         finally { temp.Delete(recursive: true); }
     }
 
+    // 文档管理角色不足或缺少库授权时优先拒绝。
     [Fact]
-    public async Task 文档管理角色不足或缺少库授权时优先拒绝()
+    public async Task DocumentManagement_RejectsMissingRoleOrKnowledgeBaseGrantFirst()
     {
         await using var app = CreateApp(out _);
         var ct = TestContext.Current.CancellationToken;
@@ -527,6 +543,7 @@ public sealed class MinimalApiEndpointTests
         Assert.Equal("无权管理知识库 10", problem.GetProperty("message").GetString());
     }
 
+    // 配置接口在参数校验前拒绝非系统管理员。
     [Theory]
     [InlineData("GET", "")]
     [InlineData("PUT", "")]
@@ -534,7 +551,7 @@ public sealed class MinimalApiEndpointTests
     [InlineData("POST", "/models/test")]
     [InlineData("POST", "/models/rebuild")]
     [InlineData("POST", "/models/cancel")]
-    public async Task 配置接口在参数校验前拒绝非系统管理员(string method, string suffix)
+    public async Task SettingsEndpoints_RejectNonAdminsBeforeValidation(string method, string suffix)
     {
         await using var app = CreateApp(out _);
         var ct = TestContext.Current.CancellationToken;
@@ -551,8 +568,9 @@ public sealed class MinimalApiEndpointTests
         Assert.Equal(ProblemResponse.ForbiddenMessage, problem.GetProperty("message").GetString());
     }
 
+    // 配置保存重置及模型命令保留响应和审计契约。
     [Fact]
-    public async Task 配置保存重置及模型命令保留响应和审计契约()
+    public async Task SettingsAndModelCommands_PreserveResponsesAndAuditRecords()
     {
         await using var app = CreateApp(out var audit);
         var ct = TestContext.Current.CancellationToken;
@@ -590,8 +608,9 @@ public sealed class MinimalApiEndpointTests
             "rebuild_embedding", "test_model"], audit.Entries.Select(e => e.Action));
     }
 
+    // 配置重复键与模型测试错误保留各自的响应格式。
     [Fact]
-    public async Task 配置重复键与模型测试错误保留各自的响应格式()
+    public async Task DuplicateSettingsAndModelErrors_PreserveResponseFormats()
     {
         await using var app = CreateApp(out _);
         var ct = TestContext.Current.CancellationToken;
@@ -627,8 +646,9 @@ public sealed class MinimalApiEndpointTests
         Assert.All(all!.Items, item => Assert.Equal("default", item.Source));
     }
 
+    // 知识库角色粗筛和对象级授权分别生效，管理者只能操作自己管理的库。
     [Fact]
-    public async Task 知识库角色粗筛和对象级授权分别生效_管理者只能操作自己管理的库()
+    public async Task KnowledgeBaseManagement_EnforcesRoleAndResourcePermissions()
     {
         await using var app = CreateApp(out var audit);
         var ct = TestContext.Current.CancellationToken;
