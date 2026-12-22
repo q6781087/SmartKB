@@ -49,9 +49,9 @@ public static class DocumentEndpoints
     }
 
     /// <summary>
-    /// 上传文档（multipart/form-data），进入异步解析流水线。
+    /// 上传文档（multipart/form-data），文件字段为 <c>file</c>，可选元数据字段为 <c>metadataJson</c>。
     ///
-    /// 与 MVC 版本的两处必要差异（均为保真，不是行为变化）：
+    /// 文件大小限制和缺失文件时的行为沿用 MVC 版本：
     /// 1. <c>[RequestSizeLimit]</c> 是 MVC 资源过滤器，Minimal API 不执行，
     ///    因此必须在读表单之前手动设置 <see cref="IHttpMaxRequestBodySizeFeature"/>，
     ///    否则 30MB～50MB 的文件会被 Kestrel 默认上限提前拒绝（413），比迁移前更严；
@@ -69,12 +69,10 @@ public static class DocumentEndpoints
         if (file.Length == 0)
             throw new BusinessRuleException("文件为空");
 
-        // 表单缺失时 MVC 绑定给 null，这里同样还原成 null 而不是空串
-        var metadataValues = form["metadata"];
-        var metadata = metadataValues.Count > 0 ? metadataValues.ToString() : null;
+        var metadataJson = form.TryGetValue("metadataJson", out var value) ? value.ToString() : null;
 
         await using var stream = file.OpenReadStream();
-        var result = await sender.SendAsync(new UploadDocumentCommand(kbId, stream, file.FileName, metadata), ct);
+        var result = await sender.SendAsync(new UploadDocumentCommand(kbId, stream, file.FileName, metadataJson), ct);
         return Results.Ok(result);
     }
 

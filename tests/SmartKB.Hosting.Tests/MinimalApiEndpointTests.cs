@@ -456,8 +456,11 @@ public sealed class MinimalApiEndpointTests
         Assert.Empty((await client.GetFromJsonAsync<AgentToolDto[]>("/api/agent-tools", ct))!);
     }
 
-    [Fact]
-    public async Task 文档上传和重试沿用表单与审计契约()
+    [Theory]
+    [InlineData("metadataJson", """{"year":2026}""")]
+    [InlineData("metadata", "{}")]
+    [InlineData(null, "{}")]
+    public async Task 文档上传仅读取metadataJson且重试保留审计记录(string? fieldName, string expectedMetadataJson)
     {
         await using var app = CreateApp(out var writer);
         var ct = TestContext.Current.CancellationToken;
@@ -477,13 +480,14 @@ public sealed class MinimalApiEndpointTests
             const string path = "/api/kbs/10/documents";
             using var form = new MultipartFormDataContent();
             form.Add(new StringContent("hello"), "file", "sample.txt");
-            form.Add(new StringContent("""{"year":2026}"""), "metadata");
+            if (fieldName is not null)
+                form.Add(new StringContent("""{"year":2026}"""), fieldName);
             using var upload = await client.PostAsync(path, form, ct);
             upload.EnsureSuccessStatusCode();
             var result = await upload.Content.ReadFromJsonAsync<DocumentDto>(ct);
             var saved = await db.Documents.SingleAsync(d => d.Id == result!.Id, ct);
             Assert.Equal(7, saved.UploadedBy);
-            Assert.Equal("""{"year":2026}""", saved.MetadataJson);
+            Assert.Equal(expectedMetadataJson, saved.MetadataJson);
             Assert.Equal("hello", await File.ReadAllTextAsync(saved.FilePath, ct));
 
             saved.Status = DocumentStatus.Failed;

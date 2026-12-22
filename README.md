@@ -297,7 +297,7 @@ Key 绑定真实服务账号（权限完全按该账号计算，**切勿绑 admi
 - `GET/POST /api/roles` · `DELETE /api/roles/{id}`（均为 admin）
 - `GET/POST /api/kbs` · `PUT/DELETE /api/kbs/{id}` 知识库 CRUD（非管理员仅见被授权库）
 - `GET /api/kbs/{kbId}/permissions` · `POST /api/kbs/permissions` · `DELETE /api/kbs/permissions/{permissionId}` 授权管理
-- `POST /api/kbs/{kbId}/documents`（multipart）上传 → 异步入库 · `GET` 列表 · `POST {id}/retry` · `DELETE {id}` · `GET/PUT {id}/grants` 文档级授权
+- `POST /api/kbs/{kbId}/documents`（multipart，文件字段 `file`，可选 JSON 字符串字段 `metadataJson`，旧字段 `metadata` 将被忽略）上传 → 异步入库 · `GET` 列表 · `POST {id}/retry` · `DELETE {id}` · `GET/PUT {id}/grants` 文档级授权
 - `GET/POST /api/chats` · `DELETE /api/chats/{id}` · `GET /api/chats/{id}/messages` 会话与历史
 - `GET /api/ai-usage/summary|daily|recent`（admin）AI 观测
 - `GET/PUT /api/settings` · `POST /api/settings/reset`（admin）RAG 与模型运行时配置
