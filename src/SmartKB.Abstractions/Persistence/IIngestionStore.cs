@@ -55,4 +55,16 @@ public interface IIngestionStore : IStore
 
     /// <summary>追加台账行（不提交）</summary>
     void AddLedgerRows(IEnumerable<KbLedgerRow> rows);
+
+    /// <summary>
+    /// 同名替换收尾：新文档入库成功后删除被替换的旧文档（分块、台账、授权与记录一并清理）。
+    /// 旧文档可能已被管理员手动删除，返回 false 表示无事可做，调用方照常收尾。
+    /// </summary>
+    Task<bool> RemoveReplacedDocumentAsync(long documentId, CancellationToken ct = default);
+
+    /// <summary>
+    /// 同名替换回滚：新文档入库失败时把旧版本从 Disabled 恢复为 Indexed。
+    /// 仅当它仍处于 Disabled（替换时的过渡态）才恢复——管理员若已手动删除或改状态，尊重现状。
+    /// </summary>
+    Task<bool> RestoreReplacedDocumentAsync(long documentId, CancellationToken ct = default);
 }

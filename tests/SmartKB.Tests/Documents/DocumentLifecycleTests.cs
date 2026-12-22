@@ -227,7 +227,7 @@ public class IngestionFailureTests
 
     // ---------- 桩 ----------
 
-    private sealed class StubParser : IDocumentParser
+    internal sealed class StubParser : IDocumentParser
     {
         private readonly List<ParsedBlock>? _blocks;
         private readonly string? _errorMessage;
@@ -250,7 +250,7 @@ public class IngestionFailureTests
         }
     }
 
-    private sealed class CountingEmbedding : IEmbeddingProvider
+    internal sealed class CountingEmbedding : IEmbeddingProvider
     {
         private readonly int _failFromBatch;
         private int _calls;
@@ -269,7 +269,7 @@ public class IngestionFailureTests
         }
     }
 
-    private sealed class StubOcr : IOcrClient
+    internal sealed class StubOcr : IOcrClient
     {
         public Task<string?> ExtractTextAsync(string filePath, CancellationToken ct = default) =>
             Task.FromResult<string?>(string.Empty);

@@ -50,6 +50,12 @@ public interface IDocumentStore : IStore
     /// <summary>归属绑定查询：documentId 必须属于 kbId（跟踪实体）</summary>
     Task<KbDocument?> FindOwnedAsync(long kbId, long documentId, CancellationToken ct = default);
 
+    /// <summary>
+    /// 同库同名（文件名不分大小写）且已入库（Indexed）的文档，按 IndexedAt 降序。
+    /// 用于同名替换：台账类文件更新时，旧版本必须先找到才能下线。
+    /// </summary>
+    Task<List<KbDocument>> ListIndexedByNameAsync(long kbId, string fileName, CancellationToken ct = default);
+
     void Add(KbDocument document);
 
     void Remove(KbDocument document);

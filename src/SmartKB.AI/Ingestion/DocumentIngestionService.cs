@@ -111,6 +111,17 @@ public class DocumentIngestionService(
             await store.SaveChangesAsync(ct);
 
             logger.LogInformation("文档入库完成 {DocId}：{Chunks} 块", doc.Id, seq);
+
+            // 7. 同名替换收尾：新文档已 Indexed，此时删除旧版本是安全的
+            //（它的台账行和分块随之清掉；删除前新文档已完整可用，不存在内容空窗）
+            if (doc.ReplacesDocumentId is { } oldId)
+            {
+                var removed = await store.RemoveReplacedDocumentAsync(oldId, ct);
+                doc.ReplacesDocumentId = null;
+                await store.SaveChangesAsync(ct);
+                logger.LogInformation("替换入库完成 {NewId}：旧文档 {OldId} 已{Result}",
+                    doc.Id, oldId, removed ? "删除" : "已不存在（跳过）");
+            }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -132,6 +143,16 @@ public class DocumentIngestionService(
             doc.Status = DocumentStatus.Failed;
             doc.ErrorMessage = ex.Message.Length > 500 ? ex.Message[..500] : ex.Message;
             await store.SaveChangesAsync(ct);
+
+            // 替换回滚：新文档失败，旧版本恢复可查（ReplacementId 保留——重试成功后仍会删旧）。
+            // 若管理员在等待期间手动删了旧版本或改了状态，Restore 按"仅 Disabled 才恢复"尊重现状。
+            if (doc.ReplacesDocumentId is { } rolledBackId)
+            {
+                var restored = await store.RestoreReplacedDocumentAsync(rolledBackId, CancellationToken.None);
+                logger.LogWarning("文档 {NewId} 入库失败，被替换的旧文档 {OldId} 已{Result}",
+                    doc.Id, rolledBackId, restored ? "恢复" : "无法自动恢复（需人工确认）");
+            }
+
             logger.LogError(ex, "文档入库失败 {DocId}", doc.Id);
             throw;
         }

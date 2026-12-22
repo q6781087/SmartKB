@@ -69,8 +69,9 @@ export const api = {
   // 文档（路由均带 kbId：/kbs/{kbId}/documents）
   docs: {
     list: (kbId) => http.get(`/kbs/${kbId}/documents`),
-    upload: (kbId, file, metadataJson) => {
+    upload: (kbId, file, metadataJson, replace) => {
       const form = buildDocumentUploadForm(file, metadataJson)
+      if (replace) form.append('replace', 'true')
       return http.post(`/kbs/${kbId}/documents`, form, {
         headers: { 'Content-Type': 'multipart/form-data' },
         timeout: 120000

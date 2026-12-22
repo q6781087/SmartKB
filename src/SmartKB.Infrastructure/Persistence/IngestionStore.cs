@@ -99,4 +99,36 @@ public sealed class IngestionStore(SmartKbDbContext db) : StoreBase(db), IIngest
     public void AddChunks(IEnumerable<KbChunk> chunks) => Db.Chunks.AddRange(chunks);
 
     public void AddLedgerRows(IEnumerable<KbLedgerRow> rows) => Db.LedgerRows.AddRange(rows);
+
+    public async Task<bool> RemoveReplacedDocumentAsync(long documentId, CancellationToken ct = default)
+    {
+        var doc = await Db.Documents.FirstOrDefaultAsync(d => d.Id == documentId, ct);
+        if (doc is null) return false;
+
+        // 数据清理顺序与 DocumentService.DeleteAsync 一致：派生数据 → 授权 → 记录
+        await PurgeDerivedAsync(documentId, ct);
+        var grants = await Db.DocumentGrants.Where(g => g.DocumentId == documentId).ToListAsync(ct);
+        Db.DocumentGrants.RemoveRange(grants);
+        Db.Documents.Remove(doc);
+        await Db.SaveChangesAsync(ct);
+        return true;
+    }
+
+    public async Task<bool> RestoreReplacedDocumentAsync(long documentId, CancellationToken ct = default)
+    {
+        // 非关系型（单测）不支持 ExecuteUpdate，走逐条
+        if (!Db.Database.IsRelational())
+        {
+            var doc = await Db.Documents.FirstOrDefaultAsync(d => d.Id == documentId, ct);
+            if (doc is null || doc.Status != DocumentStatus.Disabled) return false;
+            doc.Status = DocumentStatus.Indexed;
+            await Db.SaveChangesAsync(ct);
+            return true;
+        }
+
+        var affected = await Db.Documents
+            .Where(d => d.Id == documentId && d.Status == DocumentStatus.Disabled)
+            .ExecuteUpdateAsync(s => s.SetProperty(d => d.Status, DocumentStatus.Indexed), ct);
+        return affected > 0;
+    }
 }

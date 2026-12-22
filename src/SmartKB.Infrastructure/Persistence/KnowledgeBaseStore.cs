@@ -100,6 +100,15 @@ public sealed class DocumentStore(SmartKbDbContext db) : StoreBase(db), IDocumen
         long kbId, long documentId, CancellationToken ct = default) =>
         Db.Documents.FirstOrDefaultAsync(d => d.Id == documentId && d.KbId == kbId, ct);
 
+    public Task<List<KbDocument>> ListIndexedByNameAsync(
+        long kbId, string fileName, CancellationToken ct = default) =>
+        Db.Documents
+            .Where(d => d.KbId == kbId
+                && d.Status == DocumentStatus.Indexed
+                && d.FileName.ToLower() == fileName.ToLower())
+            .OrderByDescending(d => d.IndexedAt)
+            .ToListAsync(ct);
+
     public void Add(KbDocument document) => Db.Documents.Add(document);
 
     public void Remove(KbDocument document) => Db.Documents.Remove(document);

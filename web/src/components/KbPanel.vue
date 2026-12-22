@@ -264,13 +264,24 @@ async function loadDocs() {
   finally { loadingDocs.value = false }
 }
 
-async function upload(file) {
+async function upload(file, replace = false) {
   if (!file) return
   try {
-    await api.docs.upload(current.value.id, file)
-    ElMessage.success(`「${file.name}」已上传，开始解析`)
+    await api.docs.upload(current.value.id, file, null, replace)
+    ElMessage.success(
+      replace ? `「${file.name}」已上传，解析完成后自动删除同名旧版本` : `「${file.name}」已上传，开始解析`)
     loadDocs()
-  } catch (e) { ElMessage.error(e.message) }
+  } catch (e) {
+    // 同名冲突：服务端拒绝并存，弹确认后走替换重传
+    if (!replace && typeof e.message === 'string' && e.message.includes('替换旧版本')) {
+      try {
+        await ElMessageBox.confirm(e.message, '替换同名文档', { type: 'warning' })
+        await upload(file, true)
+      } catch { /* 用户取消，保持现状 */ }
+      return
+    }
+    ElMessage.error(e.message)
+  }
 }
 
 async function retry(row) {

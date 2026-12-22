@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using SmartKB.Abstractions.Domain.Entities;
+using SmartKB.Abstractions.Domain.Enums;
 using SmartKB.Abstractions.Persistence;
 
 namespace SmartKB.AI.Retrieval;
@@ -143,17 +144,28 @@ public static class LedgerSqlBuilder
     }
 
     /// <summary>
+    /// 台账行只认已入库文档的分块——与检索层"检索只认 Indexed"（文档生命周期篇）是同一条原则：
+    /// Disabled（软下线）、Failed（失败清残留，正常无行）文档的行不参与结构化查询。
+    /// 占位符从 <paramref name="startIndex"/> 开始（0 固定留给 KbId）。
+    /// </summary>
+    public static (string Sql, IReadOnlyList<object> Parameters) IndexedSourceFilter(int startIndex = 1) =>
+        ($"\"SourceDocumentId\" IN (SELECT \"Id\" FROM kb_documents WHERE \"Status\" = {{{startIndex}}})",
+        [BoxedIndexedStatus]);
+
+    private static readonly object BoxedIndexedStatus = (int)DocumentStatus.Indexed;
+
+    /// <summary>
     /// 文档级授权过滤片段：来源文档没有授权记录 → 可查；有授权记录 → 仅本人或本角色在名单内可查。
-    /// 占位符从 1 开始编号（0 固定留给 KbId）。
+    /// 占位符从 <paramref name="startIndex"/> 开始编号（0 固定留给 KbId，前面可能还有状态过滤等参数）。
     /// </summary>
     public static (string Sql, IReadOnlyList<object> Parameters) DocumentGrantFilter(
-        long userId, IReadOnlyList<long> roleIds)
+        long userId, IReadOnlyList<long> roleIds, int startIndex = 1)
     {
-        var conds = new List<string> { "\"UserId\" = {1}" };
+        var conds = new List<string> { $"\"UserId\" = {{{startIndex}}}" };
         var parameters = new List<object> { userId };
         foreach (var roleId in roleIds)
         {
-            conds.Add($"\"RoleId\" = {{{parameters.Count + 1}}}");
+            conds.Add($"\"RoleId\" = {{{parameters.Count + startIndex}}}");
             parameters.Add(roleId);
         }
         var granted = $"SELECT \"DocumentId\" FROM kb_document_grants WHERE {string.Join(" OR ", conds)}";
@@ -362,8 +374,13 @@ public class LedgerQueryService(ILedgerStore store, IUserStore users) : ILedgerQ
         Tools.ToolCaller? caller = null, CancellationToken ct = default)
     {
         var whitelist = await GetLedgerFieldsAsync(kbId, ct);
+        var (statusSql, statusParams) = LedgerSqlBuilder.IndexedSourceFilter();
         var (aclSql, aclParameters) = await BuildDocumentGrantFilterAsync(kbId, caller, ct);
-        var plan = LedgerSqlBuilder.BuildRows(kbId, filters, whitelist, maxRows, aclSql, aclParameters);
+
+        // 两段过滤都拼进 extraWhere：状态过滤参数在前（{1}），授权过滤占位符接着编号
+        var extraWhere = aclSql is null ? statusSql : $"{statusSql} AND {aclSql}";
+        var extraParameters = statusParams.Concat(aclParameters).ToList();
+        var plan = LedgerSqlBuilder.BuildRows(kbId, filters, whitelist, maxRows, extraWhere, extraParameters);
 
         var rows = await store.QueryRowsAsync(plan.Sql, plan.Parameters, ct);
 
@@ -375,9 +392,13 @@ public class LedgerQueryService(ILedgerStore store, IUserStore users) : ILedgerQ
         Tools.ToolCaller? caller = null, CancellationToken ct = default)
     {
         var whitelist = await GetLedgerFieldsAsync(kbId, ct);
+        var (statusSql, statusParams) = LedgerSqlBuilder.IndexedSourceFilter();
         var (aclSql, aclParameters) = await BuildDocumentGrantFilterAsync(kbId, caller, ct);
+
+        var extraWhere = aclSql is null ? statusSql : $"{statusSql} AND {aclSql}";
+        var extraParameters = statusParams.Concat(aclParameters).ToList();
         var plan = LedgerSqlBuilder.BuildAggregate(
-            kbId, filters, whitelist, aggregate, aggregateField, aclSql, aclParameters);
+            kbId, filters, whitelist, aggregate, aggregateField, extraWhere, extraParameters);
 
         var row = await store.AggregateAsync(plan.Sql, plan.Parameters, ct);
 

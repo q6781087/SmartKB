@@ -31,6 +31,13 @@ public class KbDocument
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     public DateTime? IndexedAt { get; set; }
+
+    /// <summary>
+    /// 同名替换关系：本文档上传时勾选了"替换旧版本"，指向被替换的旧文档（上传时已被置为 Disabled）。
+    /// 入库成功后按此删除旧文档；入库失败时旧文档自动恢复 Indexed（回滚），关系保留供重试收尾。
+    /// 逻辑引用不建外键：旧文档可能在等待期间被管理员手动删除，收尾按 Id 找不到就跳过。
+    /// </summary>
+    public long? ReplacesDocumentId { get; set; }
 }
 
 /// <summary>文档分块（RAG 检索单元）</summary>

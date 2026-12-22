@@ -71,8 +71,11 @@ public static class DocumentEndpoints
 
         var metadataJson = form.TryGetValue("metadataJson", out var value) ? value.ToString() : null;
 
+        // replace=true：同名已入库旧版本先下线，新文档入库成功后自动删除，失败自动恢复
+        var replace = bool.TryParse(form["replace"].ToString(), out var r) && r;
+
         await using var stream = file.OpenReadStream();
-        var result = await sender.SendAsync(new UploadDocumentCommand(kbId, stream, file.FileName, metadataJson), ct);
+        var result = await sender.SendAsync(new UploadDocumentCommand(kbId, stream, file.FileName, metadataJson, replace), ct);
         return Results.Ok(result);
     }
 
