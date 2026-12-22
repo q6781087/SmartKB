@@ -71,7 +71,7 @@ export const api = {
     upload: (kbId, file, metadataJson) => {
       const form = new FormData()
       form.append('file', file)
-      if (metadataJson) form.append('metadataJson', metadataJson)
+      if (metadataJson) form.append('metadata', metadataJson)
       return http.post(`/kbs/${kbId}/documents`, form, {
         headers: { 'Content-Type': 'multipart/form-data' },
         timeout: 120000
