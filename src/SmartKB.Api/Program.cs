@@ -5,16 +5,22 @@ using Npgsql;
 using OpenTelemetry.Trace;
 using Serilog;
 using SmartKB.Abstractions.Auth;
+using SmartKB.Abstractions.Persistence;
 using SmartKB.AI;
 using SmartKB.Api;
+using SmartKB.Api.ApiDocs;
 using SmartKB.Api.Audit;
 using SmartKB.Api.Endpoints;
 using SmartKB.Api.Gateway;
 using SmartKB.Api.Health;
+using SmartKB.Api.Ldap;
 using SmartKB.Api.Problems;
 using SmartKB.Application;
+using SmartKB.Application.Common;
+using SmartKB.Application.Ldap;
 using SmartKB.Application.Services;
 using SmartKB.Infrastructure;
+using SmartKB.ServiceDefaults;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Logging.ClearProviders();
@@ -30,6 +36,7 @@ builder.Host.UseSerilog((ctx, cfg) => cfg
 // ---------- 分层注册 ----------
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddApplication();
+builder.Services.AddApplicationCqrs();
 builder.Services.AddAiInfrastructure(builder.Configuration);
 
 // 当前用户抽象：让 Application 服务层能自己设防（对象级授权守卫依赖它）
@@ -52,7 +59,6 @@ builder.Services.AddSingleton<ILdapDirectory, LdapDirectoryService>();
 builder.Services.AddSingleton<IBearerTokenReader, AuthorizationHeaderBearerReader>();
 builder.Services.AddScoped<IGatewayAuthenticator, GatewayAuthenticator>();
 builder.Services.AddScoped<GatewayEndpoints>();
-builder.Services.AddScoped<SettingsEndpoints>();
 
 // 审计：字段推导与落库各只有一份，MVC 过滤器与服务未迁移/已迁移的 Minimal API 端点共用
 builder.Services.AddSingleton<IAuditLogWriter, AuditLogWriter>();
@@ -122,13 +128,12 @@ builder.Services.AddCors(opt => opt.AddDefaultPolicy(p =>
 
 var app = builder.Build();
 
-// ---------- 启动初始化：迁移 + 种子 ----------
-using (var scope = app.Services.CreateScope())
+// 直接运行 API 时也在后台任务启动前检查首次初始化标记。版本升级由部署编排负责。
+await using (var scope = app.Services.CreateAsyncScope())
 {
-    var adminPwd = app.Configuration["SmartKB:AdminInitialPassword"]
-        ?? throw new InvalidOperationException("缺少 SmartKB:AdminInitialPassword 配置");
-    await scope.ServiceProvider.SeedAsync(adminPwd);
-    await scope.ServiceProvider.GetRequiredService<ModelConfigurationMigration>().RunAsync();
+    var settings = scope.ServiceProvider.GetRequiredService<ISettingsStore>();
+    if (!await ModelConfiguration.IsInitializedAsync(settings))
+        throw new InvalidOperationException("数据库尚未初始化，请先运行 SmartKB.DbMigrator。");
 }
 
 // ---------- 中间件 ----------
@@ -141,10 +146,10 @@ app.UseMiddleware<ExceptionProblemMiddleware>();
 app.UseAuthentication();
 app.UseAuthorization();
 
-if (app.Environment.IsDevelopment())
-{
-    app.MapOpenApi(); // /openapi/v1.json
-}
+// API 文档（Scalar UI + OpenAPI JSON）：默认关闭，由 ApiDocs 配置节控制（不再硬编码环境）；
+// 开启后强制 Basic 鉴权——文档会暴露全部内部路由结构。
+var apiDocs = builder.Configuration.GetSection(ApiDocsOptions.SectionName).Get<ApiDocsOptions>() ?? new ApiDocsOptions();
+app.MapApiDocs(apiDocs);
 
 app.MapDefaultEndpoints();
 

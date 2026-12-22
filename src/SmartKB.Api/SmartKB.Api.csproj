@@ -5,22 +5,15 @@
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
     <!-- 直接固定修复版本，避免 JwtBearer 传递引入易受攻击的 Microsoft.Bcl.Cryptography 10.0.2。 -->
     <PackageReference Include="Microsoft.Bcl.Cryptography" />
-    <!-- EF Core 设计时工具：migrations add / has-pending-model-changes 需要从启动项目加载 -->
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-      <PrivateAssets>all</PrivateAssets>
-    </PackageReference>
+    <!-- OpenTelemetry.Extensions.Hosting 由 ServiceDefaults 引入，API 仅追加 Npgsql 埋点。 -->
     <PackageReference Include="Npgsql.OpenTelemetry" />
-    <!-- 可观测性装配（OTLP 导出、AspNetCore/Http 埋点）统一由 SmartKB.ServiceDefaults 负责，
-         本层只额外注册 Npgsql 埋点，故 OTel 相关包不再重复声明 -->
-    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
+    <PackageReference Include="Scalar.AspNetCore" />
     <PackageReference Include="Serilog.AspNetCore" />
     <PackageReference Include="System.DirectoryServices.Protocols" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\hosting\SmartKB.ServiceDefaults\SmartKB.ServiceDefaults.csproj" />
-    <ProjectReference Include="..\SmartKB.Abstractions\SmartKB.Abstractions.csproj" />
     <ProjectReference Include="..\SmartKB.Application\SmartKB.Application.csproj" />
     <ProjectReference Include="..\SmartKB.Infrastructure\SmartKB.Infrastructure.csproj" />
     <ProjectReference Include="..\SmartKB.AI\SmartKB.AI.csproj" />

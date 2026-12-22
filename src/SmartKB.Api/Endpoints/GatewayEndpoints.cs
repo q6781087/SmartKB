@@ -1,3 +1,4 @@
+using HandlerR.Abstractions;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -9,10 +10,11 @@ using SmartKB.Abstractions.Persistence;
 using SmartKB.AI.Agent;
 using SmartKB.AI.Tools;
 using SmartKB.Api.Gateway;
-using SmartKB.Application;
 using SmartKB.Application.Dtos;
+using SmartKB.Application.Features.Permissions;
 using SmartKB.Application.Services;
-using SmartKB.Domain.Entities;
+using SmartKB.Abstractions.Domain.Entities;
+using SmartKB.Application.Common;
 
 namespace SmartKB.Api.Endpoints;
 
@@ -33,7 +35,7 @@ public sealed class GatewayEndpoints(
     IGatewayAuthenticator authenticator,
     IChatOrchestrator orchestrator,
     IChatService chat,
-    IPermissionService permissions,
+    ISender sender,
     IAiUsageService aiUsage,
     IKnowledgeBaseStore kbs,
     ILogger<GatewayEndpoints> logger)
@@ -52,7 +54,7 @@ public sealed class GatewayEndpoints(
 
         try
         {
-            var accessible = await permissions.GetAccessibleKbIdsAsync(identity!.UserId);
+            var accessible = await sender.SendAsync(new GetAccessibleKbIdsQuery(identity!.UserId), ct);
             var list = await kbs.ListBriefAsync(accessible, ct);
 
             var data = new List<object>
@@ -112,7 +114,7 @@ public sealed class GatewayEndpoints(
                     identity!.UserId, new CreateSessionRequest(title))).Id;
             }
 
-            var accessible = await permissions.GetAccessibleKbIdsAsync(identity.UserId);
+            var accessible = await sender.SendAsync(new GetAccessibleKbIdsQuery(identity.UserId), ct);
             var history = GatewayRequestParser.ToHistory(request);
             await chat.AddUserMessageAsync(identity.UserId, sessionId, request.Question);
 

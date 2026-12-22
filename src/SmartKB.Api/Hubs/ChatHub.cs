@@ -1,12 +1,15 @@
+using HandlerR.Abstractions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using SmartKB.AI.Agent;
 using SmartKB.Abstractions.Configuration;
+using SmartKB.Abstractions.Domain.Entities;
 using SmartKB.AI.Tools;
 using SmartKB.Api;
-using SmartKB.Application;
 using SmartKB.Application.Dtos;
+using SmartKB.Application.Features.Permissions;
 using SmartKB.Application.Services;
+using SmartKB.Application.Common;
 
 namespace SmartKB.Api.Hubs;
 
@@ -21,7 +24,7 @@ namespace SmartKB.Api.Hubs;
 public class ChatHub(
     IChatOrchestrator orchestrator,
     IChatService chat,
-    IPermissionService permissions,
+    ISender sender,
     IRagSettingsProvider ragSettings,
     IAiUsageService aiUsage,
     ApprovalBroker approvals,
@@ -62,7 +65,7 @@ public class ChatHub(
             var history = await chat.GetHistoryAsync(sessionId.Value, settings.HistoryMessages);
 
             // 3. 权限解析（编排器与工具闭包继承该范围，LLM 无法越权）
-            var accessible = await permissions.GetAccessibleKbIdsAsync(userId);
+            var accessible = await sender.SendAsync(new GetAccessibleKbIdsQuery(userId), Context.ConnectionAborted);
 
             // 4. 用户消息落库
             await chat.AddUserMessageAsync(userId, sessionId.Value, question.Trim());
@@ -159,7 +162,7 @@ public class ChatHub(
             {
                 try
                 {
-                    await aiUsage.LogAsync(new Domain.Entities.AiInvocationLog
+                    await aiUsage.LogAsync(new AiInvocationLog
                     {
                         SessionId = sessionId.Value,
                         UserId = Context.User!.GetUserId(),
@@ -203,7 +206,7 @@ public class ChatHub(
     {
         using var scope = scopeFactory.CreateScope();
         var audit = scope.ServiceProvider.GetRequiredService<IAuditService>();
-        await audit.RecordApprovalAsync(new Domain.Entities.ToolApprovalLog
+        await audit.RecordApprovalAsync(new ToolApprovalLog
         {
             RequestId = decision.RequestId,
             SessionId = decision.SessionId,

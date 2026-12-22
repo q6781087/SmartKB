@@ -140,7 +140,7 @@ public class HealthProbe(
         var sw = Stopwatch.StartNew();
         try
         {
-            // 与 DocumentService 保持同一路径解析规则（相对工作目录）
+            // 与 UploadDocumentHandler 保持同一路径解析规则（相对工作目录）
             var root = configuration["SmartKB:FileStoragePath"] ?? "AppData/files";
             Directory.CreateDirectory(root);
             var probe = Path.Combine(root, $".health-{Guid.NewGuid():N}.tmp");

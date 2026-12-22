@@ -3,18 +3,19 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
 using SmartKB.Api.Health;
+using SmartKB.ServiceDefaults;
 
 namespace SmartKB.Hosting.Tests;
 
 public sealed class HealthEndpointTests
 {
+    // 就绪接口按依赖状态返回 HTTP 状态且保留原诊断路由。
     [Theory]
     [InlineData("healthy", HttpStatusCode.OK)]
     [InlineData("degraded", HttpStatusCode.OK)]
     [InlineData("unhealthy", HttpStatusCode.ServiceUnavailable)]
-    public async Task 就绪接口按依赖状态返回HTTP状态且保留原诊断路由(string status, HttpStatusCode expected)
+    public async Task Readiness_ReflectsDependenciesAndPreservesDiagnosticsRoute(string status, HttpStatusCode expected)
     {
         await using var app = CreateApp("Development", status, expose: false);
         await app.StartAsync(TestContext.Current.CancellationToken);
@@ -26,10 +27,11 @@ public sealed class HealthEndpointTests
         Assert.Equal("Healthy", await client.GetStringAsync("/alive", ct));
     }
 
+    // 生产环境必须显式启用新增探活端点。
     [Theory]
     [InlineData(false, HttpStatusCode.NotFound)]
     [InlineData(true, HttpStatusCode.OK)]
-    public async Task 生产环境必须显式启用新增探活端点(bool expose, HttpStatusCode expected)
+    public async Task Production_RequiresExplicitProbeActivation(bool expose, HttpStatusCode expected)
     {
         await using var app = CreateApp("Production", "healthy", expose);
         await app.StartAsync(TestContext.Current.CancellationToken);

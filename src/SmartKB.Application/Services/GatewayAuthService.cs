@@ -1,7 +1,7 @@
 using Microsoft.Extensions.Options;
 using SmartKB.Abstractions.Auth;
+using SmartKB.Abstractions.Domain.Entities;
 using SmartKB.Abstractions.Persistence;
-using SmartKB.Domain.Entities;
 
 namespace SmartKB.Application.Services;
 

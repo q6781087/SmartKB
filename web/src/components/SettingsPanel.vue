@@ -141,7 +141,8 @@
 
             <div class="item-body">
               <el-switch v-if="item.type === 'bool'" v-model="form[item.key]" />
-              <el-select v-else-if="item.type === 'enum'" v-model="form[item.key]" class="compact-control">
+              <el-select v-else-if="item.type === 'enum'" v-model="form[item.key]" class="compact-control"
+                         :class="{ 'model-mode-control': item.key === 'llm.chat.mode' || item.key === 'llm.embedding.mode' }">
                 <el-option v-for="opt in enumOptions[item.key] || []" :key="opt.value"
                            :label="opt.label" :value="opt.value" />
               </el-select>
@@ -224,15 +225,14 @@ const groups = [
   { key: 'generation', label: '生成' }
 ]
 
+const modelModeOptions = [
+  { label: 'Local（本地 Ollama / Foundry Local）', value: 'Local' },
+  { label: 'Online（在线 OpenAI 兼容接口）', value: 'Online' }
+]
+
 const enumOptions = {
-  'llm.embedding.mode': [
-    { label: 'Local（本地 OpenAI 兼容服务）', value: 'Local' },
-    { label: 'Online（在线 OpenAI 兼容接口）', value: 'Online' }
-  ],
-  'llm.chat.mode': [
-    { label: 'Local（本地 Ollama / Foundry）', value: 'Local' },
-    { label: 'Online（在线 OpenAI 兼容接口）', value: 'Online' }
-  ],
+  'llm.embedding.mode': modelModeOptions,
+  'llm.chat.mode': modelModeOptions,
   'rag.rerank_provider': [
     { label: 'Heuristic（零依赖，默认）', value: 'Heuristic' },
     { label: 'Api（外部 rerank 模型）', value: 'Api' }
@@ -528,6 +528,7 @@ onBeforeUnmount(() => clearInterval(rebuildPoll))
 .updated { color: #c0c4cc; font-size: 11px; font-weight: 400; }
 .item-body { display: flex; align-items: flex-start; gap: 14px; flex-wrap: wrap; }
 .compact-control { width: 220px; max-width: 100%; }
+.model-mode-control { width: 320px; }
 .text-control { width: 320px; max-width: 100%; }
 .desc { color: #909399; font-size: 12px; line-height: 20px; padding-top: 6px; flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
 .actions { margin: 16px 0; display: flex; flex-wrap: wrap; gap: 8px; }

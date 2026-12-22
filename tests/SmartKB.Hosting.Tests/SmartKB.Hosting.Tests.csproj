@@ -12,6 +12,7 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Abstractions" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" />
     <PackageReference Include="Aspire.Hosting.Testing" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit.v3.mtp-off" />
@@ -21,6 +22,6 @@
   <ItemGroup>
     <ProjectReference Include="../../hosting/SmartKB.AppHost/SmartKB.AppHost.csproj" />
     <ProjectReference Include="../../src/SmartKB.Api/SmartKB.Api.csproj" />
-    <ProjectReference Include="../../src/SmartKB.Infrastructure/SmartKB.Infrastructure.csproj" />
+    <ProjectReference Include="../../src/SmartKB.DbMigrator/SmartKB.DbMigrator.csproj" />
   </ItemGroup>
 </Project>

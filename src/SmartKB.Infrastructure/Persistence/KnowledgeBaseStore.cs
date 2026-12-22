@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
+using SmartKB.Abstractions.Domain.Entities;
+using SmartKB.Abstractions.Domain.Enums;
 using SmartKB.Abstractions.Persistence;
-using SmartKB.Domain.Entities;
-using SmartKB.Domain.Enums;
 
 namespace SmartKB.Infrastructure.Persistence;
 
@@ -21,7 +21,7 @@ public sealed class KnowledgeBaseStore(SmartKbDbContext db) : StoreBase(db), IKn
         }
 
         return query
-            .Select(kb => new KnowledgeBaseListRow(kb, kb.Documents.Count))
+            .Select(kb => new KnowledgeBaseListRow(kb, Db.Documents.Count(d => d.KbId == kb.Id)))
             .ToListAsync(ct);
     }
 
@@ -40,8 +40,26 @@ public sealed class KnowledgeBaseStore(SmartKbDbContext db) : StoreBase(db), IKn
     public async Task<KnowledgeBase?> FindAsync(long id, CancellationToken ct = default) =>
         await Db.KnowledgeBases.FindAsync([id], ct);
 
-    public Task<KnowledgeBase?> FindWithDocumentsAsync(long id, CancellationToken ct = default) =>
-        Db.KnowledgeBases.Include(k => k.Documents).FirstOrDefaultAsync(k => k.Id == id, ct);
+    public Task<int> CountDocumentsAsync(long kbId, CancellationToken ct = default) =>
+        Db.Documents.CountAsync(d => d.KbId == kbId, ct);
+
+    public async Task<ITransactionScope?> BeginWriteAsync(long kbId, CancellationToken ct = default)
+    {
+        var tx = await BeginTransactionAsync(ct);
+        if (tx is null) return null;
+        try
+        {
+            // 等待同库写入提交后再查授权和文档。不存在的库留给应用层在鉴权后处理。
+            await Db.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT 1 FROM kb_knowledge_bases WHERE \"Id\" = {kbId} FOR UPDATE", ct);
+            return tx;
+        }
+        catch
+        {
+            await tx.DisposeAsync();
+            throw;
+        }
+    }
 
     public Task<bool> ExistsAsync(long id, CancellationToken ct = default) =>
         Db.KnowledgeBases.AsNoTracking().AnyAsync(k => k.Id == id, ct);
@@ -144,8 +162,11 @@ public sealed class PermissionStore(SmartKbDbContext db) : StoreBase(db), IPermi
             .Distinct()
             .ToListAsync(ct);
 
-    public async Task<KbPermission?> FindAsync(long id, CancellationToken ct = default) =>
-        await Db.Permissions.FindAsync([id], ct);
+    public Task<long?> FindKbIdAsync(long id, CancellationToken ct = default) =>
+        Db.Permissions.Where(p => p.Id == id).Select(p => (long?)p.KbId).SingleOrDefaultAsync(ct);
+
+    public Task<KbPermission?> FindOwnedAsync(long kbId, long id, CancellationToken ct = default) =>
+        Db.Permissions.SingleOrDefaultAsync(p => p.KbId == kbId && p.Id == id, ct);
 
     public void Add(KbPermission permission) => Db.Permissions.Add(permission);
 

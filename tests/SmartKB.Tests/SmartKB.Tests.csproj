@@ -12,7 +12,6 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.Abstractions" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" />
-    <PackageReference Include="Microsoft.Extensions.Configuration" />
     <PackageReference Include="coverlet.collector" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <!-- Use the VSTest variant to preserve Coverlet collection on .NET 10+. -->
@@ -22,6 +21,7 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Using Include="SmartKB.Tests.Support" />
     <!-- 契约层类型（工具定义/执行器、引用、向量化、文档队列）在测试中高频出现，统一 global using -->
     <Using Include="SmartKB.Abstractions.Chat" />
     <Using Include="SmartKB.Abstractions.Embedding" />
@@ -38,7 +38,6 @@
     <ProjectReference Include="..\..\src\SmartKB.Application\SmartKB.Application.csproj" />
     <ProjectReference Include="..\..\src\SmartKB.Infrastructure\SmartKB.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\SmartKB.AI\SmartKB.AI.csproj" />
-    <ProjectReference Include="..\..\src\SmartKB.Domain\SmartKB.Domain.csproj" />
   </ItemGroup>
 
 </Project>

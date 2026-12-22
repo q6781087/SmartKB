@@ -1,6 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using SmartKB.Abstractions.Domain.Entities;
 using SmartKB.Abstractions.Persistence;
-using SmartKB.Domain.Entities;
 
 namespace SmartKB.Infrastructure.Persistence;
 

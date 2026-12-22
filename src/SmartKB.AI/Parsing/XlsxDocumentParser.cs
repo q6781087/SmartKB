@@ -1,6 +1,6 @@
 using System.Globalization;
 using ClosedXML.Excel;
-using SmartKB.Domain.Enums;
+using SmartKB.Abstractions.Domain.Enums;
 
 namespace SmartKB.AI.Parsing;
 

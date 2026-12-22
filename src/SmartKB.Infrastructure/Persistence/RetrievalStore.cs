@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Pgvector;
 using SmartKB.Abstractions.Persistence;
-using SmartKB.Domain.Enums;
+using SmartKB.Abstractions.Domain.Enums;
 
 namespace SmartKB.Infrastructure.Persistence;
 

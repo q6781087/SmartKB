@@ -1,4 +1,4 @@
-using SmartKB.Domain.Entities;
+using SmartKB.Abstractions.Domain.Entities;
 
 namespace SmartKB.Abstractions.Persistence;
 
@@ -62,6 +62,9 @@ public interface IAgentToolStore : IStore
     Task<AgentTool?> FindAsync(long id, CancellationToken ct = default);
 
     Task<bool> AnyByNameAsync(string name, long? excludeId, CancellationToken ct = default);
+
+    /// <summary>串行化全局启用配额写入，锁覆盖计数至提交。非关系型测试存储返回 null。</summary>
+    Task<ITransactionScope?> BeginQuotaWriteAsync(CancellationToken ct = default);
 
     /// <summary>已启用工具数量（可排除指定 Id）</summary>
     Task<int> CountEnabledAsync(long? excludeId, CancellationToken ct = default);

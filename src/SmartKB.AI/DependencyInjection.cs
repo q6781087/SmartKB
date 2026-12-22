@@ -11,6 +11,7 @@ using SmartKB.Abstractions.Tools;
 using SmartKB.AI.Embedding;
 using SmartKB.AI.Ingestion;
 using SmartKB.AI.Parsing;
+using SmartKB.Abstractions.Domain.Enums;
 
 namespace SmartKB.AI;
 
@@ -28,9 +29,9 @@ public static class DependencyInjection
         services.AddSingleton<IDocumentParser, PdfDocumentParser>();
         services.AddSingleton<IDocumentParser, XlsxDocumentParser>();
         services.AddSingleton<IDocumentParser>(sp =>
-            new PlainTextDocumentParser(SmartKB.Domain.Enums.DocumentType.Txt));
+            new PlainTextDocumentParser(DocumentType.Txt));
         services.AddSingleton<IDocumentParser>(sp =>
-            new PlainTextDocumentParser(SmartKB.Domain.Enums.DocumentType.Md));
+            new PlainTextDocumentParser(DocumentType.Md));
 
         services.AddSingleton<TextChunker>();
 
@@ -43,6 +44,7 @@ public static class DependencyInjection
 
         // HttpClient 工厂（Chat 走 OpenAI SDK 自带客户端；Embedding 统一走这一个）
         services.AddHttpClient("llm-embedding");
+        services.AddSingleton<IModelConnectionTester, ModelConnectionTester>();
 
         // 配置化 HTTP 工具：禁止自动跟随重定向，避免绕过 Tools:AllowedHosts 白名单
         services.AddHttpClient("agent-tools")

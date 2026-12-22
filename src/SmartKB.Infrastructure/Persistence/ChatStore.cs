@@ -1,6 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using SmartKB.Abstractions.Domain.Entities;
 using SmartKB.Abstractions.Persistence;
-using SmartKB.Domain.Entities;
 
 namespace SmartKB.Infrastructure.Persistence;
 
@@ -102,6 +102,26 @@ public sealed class AgentToolStore(SmartKbDbContext db) : StoreBase(db), IAgentT
     public Task<bool> AnyByNameAsync(string name, long? excludeId, CancellationToken ct = default) =>
         Db.AgentTools.AsNoTracking()
             .AnyAsync(t => t.Name == name && (excludeId == null || t.Id != excludeId), ct);
+
+    public async Task<ITransactionScope?> BeginQuotaWriteAsync(CancellationToken ct = default)
+    {
+        var tx = await BeginTransactionAsync(ct);
+        if (tx is null) return null;
+        try
+        {
+            // 所有工具共享同一配额。计数必须在取得锁后的独立语句中执行，才能看到前一个事务的提交。
+            await Db.Database.ExecuteSqlRawAsync("""
+                SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
+                SELECT pg_advisory_xact_lock(hashtextextended('SmartKB.AgentTools.EnabledQuota', 0));
+                """, ct);
+            return tx;
+        }
+        catch
+        {
+            await tx.DisposeAsync();
+            throw;
+        }
+    }
 
     public Task<int> CountEnabledAsync(long? excludeId, CancellationToken ct = default) =>
         Db.AgentTools.AsNoTracking()

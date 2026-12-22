@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
-using SmartKB.Application;
+using SmartKB.Application.Common;
 
 namespace SmartKB.Api.Audit;
 

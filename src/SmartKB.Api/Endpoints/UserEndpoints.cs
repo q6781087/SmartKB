@@ -1,9 +1,9 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using SmartKB.Abstractions.Domain.Entities;
 using SmartKB.Api.Audit;
 using SmartKB.Application.Dtos;
 using SmartKB.Application.Services;
-using SmartKB.Domain.Entities;
 
 namespace SmartKB.Api.Endpoints;
 

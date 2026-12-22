@@ -1,10 +1,11 @@
-using System.Security.Claims;
+using HandlerR.Abstractions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using SmartKB.Api.Audit;
 using SmartKB.Application.Dtos;
-using SmartKB.Application.Services;
-using SmartKB.Domain.Entities;
+using SmartKB.Application.Features.Permissions;
+using SmartKB.Application.Features.KnowledgeBases;
+using SmartKB.Abstractions.Domain.Entities;
 
 namespace SmartKB.Api.Endpoints;
 
@@ -46,36 +47,36 @@ public static class KnowledgeBaseEndpoints
     }
 
     /// <summary>知识库列表：非管理员只返回被授权的库</summary>
-    private static async Task<IResult> GetList(ClaimsPrincipal user, IKnowledgeBaseService kbs)
-        => Results.Ok(await kbs.GetListAsync(user.GetUserId(), user.IsAdmin()));
+    private static async Task<IResult> GetList(ISender sender, CancellationToken ct)
+        => Results.Ok(await sender.SendAsync(new ListKnowledgeBasesQuery(), ct));
 
     private static async Task<IResult> Create(
-        [FromBody] SaveKnowledgeBaseRequest request, IKnowledgeBaseService kbs)
-        => Results.Ok(await kbs.CreateAsync(request));
+        [FromBody] SaveKnowledgeBaseRequest request, ISender sender, CancellationToken ct)
+        => Results.Ok(await sender.SendAsync(new CreateKnowledgeBaseCommand(request), ct));
 
     private static async Task<IResult> Update(
-        long id, [FromBody] SaveKnowledgeBaseRequest request, IKnowledgeBaseService kbs)
-        => Results.Ok(await kbs.UpdateAsync(id, request));
+        long id, [FromBody] SaveKnowledgeBaseRequest request, ISender sender, CancellationToken ct)
+        => Results.Ok(await sender.SendAsync(new UpdateKnowledgeBaseCommand(id, request), ct));
 
-    private static async Task<IResult> Delete(long id, IKnowledgeBaseService kbs)
+    private static async Task<IResult> Delete(long id, ISender sender, CancellationToken ct)
     {
-        await kbs.DeleteAsync(id);
+        await sender.SendAsync(new DeleteKnowledgeBaseCommand(id), ct);
         return Results.Ok(new { message = "知识库已删除" });
     }
 
-    private static async Task<IResult> GetPermissions(long kbId, IPermissionService permissions)
-        => Results.Ok(await permissions.GetKbPermissionsAsync(kbId));
+    private static async Task<IResult> GetPermissions(long kbId, ISender sender, CancellationToken ct)
+        => Results.Ok(await sender.SendAsync(new ListKbPermissionsQuery(kbId), ct));
 
     private static async Task<IResult> Grant(
-        [FromBody] GrantPermissionRequest request, IPermissionService permissions)
+        [FromBody] GrantPermissionRequest request, ISender sender, CancellationToken ct)
     {
-        await permissions.GrantAsync(request);
+        await sender.SendAsync(new GrantPermissionCommand(request), ct);
         return Results.Ok(new { message = "授权成功" });
     }
 
-    private static async Task<IResult> Revoke(long permissionId, IPermissionService permissions)
+    private static async Task<IResult> Revoke(long permissionId, ISender sender, CancellationToken ct)
     {
-        await permissions.RevokeAsync(permissionId);
+        await sender.SendAsync(new RevokePermissionCommand(permissionId), ct);
         return Results.Ok(new { message = "已回收授权" });
     }
 }

@@ -15,8 +15,9 @@ namespace SmartKB.Hosting.Tests;
 [Trait("Category", "Hosting")]
 public class IndependentModelTestTests(AppHostFixture fixture)
 {
+    // 对话测试等待响应时，嵌入测试可独立完成。两者使用各自的密钥，均不保存配置。
     [Fact]
-    public async Task 对话等待时嵌入测试可完成_各自密钥独立_测试不保存配置()
+    public async Task EmbeddingTest_CompletesDuringChatWithIndependentKeysAndNoPersistence()
     {
         var ct = TestContext.Current.CancellationToken;
         var builder = WebApplication.CreateSlimBuilder();

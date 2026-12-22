@@ -1,12 +1,12 @@
-using System.Security.Claims;
+using HandlerR.Abstractions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
+using SmartKB.Application.Common;
+using SmartKB.Abstractions.Domain.Entities;
 using SmartKB.Api.Audit;
-using SmartKB.Application;
 using SmartKB.Application.Dtos;
-using SmartKB.Application.Services;
-using SmartKB.Domain.Entities;
+using SmartKB.Application.Features.Documents;
 
 namespace SmartKB.Api.Endpoints;
 
@@ -49,9 +49,9 @@ public static class DocumentEndpoints
     }
 
     /// <summary>
-    /// 上传文档（multipart/form-data），进入异步解析流水线。
+    /// 上传文档（multipart/form-data），文件字段为 <c>file</c>，可选元数据字段为 <c>metadataJson</c>。
     ///
-    /// 与 MVC 版本的两处必要差异（均为保真，不是行为变化）：
+    /// 文件大小限制和缺失文件时的行为沿用 MVC 版本：
     /// 1. <c>[RequestSizeLimit]</c> 是 MVC 资源过滤器，Minimal API 不执行，
     ///    因此必须在读表单之前手动设置 <see cref="IHttpMaxRequestBodySizeFeature"/>，
     ///    否则 30MB～50MB 的文件会被 Kestrel 默认上限提前拒绝（413），比迁移前更严；
@@ -59,61 +59,58 @@ public static class DocumentEndpoints
     ///    与迁移前一致（不额外转成 400）。
     /// </summary>
     private static async Task<IResult> Upload(
-        HttpContext http, long kbId, ClaimsPrincipal user, IDocumentService documents)
+        HttpContext http, long kbId, ISender sender, CancellationToken ct)
     {
         if (http.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit)
             limit.MaxRequestBodySize = MaxUploadBytes;
 
-        var form = await http.Request.ReadFormAsync(http.RequestAborted);
+        var form = await http.Request.ReadFormAsync(ct);
         var file = form.Files["file"]!;
         if (file.Length == 0)
             throw new BusinessRuleException("文件为空");
 
-        // 表单缺失时 MVC 绑定给 null，这里同样还原成 null 而不是空串
-        var metadataValues = form["metadata"];
-        var metadata = metadataValues.Count > 0 ? metadataValues.ToString() : null;
+        var metadataJson = form.TryGetValue("metadataJson", out var value) ? value.ToString() : null;
 
         await using var stream = file.OpenReadStream();
-        var result = await documents.UploadAsync(
-            kbId, stream, file.FileName, user.GetUserId(), metadata);
+        var result = await sender.SendAsync(new UploadDocumentCommand(kbId, stream, file.FileName, metadataJson), ct);
         return Results.Ok(result);
     }
 
-    /// <summary>文档列表（含解析状态与分块数）；服务层断言该库读权限</summary>
-    private static async Task<IResult> GetList(long kbId, IDocumentService documents)
-        => Results.Ok(await documents.GetListAsync(kbId));
+    /// <summary>文档列表（含解析状态与分块数）；应用层断言该库读权限</summary>
+    private static async Task<IResult> GetList(long kbId, ISender sender, CancellationToken ct)
+        => Results.Ok(await sender.SendAsync(new ListDocumentsQuery(kbId), ct));
 
-    /// <summary>失败重试（服务层绑定 kbId 与 documentId 归属）</summary>
-    private static async Task<IResult> Retry(long kbId, long documentId, IDocumentService documents)
+    /// <summary>失败重试（应用层绑定 kbId 与 documentId 归属）</summary>
+    private static async Task<IResult> Retry(long kbId, long documentId, ISender sender, CancellationToken ct)
     {
-        await documents.RetryAsync(kbId, documentId);
+        await sender.SendAsync(new RetryDocumentCommand(kbId, documentId), ct);
         return Results.Ok(new { message = "已重新排队处理" });
     }
 
-    /// <summary>删除文档（含向量与台账数据清理；服务层绑定归属）</summary>
-    private static async Task<IResult> Delete(long kbId, long documentId, IDocumentService documents)
+    /// <summary>删除文档（含向量与台账数据清理；应用层绑定归属）</summary>
+    private static async Task<IResult> Delete(long kbId, long documentId, ISender sender, CancellationToken ct)
     {
-        await documents.DeleteAsync(kbId, documentId);
+        await sender.SendAsync(new DeleteDocumentCommand(kbId, documentId), ct);
         return Results.Ok(new { message = "文档已删除" });
     }
 
-    /// <summary>软下线/恢复（向量保留，检索范围随状态增减；服务层绑定归属与状态校验）</summary>
+    /// <summary>软下线/恢复（向量保留，检索范围随状态增减；应用层绑定归属与状态校验）</summary>
     private static async Task<IResult> SetEnabled(
-        long kbId, long documentId, [FromBody] SetEnabledDto dto, IDocumentService documents,
+        long kbId, long documentId, [FromBody] SetEnabledDto dto, ISender sender,
         CancellationToken ct)
     {
-        await documents.SetEnabledAsync(kbId, documentId, dto.Enabled, ct);
+        await sender.SendAsync(new SetEnabledDocumentCommand(kbId, documentId, dto.Enabled), ct);
         return Results.Ok(new { message = dto.Enabled ? "文档已恢复" : "文档已下线" });
     }
 
     /// <summary>文档级授权查询（仅 Manage 权限；无记录 = 跟随库权限）</summary>
     private static async Task<IResult> GetGrants(
-        long kbId, long documentId, IDocumentService documents, CancellationToken ct)
-        => Results.Ok(await documents.GetGrantsAsync(kbId, documentId, ct));
+        long kbId, long documentId, ISender sender, CancellationToken ct)
+        => Results.Ok(await sender.SendAsync(new GetDocumentGrantsQuery(kbId, documentId), ct));
 
     /// <summary>全量覆盖文档级授权；传空列表即恢复"跟随库权限"</summary>
     private static async Task<IResult> SetGrants(
         long kbId, long documentId, [FromBody] SetDocumentGrantsDto dto,
-        IDocumentService documents, CancellationToken ct)
-        => Results.Ok(await documents.SetGrantsAsync(kbId, documentId, dto, ct));
+        ISender sender, CancellationToken ct)
+        => Results.Ok(await sender.SendAsync(new SetDocumentGrantsCommand(kbId, documentId, dto), ct));
 }

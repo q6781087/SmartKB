@@ -26,10 +26,13 @@ public class SettingsCache
             return _value is not null && DateTime.UtcNow - _ragCachedAt < Ttl ? _value : null;
     }
 
-    public RagSettings Set(RagSettings settings)
+    public RagSettings Set(RagSettings settings, int? readVersion = null)
     {
         lock (_sync)
         {
+            // 若查询期间有配置提交，旧请求可以使用自己的快照，但不能把它写回新版本缓存。
+            if (readVersion is int version && version != _version)
+                return settings with { Version = version };
             _value = settings with { Version = _version };
             _ragCachedAt = DateTime.UtcNow;
             return _value;

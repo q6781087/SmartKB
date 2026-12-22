@@ -8,10 +8,6 @@
       <stop offset="0" stop-color="#1f6feb"/>
       <stop offset="1" stop-color="#4d9fff"/>
     </linearGradient>
-    <linearGradient id="logo" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#1f6feb"/>
-      <stop offset="1" stop-color="#7c3aed"/>
-    </linearGradient>
   </defs>
 
   <!-- 背景 -->
@@ -24,8 +20,10 @@
   <circle cx="1120" cy="330" r="150" fill="#7c3aed" opacity="0.06"/>
 
   <!-- Logo + 标题 -->
-  <rect x="60" y="62" width="72" height="72" rx="16" fill="url(#logo)"/>
-  <text x="96" y="112" text-anchor="middle" font-size="34" font-weight="700" fill="#ffffff">KB</text>
+  <g transform="translate(60 62) scale(.12)">
+    <path fill="#063BFA" d="M580 0H248C116 0 24 90 24 213C24 298 76 340 158 377L310 437V348L182 273C139 248 139 223 187 199C242 171 289 158 355 158L475 156Z"/>
+    <path fill="#009FFA" d="M312 179V240L445 315C490 341 490 371 445 397C390 430 344 450 268 452L117 458L18 600H366C492 600 580 506 580 386C580 297 530 276 448 241Z"/>
+  </g>
   <text x="158" y="112" font-size="56" font-weight="700" fill="#ffffff">SmartKB</text>
   <text x="62" y="176" font-size="24" fill="#9fb3c8">企业知识库智能问答系统</text>
   <text x="62" y="212" font-size="16" fill="#6e8299">文档语义检索 + Excel 台账双轨 · 流式回答 · 引用溯源 · 可私有化交付</text>

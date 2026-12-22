@@ -15,12 +15,13 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Pgvector.EntityFrameworkCore;
-using SmartKB.Domain.Entities;
-using SmartKB.Domain.Enums;
+using SmartKB.Abstractions.Domain.Entities;
 using SmartKB.Infrastructure;
 using SmartKB.Abstractions.Configuration;
-using SmartKB.Application.Services;
+using SmartKB.DbMigrator;
+using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
+using SmartKB.Abstractions.Domain.Enums;
 
 namespace SmartKB.Hosting.Tests;
 
@@ -28,8 +29,9 @@ namespace SmartKB.Hosting.Tests;
 [Trait("Category", "Hosting")]
 public class ModelManagementHostingTests(AppHostFixture fixture)
 {
+    // 旧库升级补齐模型配置，保留页面值与已有向量，重复启动不覆盖。
     [Fact]
-    public async Task 旧库升级补齐模型配置_保留页面值与已有向量_重复启动不覆盖()
+    public async Task ModelUpgrade_FillsMissingSettingsAndPreservesExistingValuesAndVectors()
     {
         var ct = TestContext.Current.CancellationToken;
         var connectionString = await fixture.App.GetConnectionStringAsync("smartkb", ct);
@@ -42,8 +44,7 @@ public class ModelManagementHostingTests(AppHostFixture fixture)
         try
         {
             var connection = new NpgsqlConnectionStringBuilder(connectionString) { Database = databaseName, Pooling = false };
-            var options = new DbContextOptionsBuilder<SmartKbDbContext>()
-                .UseNpgsql(connection.ConnectionString, o => o.UseVector()).Options;
+            var options = DatabaseMigrator.Options(connection.ConnectionString);
             await using var db = new SmartKbDbContext(options);
             await db.GetService<IMigrator>().MigrateAsync("20261202205000_AddToolApprovalLogs", ct);
             await db.Database.OpenConnectionAsync(ct);
@@ -57,14 +58,32 @@ public class ModelManagementHostingTests(AppHostFixture fixture)
                 Embedding = Enumerable.Repeat(0.1f, 1024).ToArray() };
             db.Chunks.Add(chunk);
             await db.SaveChangesAsync(ct);
-            await db.Database.MigrateAsync(ct);
-            var baseline = new LlmOptions { Embedding = new() { EmbeddingModel = "before-upgrade", ApiKey = "not-persisted" } };
-            var migration = new ModelConfigurationMigration(
-                new SmartKB.Infrastructure.Persistence.SettingsStore(db), baseline,
-                new ConfigurationBuilder().Build());
+            var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:Default"] = connection.ConnectionString,
+                ["Llm:Embedding:EmbeddingModel"] = "before-upgrade",
+                ["Llm:Embedding:ApiKey"] = "not-persisted"
+            }).Build();
+            var migration = new DatabaseMigrator(config, NullLogger<DatabaseMigrator>.Instance);
+            // 缺少初始密码时失败，不得留下部分种子。修正配置后允许两个迁移进程同时重试。
+            await Assert.ThrowsAsync<InvalidOperationException>(() => migration.RunAsync(ct));
+            Assert.False(await db.Roles.AnyAsync(ct));
+            config["SmartKB:AdminInitialPassword"] = AppHostFixture.AdminPassword;
+            await Task.WhenAll(migration.RunAsync(ct), migration.RunAsync(ct));
+            var adminUser = await db.Users.SingleAsync(ct);
+            var originalHash = adminUser.PasswordHash;
+            Assert.Equal(3, await db.Roles.CountAsync(ct));
+            Assert.True(adminUser.IsAdmin);
+            adminUser.IsAdmin = false;
+            await db.SaveChangesAsync(ct);
+            db.ChangeTracker.Clear();
+            config["Llm:Embedding:EmbeddingModel"] = "changed-deployment-default";
+            config["SmartKB:AdminInitialPassword"] = Guid.NewGuid().ToString();
             await migration.RunAsync(ct);
-            baseline.Embedding.EmbeddingModel = "changed-deployment-default";
-            await migration.RunAsync(ct);
+            var repaired = await db.Users.SingleAsync(ct);
+            Assert.True(repaired.IsAdmin);
+            Assert.Equal(originalHash, repaired.PasswordHash);
+            Assert.Empty(await db.Database.GetPendingMigrationsAsync(ct));
             Assert.Equal("\"page-chat\"", (await db.Settings.FindAsync(["llm.chat.model"], ct))!.ValueJson);
             Assert.Equal("\"before-upgrade\"", (await db.Settings.FindAsync(["llm.embedding.model"], ct))!.ValueJson);
             var preserved = await db.Chunks.AsNoTracking().SingleAsync(ct);
@@ -81,8 +100,9 @@ public class ModelManagementHostingTests(AppHostFixture fixture)
         }
     }
 
+    // 首次启动导入旧模型参数，后续不再暴露这七个参数，访问模型接口需要登录。
     [Fact]
-    public async Task 不再暴露七个模型参数_旧参数首次导入_模型接口需要登录()
+    public async Task ModelParameters_ImportLegacyValuesOnceAndRequireAuthenticatedAccess()
     {
         var model = fixture.App.Services.GetRequiredService<DistributedApplicationModel>();
         var parameters = model.Resources.OfType<ParameterResource>().Select(r => r.Name).ToArray();
@@ -105,8 +125,9 @@ public class ModelManagementHostingTests(AppHostFixture fixture)
         Assert.False(await db.Settings.AnyAsync(s => s.Key.Contains("api_key"), ct));
     }
 
+    // 在 PostgreSQL 上验证重建失败时保留旧向量，重试后原子切换并保留引用与授权。
     [Fact]
-    public async Task PostgreSQL真实重建_失败保留旧向量_重试原子切换且保留引用与授权()
+    public async Task EmbeddingRebuild_PreservesVectorsOnFailureAndSwitchesAtomicallyOnRetry()
     {
         var ct = TestContext.Current.CancellationToken;
         var mockBuilder = WebApplication.CreateSlimBuilder();

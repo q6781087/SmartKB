@@ -2,13 +2,11 @@
 
   <ItemGroup>
     <ProjectReference Include="..\SmartKB.Abstractions\SmartKB.Abstractions.csproj" />
-    <ProjectReference Include="..\SmartKB.Domain\SmartKB.Domain.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="ClosedXML" />
     <PackageReference Include="DocumentFormat.OpenXml" />
-    <PackageReference Include="Microsoft.Agents.AI" />
     <PackageReference Include="Microsoft.Agents.AI.OpenAI" />
     <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.Http" />

@@ -1,9 +1,9 @@
 using System.DirectoryServices.Protocols;
 using System.Net;
 using Microsoft.Extensions.Options;
-using SmartKB.Application;
+using SmartKB.Application.Ldap;
 
-namespace SmartKB.Api;
+namespace SmartKB.Api.Ldap;
 
 /// <summary>
 /// LDAP/AD 目录实现（search-then-bind，AD/OpenLDAP 通用的验证方式）：

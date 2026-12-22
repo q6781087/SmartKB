@@ -1,9 +1,9 @@
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using SmartKB.Abstractions.Domain.Entities;
 using SmartKB.Abstractions.Persistence;
 using SmartKB.Abstractions.Tools;
-using SmartKB.Domain.Entities;
 
 namespace SmartKB.AI.Tools;
 

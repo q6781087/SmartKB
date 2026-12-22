@@ -4,9 +4,9 @@ using SmartKB.Abstractions.Configuration;
 using SmartKB.Abstractions.Evaluation;
 using SmartKB.AI.Agent;
 using SmartKB.AI.Retrieval;
-using SmartKB.Domain.Entities;
+using SmartKB.Abstractions.Domain.Entities;
 
-// Microsoft.Extensions.AI 与 Domain.Entities 都有 ChatMessage，评测运行器两个命名空间都要用
+// Microsoft.Extensions.AI 与 Abstractions.Domain.Entities 都有 ChatMessage，评测运行器两个命名空间都要用
 using AiChatMessage = Microsoft.Extensions.AI.ChatMessage;
 
 namespace SmartKB.AI.Evaluation;

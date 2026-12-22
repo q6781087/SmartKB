@@ -1,4 +1,4 @@
-namespace SmartKB.Application;
+namespace SmartKB.Application.Ldap;
 
 /// <summary>
 /// LDAP/AD 配置（P2 可选，默认关闭）。绑定密码走环境变量（如 LDAP_BIND_PASSWORD），

@@ -90,7 +90,7 @@ static class Release
                 echo UNPACK_OK
                 """, cancellation.Token);
             await RemoteAsync(options, $"cd ~/smartkb && {Compose} config --quiet", cancellation.Token);
-            await RemoteAsync(options, $"cd ~/smartkb && {Compose} up -d --build {options.Target}".TrimEnd(),
+            await RemoteAsync(options, $"cd ~/smartkb && {DeployCommand(options.Target)}".TrimEnd(),
                 cancellation.Token);
 
             Console.WriteLine("[6/6] Verifying services...");
@@ -142,7 +142,7 @@ static class Release
         {
             "SmartKB.slnx", "Directory.Build.props", "Directory.Packages.props", "NuGet.Config",
             "deploy/docker-compose.yaml", "deploy/.env.example",
-            "src/SmartKB.Api/Dockerfile", "web/Dockerfile"
+            "src/SmartKB.Api/Dockerfile", "src/SmartKB.DbMigrator/Dockerfile", "web/Dockerfile"
         })
             if (!File.Exists(Path.Combine(options.ProjectRoot, relative)))
                 throw new ArgumentException($"Required source file not found: {Path.Combine(options.ProjectRoot, relative)}");
@@ -152,6 +152,13 @@ static class Release
         if (!Regex.IsMatch(options.Host, @"\A(?:[A-Za-z0-9_][A-Za-z0-9._-]*@)?[A-Za-z0-9][A-Za-z0-9._-]*\z"))
             throw new ArgumentException("Host must be a hostname or IPv4 address, optionally prefixed with user@.");
     }
+
+    private static string DeployCommand(string target) => target switch
+    {
+        "web" => $"{Compose} up -d --build --no-deps web",
+        "api" => $"{Compose} up -d --build migrations api",
+        _ => $"{Compose} up -d --build"
+    };
 
     private static void PrintPlan(Options options)
     {
@@ -166,7 +173,7 @@ static class Release
             ? "[DRYRUN] Database backup explicitly skipped."
             : "[DRYRUN] Back up PostgreSQL using the container's POSTGRES_USER and POSTGRES_DB.");
         Console.WriteLine($"[DRYRUN] Remote: cd ~/smartkb && {Compose} config --quiet");
-        Console.WriteLine($"[DRYRUN] Remote: cd ~/smartkb && {Compose} up -d --build {options.Target}".TrimEnd());
+        Console.WriteLine($"[DRYRUN] Remote: cd ~/smartkb && {DeployCommand(options.Target)}".TrimEnd());
         Console.WriteLine($"[DRYRUN] Remote: cd ~/smartkb && {Compose} ps");
         Console.WriteLine("[DRYRUN] Verify HTTP /health returns API JSON, /api/kbs=401, /v1/models=401|503.");
     }

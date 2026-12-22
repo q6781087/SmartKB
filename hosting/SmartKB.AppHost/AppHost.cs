@@ -49,21 +49,28 @@ if (!ephemeral)
 }
 var database = postgres.AddDatabase("smartkb");
 
+var migrations = builder.AddDotnetProject("migrations",
+        Path.Combine(repositoryRoot, "src/SmartKB.DbMigrator/SmartKB.DbMigrator.csproj"))
+    .WithReference(database, connectionName: "Default")
+    .WithEnvironment("SmartKB__AdminInitialPassword", adminPassword)
+    .WaitFor(database)
+    .PublishAsDockerFile(container => container.WithDockerfile(repositoryRoot, "src/SmartKB.DbMigrator/Dockerfile"));
+
 var api = builder.AddDotnetProject("api", Path.Combine(repositoryRoot, "src/SmartKB.Api/SmartKB.Api.csproj"),
         options => options.LaunchProfileName = "http")
     .WithReference(database, connectionName: "Default")
     .WithEnvironment("ASPNETCORE_ENVIRONMENT", builder.ExecutionContext.IsRunMode ? "Development" : "Production")
     .WithEnvironment("Jwt__SecretKey", jwtSecret)
-    .WithEnvironment("SmartKB__AdminInitialPassword", adminPassword)
     .WithEnvironment("Llm__Chat__ApiKey", chatKey)
     .WithEnvironment("Llm__Embedding__ApiKey", embeddingKey)
     .WithEnvironment("ServiceDefaults__ExposeHealthEndpoints", "true")
     .WithHttpHealthCheck("/health/ready")
+    .WaitForCompletion(migrations)
     .WaitFor(database)
     .PublishAsDockerFile(container => container.WithDockerfile(repositoryRoot, "src/SmartKB.Api/Dockerfile"));
 
 if (legacyModel.Count > 0)
-    api.WithEnvironment("SmartKB__LegacyModelConfig", JsonSerializer.Serialize(legacyModel));
+    migrations.WithEnvironment("SmartKB__LegacyModelConfig", JsonSerializer.Serialize(legacyModel));
 
 if (ephemeral)
 {
@@ -86,11 +93,17 @@ var web = builder.AddViteApp("web", Path.Combine(repositoryRoot, "web"))
 
 if (builder.ExecutionContext.IsPublishMode)
 {
+    migrations.PublishAsDockerComposeService((_, service) =>
+    {
+        service.Restart = "no";
+        service.DependsOn["postgres"].Condition = "service_healthy";
+    });
     // The existing Nginx configuration proxies to api:8080 and listens on port 80.
     api.WithEndpoint("http", endpoint => endpoint.TargetPort = 8080)
         .PublishAsDockerComposeService((_, service) =>
         {
             service.Name = "api";
+            service.DependsOn["migrations"].Condition = "service_completed_successfully";
             service.Restart = "unless-stopped";
             service.DependsOn["postgres"].Condition = "service_healthy";
         });
@@ -104,7 +117,7 @@ if (builder.ExecutionContext.IsPublishMode)
 
 builder.Build().Run();
 
-namespace SmartKB.Hosting
+namespace SmartKB.AppHost
 {
     // Public entry point marker used by Aspire.Hosting.Testing.
     public sealed class AppHostMarker;

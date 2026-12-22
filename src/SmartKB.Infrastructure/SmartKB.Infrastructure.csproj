@@ -3,15 +3,11 @@
   <ItemGroup>
     <InternalsVisibleTo Include="SmartKB.Tests" />
     <ProjectReference Include="..\SmartKB.Abstractions\SmartKB.Abstractions.csproj" />
-    <ProjectReference Include="..\SmartKB.Domain\SmartKB.Domain.csproj" />
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="BCrypt.Net-Next" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-      <PrivateAssets>all</PrivateAssets>
-    </PackageReference>
+    <!-- 使用中央版本，避免 Npgsql 按最低依赖版本解析 EF Core。 -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
     <PackageReference Include="Pgvector.EntityFrameworkCore" />
   </ItemGroup>
