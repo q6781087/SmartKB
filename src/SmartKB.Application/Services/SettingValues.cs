@@ -75,6 +75,8 @@ internal static class SettingValues
                 throw new BusinessRuleException("max_output_tokens 须在 128–32768 之间");
             case "rag.history_messages" when v.GetInt32() is < RagDefaults.HistoryMessagesMin or > RagDefaults.HistoryMessagesMax:
                 throw new BusinessRuleException($"历史消息条数须在 {RagDefaults.HistoryMessagesMin}–{RagDefaults.HistoryMessagesMax} 之间");
+            case "rag.tool_loop_max_iterations" when v.GetInt32() is < RagDefaults.ToolLoopMaxIterationsMin or > RagDefaults.ToolLoopMaxIterationsMax:
+                throw new BusinessRuleException($"工具调用轮数上限须在 {RagDefaults.ToolLoopMaxIterationsMin}–{RagDefaults.ToolLoopMaxIterationsMax} 之间");
         }
     }
 }

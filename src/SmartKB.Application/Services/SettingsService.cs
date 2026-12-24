@@ -45,6 +45,8 @@ public sealed class SettingsService(
             RrfK = I("RrfK", RagDefaults.Instance.RrfK),
             HistoryMessages = Math.Clamp(I("HistoryMessages", RagDefaults.Instance.HistoryMessages),
                 RagDefaults.HistoryMessagesMin, RagDefaults.HistoryMessagesMax),
+            ToolLoopMaxIterations = Math.Clamp(I("ToolLoopMaxIterations", RagDefaults.Instance.ToolLoopMaxIterations),
+                RagDefaults.ToolLoopMaxIterationsMin, RagDefaults.ToolLoopMaxIterationsMax),
             QueryRewriteEnabled = B("QueryRewriteEnabled", RagDefaults.Instance.QueryRewriteEnabled),
             Temperature = F("Temperature", RagDefaults.Instance.Temperature),
             MaxOutputTokens = NI("MaxOutputTokens", RagDefaults.Instance.MaxOutputTokens)
@@ -102,6 +104,8 @@ public sealed class SettingsService(
             MaxOutputTokens = Int("rag.max_output_tokens") is { } m ? Math.Clamp(m, 128, 32768) : s.MaxOutputTokens,
             HistoryMessages = Math.Clamp(Int("rag.history_messages") ?? s.HistoryMessages,
                 RagDefaults.HistoryMessagesMin, RagDefaults.HistoryMessagesMax),
+            ToolLoopMaxIterations = Math.Clamp(Int("rag.tool_loop_max_iterations") ?? s.ToolLoopMaxIterations,
+                RagDefaults.ToolLoopMaxIterationsMin, RagDefaults.ToolLoopMaxIterationsMax),
             QueryRewriteEnabled = Bool("rag.query_rewrite_enabled") ?? s.QueryRewriteEnabled
         };
     }
@@ -139,6 +143,7 @@ public sealed class SettingsService(
             "rag.temperature" => s.Temperature,
             "rag.max_output_tokens" => s.MaxOutputTokens,
             "rag.history_messages" => s.HistoryMessages,
+            "rag.tool_loop_max_iterations" => s.ToolLoopMaxIterations,
             "rag.query_rewrite_enabled" => s.QueryRewriteEnabled,
             "llm.chat.mode" => llm?.ChatMode,
             "llm.chat.base_url" => llm?.ChatBaseUrl,

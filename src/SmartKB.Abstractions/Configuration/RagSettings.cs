@@ -45,6 +45,14 @@ public record RagSettings
     /// <summary>每轮带入上下文的历史消息条数（一问一答算两条），范围 2–20</summary>
     public int HistoryMessages { get; init; } = 8;
 
+    /// <summary>
+    /// 单次问答内模型请求工具调用的最大轮数（范围 2–20）。
+    /// 到顶即中止本次回答——正常问答 0–3 轮工具调用就该出结果，
+    /// 超过通常是模型在反复重试同一个失败参数。框架默认值是 40，太大：一轮一次完整模型往返，
+    /// 到顶之前用户的等待和 token 消耗都在空转。
+    /// </summary>
+    public int ToolLoopMaxIterations { get; init; } = 8;
+
     /// <summary>追问改写：有对话历史时，检索前先把追问改写成不依赖上下文的独立问题</summary>
     public bool QueryRewriteEnabled { get; init; } = true;
 
@@ -58,6 +66,9 @@ public static class RagDefaults
 {
     public const int HistoryMessagesMin = 2;
     public const int HistoryMessagesMax = 20;
+
+    public const int ToolLoopMaxIterationsMin = 2;
+    public const int ToolLoopMaxIterationsMax = 20;
 
     public const string SystemPrompt = """
         你是企业知识库智能问答助手。严格遵守以下规则：
@@ -79,6 +90,7 @@ public static class RagDefaults
         new("rag.top_k", "进入上下文的分块数", "retrieval", "int", "最终送给模型的文档片段数量，建议 5–12"),
         new("rag.candidate_top_k", "每路召回候选数", "retrieval", "int", "融合/重排前的候选池，需 ≥ top_k"),
         new("rag.history_messages", "历史消息条数", "retrieval", "int", "每轮带入上下文的历史消息条数（一问一答算两条），建议 4–16；越大越记得住前文，也越费 token"),
+        new("rag.tool_loop_max_iterations", "工具调用轮数上限", "generation", "int", "单次回答内模型最多发起几轮工具调用，到顶即中止本次回答；正常问答 0–3 轮就该出结果"),
         new("rag.query_rewrite_enabled", "启用追问改写", "retrieval", "bool", "有对话历史时，检索前先把追问改写成独立问题；多一次模型调用，但追问更容易检索到"),
         new("rag.hybrid_enabled", "启用混合检索", "retrieval", "bool", "向量 + 全文/精确词双路 RRF 融合；关闭则纯向量"),
         new("rag.metadata_filter_enabled", "启用元数据过滤", "retrieval", "bool", "按知识库自定义字段（filterable）过滤文档"),

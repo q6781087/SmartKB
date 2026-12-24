@@ -168,6 +168,34 @@ public record InvocationStats(
     int ToolCalls,
     int RetrievedChunks);
 
+/// <summary>
+/// 工具循环计数器：在流水线最外层统计"内层模型被请求了几轮"。
+/// FunctionInvokingChatClient 知道上限却不会告诉你到了上限——它静默结束流；
+/// 这一层把轮数暴露出来，编排器才能在耗尽时给出明确的失败信号。
+/// 每轮 = 一次内层请求（模型要么要求调工具，要么给出最终回答）。
+/// </summary>
+internal sealed class ToolLoopGuardClient(IChatClient innerClient) : DelegatingChatClient(innerClient)
+{
+    public int Calls { get; private set; }
+
+    public override async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+        IEnumerable<ChatMessage> messages, ChatOptions? options = null,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        Calls++;
+        await foreach (var update in base.GetStreamingResponseAsync(messages, options, cancellationToken))
+            yield return update;
+    }
+
+    public override Task<ChatResponse> GetResponseAsync(
+        IEnumerable<ChatMessage> messages, ChatOptions? options = null,
+        CancellationToken cancellationToken = default)
+    {
+        Calls++;
+        return base.GetResponseAsync(messages, options, cancellationToken);
+    }
+}
+
 /// <summary>编排结果：流 + 追踪器（观测数据与流生命周期解耦，异常也不丢）</summary>
 public record OrchestrationStream(
     IAsyncEnumerable<StreamDelta> Deltas,
@@ -367,8 +395,16 @@ public class ChatOrchestrator(
                 "sum/avg/min/max 需同时传 aggregate_field。适合查合同金额、设备编号、日期范围等精确数据。");
 
         // ---------- 4. MAF Agent（UseFunctionInvocation 自动执行工具调用） ----------
+        // ToolLoopGuardClient 在流水线最外层数"内层模型被调用了几轮"——它是判定"工具循环耗尽"的依据。
+        // 上限显式进配置中心（rag.tool_loop_max_iterations，默认 8），不依赖框架默认值 40：
+        // 一轮一次完整的模型往返（输入含全部工具定义与历史），40 轮的空转成本不可接受，
+        // 且依赖默认值意味着框架升级悄悄改行为时没有任何报警。
+        var loopGuard = new ToolLoopGuardClient(chatClient);
         var agent = new ChatClientAgent(
-            chatClient.AsBuilder().UseFunctionInvocation().Build(),
+            loopGuard.AsBuilder()
+                .UseFunctionInvocation(configure: c =>
+                    c.MaximumIterationsPerRequest = settings.ToolLoopMaxIterations)
+                .Build(),
             // 网关可在配置允许时用请求里的 system 覆盖；默认仍由配置中心统一管控
             instructions: string.IsNullOrWhiteSpace(options?.SystemPrompt)
                 ? settings.SystemPrompt
@@ -456,11 +492,31 @@ public class ChatOrchestrator(
             yield return new StreamDelta(DeltaKind.Token, text);
         }
 
+        // ---------- 6. 工具循环耗尽收场：框架到达 MaximumIterationsPerRequest 时静默结束流，
+        // 不抛异常、不产文本——用户端表现为一个空回答，观测里 Success=true。
+        // 空转的轮数只有对照 tracker.ToolCalls 才看得出来。这里把它变成明确的失败信号。
+        if (ToolLoopExhausted(loopGuard.Calls, settings.ToolLoopMaxIterations, answer.ToString()))
+        {
+            tracker.Success = false;
+            tracker.ErrorMessage = $"工具调用轮数达到上限（{settings.ToolLoopMaxIterations}），未生成回答";
+            yield return new StreamDelta(DeltaKind.Error,
+                "这次没有得出回答：模型反复调用工具，已在达到轮数上限时中止。请换个问法重试，若反复出现请联系管理员检查工具配置。");
+            yield break;
+        }
+
         if (citationAcc.Citations.Count > 0)
             yield return new StreamDelta(DeltaKind.Citations, string.Empty, citationAcc.Citations);
 
         yield return new StreamDelta(DeltaKind.Done, answer.ToString());
     }
+
+    /// <summary>
+    /// 工具循环是否耗尽：内层调用轮数超过上限（框架到达上限后多走一轮才停）且没有产出任何文本。
+    /// 内层轮数 > 上限而 answer 为空，只有"耗尽"这一种解释——模型自己返回空文本不需要调工具。
+    /// 抽成纯函数是为了单测锁定判定条件，收场文案与观测标记不在这里。
+    /// </summary>
+    internal static bool ToolLoopExhausted(int innerCalls, int maxIterations, string answerText) =>
+        innerCalls > maxIterations && answerText.Length == 0;
 
     /// <summary>
     /// 把聚合结果写成给模型看的文本。字段里有一部分不是数字时如实说明，
