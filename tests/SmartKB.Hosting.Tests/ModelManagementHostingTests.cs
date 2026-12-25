@@ -50,14 +50,21 @@ public class ModelManagementHostingTests(AppHostFixture fixture)
             await db.Database.OpenConnectionAsync(ct);
             try { await ((NpgsqlConnection)db.Database.GetDbConnection()).ReloadTypesAsync(ct); }
             finally { await db.Database.CloseConnectionAsync(); }
-            var document = new KbDocument { KnowledgeBase = new KnowledgeBase { Name = "升级前知识库" }, FileName = "old.txt" };
-            db.Documents.Add(document);
-            db.Settings.Add(new SysSetting { Key = "llm.chat.model", ValueJson = "\"page-chat\"" });
-            await db.SaveChangesAsync(ct);
-            var chunk = new KbChunk { DocumentId = document.Id, KbId = document.KbId, Content = "升级前的原文",
-                Embedding = Enumerable.Repeat(0.1f, 1024).ToArray() };
-            db.Chunks.Add(chunk);
-            await db.SaveChangesAsync(ct);
+            // 仅按 AddToolApprovalLogs 当时的表结构写入，避免当前 EF 模型引用尚未迁移的列。
+            const long kbId = 41, documentId = 42, chunkId = 43;
+            const string metadata = "{}";
+            const string chatModel = "\"page-chat\"";
+            await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO kb_knowledge_bases ("Id", "Name", "FieldSchemaJson", "EnableLedger", "CreatedAt")
+                VALUES ({kbId}, '升级前知识库', '[]', true, now());
+                INSERT INTO kb_documents ("Id", "KbId", "KnowledgeBaseId", "FileName", "FilePath",
+                                          "DocType", "Status", "MetadataJson", "UploadedBy", "CreatedAt")
+                VALUES ({documentId}, {kbId}, {kbId}, 'old.txt', 'old.txt', 0, 2, {metadata}, 1, now());
+                INSERT INTO kb_chunks ("Id", "KbId", "DocumentId", "Seq", "Content", "TokenCount", "MetadataJson", "Embedding")
+                VALUES ({chunkId}, {kbId}, {documentId}, 0, '升级前的原文', 1, {metadata}, array_fill(0.1::real, ARRAY[1024])::vector);
+                INSERT INTO sys_settings ("Key", "ValueJson", "UpdatedAt")
+                VALUES ('llm.chat.model', {chatModel}, now());
+                """, ct);
             var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["ConnectionStrings:Default"] = connection.ConnectionString,
@@ -86,10 +93,16 @@ public class ModelManagementHostingTests(AppHostFixture fixture)
             Assert.Empty(await db.Database.GetPendingMigrationsAsync(ct));
             Assert.Equal("\"page-chat\"", (await db.Settings.FindAsync(["llm.chat.model"], ct))!.ValueJson);
             Assert.Equal("\"before-upgrade\"", (await db.Settings.FindAsync(["llm.embedding.model"], ct))!.ValueJson);
+            var document = await db.Documents.AsNoTracking().SingleAsync(ct);
+            Assert.Equal(documentId, document.Id);
+            Assert.Equal("old.txt", document.FileName);
+            Assert.Null(document.ReplacesDocumentId);
             var preserved = await db.Chunks.AsNoTracking().SingleAsync(ct);
-            Assert.Equal(chunk.Id, preserved.Id);
+            Assert.Equal(chunkId, preserved.Id);
+            Assert.Equal(document.Id, preserved.DocumentId);
             Assert.Equal("升级前的原文", preserved.Content);
             Assert.Equal(1024, preserved.Embedding!.Length);
+            Assert.All(preserved.Embedding, value => Assert.Equal(0.1f, value));
             Assert.False(await db.Settings.AnyAsync(s => s.ValueJson.Contains("not-persisted"), ct));
         }
         finally

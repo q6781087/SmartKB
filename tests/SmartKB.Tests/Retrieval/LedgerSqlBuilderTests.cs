@@ -44,7 +44,7 @@ public class LedgerSqlBuilderTests
         var plan = Rows(new LedgerFilter("金额", "gt", "1000"));
 
         Assert.Contains("(CASE WHEN (\"RowDataJson\"::jsonb)->>'金额' ~ '^-?[0-9]+(\\.[0-9]+)?$' " +
-                       "THEN ((\"RowDataJson\"::jsonb)->>'金额')::numeric END) > {1}", plan.Sql);
+                       "THEN ((\"RowDataJson\"::jsonb)->>'金额')::numeric END) > {1}::numeric", plan.Sql);
         Assert.Equal(new object[] { 7L, "1000", 50 }, plan.Parameters);
     }
 
@@ -57,7 +57,7 @@ public class LedgerSqlBuilderTests
     {
         var plan = Rows(new LedgerFilter("金额", "gt", input));
 
-        Assert.Contains("::numeric END) > {1}", plan.Sql);
+        Assert.Contains("::numeric END) > {1}::numeric", plan.Sql);
         Assert.Equal(expected, plan.Parameters[1]);
     }
 

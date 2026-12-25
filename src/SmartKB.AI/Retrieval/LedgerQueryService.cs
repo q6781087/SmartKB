@@ -284,8 +284,9 @@ public static class LedgerSqlBuilder
                     }
                     else if (IsNumeric(value, out var numericText))
                     {
-                        // CASE 保证先判断再转换：非数字的行得到 NULL，不参与比较，也不会让整条查询失败
-                        Add($"(CASE WHEN {v} ~ '{NumericPattern}' THEN ({v})::numeric END) {PgOp(op)} {{{parameters.Count}}}", numericText);
+                        // 非数字行得到 NULL。Npgsql 将规范化后的参数绑定为 text，比较前也要转为 numeric。
+                        Add($"(CASE WHEN {v} ~ '{NumericPattern}' THEN ({v})::numeric END) " +
+                            $"{PgOp(op)} {{{parameters.Count}}}::numeric", numericText);
                     }
                     else
                     {
@@ -374,12 +375,7 @@ public class LedgerQueryService(ILedgerStore store, IUserStore users) : ILedgerQ
         Tools.ToolCaller? caller = null, CancellationToken ct = default)
     {
         var whitelist = await GetLedgerFieldsAsync(kbId, ct);
-        var (statusSql, statusParams) = LedgerSqlBuilder.IndexedSourceFilter();
-        var (aclSql, aclParameters) = await BuildDocumentGrantFilterAsync(kbId, caller, ct);
-
-        // 两段过滤都拼进 extraWhere：状态过滤参数在前（{1}），授权过滤占位符接着编号
-        var extraWhere = aclSql is null ? statusSql : $"{statusSql} AND {aclSql}";
-        var extraParameters = statusParams.Concat(aclParameters).ToList();
+        var (extraWhere, extraParameters) = await BuildSourceFilterAsync(kbId, caller, ct);
         var plan = LedgerSqlBuilder.BuildRows(kbId, filters, whitelist, maxRows, extraWhere, extraParameters);
 
         var rows = await store.QueryRowsAsync(plan.Sql, plan.Parameters, ct);
@@ -392,11 +388,7 @@ public class LedgerQueryService(ILedgerStore store, IUserStore users) : ILedgerQ
         Tools.ToolCaller? caller = null, CancellationToken ct = default)
     {
         var whitelist = await GetLedgerFieldsAsync(kbId, ct);
-        var (statusSql, statusParams) = LedgerSqlBuilder.IndexedSourceFilter();
-        var (aclSql, aclParameters) = await BuildDocumentGrantFilterAsync(kbId, caller, ct);
-
-        var extraWhere = aclSql is null ? statusSql : $"{statusSql} AND {aclSql}";
-        var extraParameters = statusParams.Concat(aclParameters).ToList();
+        var (extraWhere, extraParameters) = await BuildSourceFilterAsync(kbId, caller, ct);
         var plan = LedgerSqlBuilder.BuildAggregate(
             kbId, filters, whitelist, aggregate, aggregateField, extraWhere, extraParameters);
 
@@ -415,18 +407,18 @@ public class LedgerQueryService(ILedgerStore store, IUserStore users) : ILedgerQ
         static string? Format(decimal? value) => value?.ToString(CultureInfo.InvariantCulture);
     }
 
-    /// <summary>该库来源文档存在授权记录时，非管理员按本人 / 本角色的授权过滤</summary>
-    private async Task<(string? Sql, IReadOnlyList<object> Parameters)> BuildDocumentGrantFilterAsync(
+    /// <summary>明细和聚合共用来源文档的状态与授权条件。管理员也只能查询已入库的文档。</summary>
+    private async Task<(string Sql, IReadOnlyList<object> Parameters)> BuildSourceFilterAsync(
         long kbId, Tools.ToolCaller? caller, CancellationToken ct)
     {
-        if (caller is null || caller.IsAdmin) return (null, []);
-
-        var hasGrants = await store.AnyDocumentGrantInKbAsync(kbId, ct);
-        if (!hasGrants) return (null, []);
+        var status = LedgerSqlBuilder.IndexedSourceFilter();
+        if (caller is null || caller.IsAdmin || !await store.AnyDocumentGrantInKbAsync(kbId, ct))
+            return status;
 
         var roleIds = await users.ListRoleIdsAsync(caller.UserId, ct);
-
-        return LedgerSqlBuilder.DocumentGrantFilter(caller.UserId, roleIds);
+        // {0} 留给 KbId，授权参数从状态参数之后开始。
+        var grants = LedgerSqlBuilder.DocumentGrantFilter(caller.UserId, roleIds, startIndex: 1 + status.Parameters.Count);
+        return ($"{status.Sql} AND {grants.Sql}", [.. status.Parameters, .. grants.Parameters]);
     }
 
     private static Dictionary<string, string> ToPlainDict(KbLedgerRow row)
