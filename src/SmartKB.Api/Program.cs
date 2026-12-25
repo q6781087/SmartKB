@@ -14,6 +14,7 @@ using SmartKB.Api.Endpoints;
 using SmartKB.Api.Gateway;
 using SmartKB.Api.Health;
 using SmartKB.Api.Ldap;
+using SmartKB.Api.Mcp;
 using SmartKB.Api.Problems;
 using SmartKB.Application;
 using SmartKB.Application.Common;
@@ -38,6 +39,8 @@ builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddApplication();
 builder.Services.AddApplicationCqrs();
 builder.Services.AddAiInfrastructure(builder.Configuration);
+// MCP Server：默认关闭，Mcp:ServerEnabled=true 时挂 /mcp（鉴权复用 Gateway）
+builder.Services.AddSmartKmMcp();
 
 // 当前用户抽象：让 Application 服务层能自己设防（对象级授权守卫依赖它）
 builder.Services.AddHttpContextAccessor();
@@ -145,6 +148,7 @@ app.UseMiddleware<ExceptionProblemMiddleware>();
 
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseSmartKmMcp(builder.Configuration);
 
 // API 文档（Scalar UI + OpenAPI JSON）：默认关闭，由 ApiDocs 配置节控制（不再硬编码环境）；
 // 开启后强制 Basic 鉴权——文档会暴露全部内部路由结构。
@@ -167,6 +171,7 @@ app.MapDocumentEndpoints();
 app.MapKnowledgeBaseEndpoints();
 app.MapAgentToolEndpoints();
 app.MapSettingsEndpoints();
+app.MapSmartKmMcp(builder.Configuration);
 
 // 问答流式 Hub（SignalR 打字机输出）
 app.MapHub<SmartKB.Api.Hubs.ChatHub>("/hubs/chat");
