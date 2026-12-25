@@ -23,7 +23,9 @@ public sealed class AgentToolUpsertValidator : AbstractValidator<AgentToolUpsert
     {
         RuleFor(x => x.DisplayName).Must(name => !string.IsNullOrWhiteSpace(name) && name.Length <= 128)
             .WithMessage("显示名称须在 1–128 字之间");
-        RuleFor(x => x.Name).NotEmpty().WithMessage("工具名不能为空");
+        RuleFor(x => x.Name).NotEmpty().WithMessage("工具名不能为空")
+            .Must(name => !ToolPolicy.ConflictsWithBuiltIn(name))
+            .WithMessage("工具名与内置工具冲突（search_knowledge / query_ledger）：问答时内置实现优先生效，同名配置化工具不会被调用。请换一个名字");
         RuleFor(x => x.HttpMethod).NotEmpty().WithMessage("HTTP 方法不能为空");
         RuleFor(x => x.UrlTemplate).NotEmpty().WithMessage("URL 模板不能为空")
             .MaximumLength(1000).WithMessage("URL 模板过长（上限 1000 字符）");

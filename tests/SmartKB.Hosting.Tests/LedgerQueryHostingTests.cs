@@ -1,14 +1,18 @@
+using System.Net.Http.Json;
 using System.Text.Json;
 using Aspire.Hosting;
 using Aspire.Hosting.Testing;
 using Microsoft.EntityFrameworkCore;
+using ModelContextProtocol.Client;
 using SmartKB.Abstractions.Domain.Entities;
 using SmartKB.Abstractions.Domain.Enums;
 using SmartKB.AI.Retrieval;
 using SmartKB.AI.Tools;
+using SmartKB.Application.Dtos;
 using SmartKB.DbMigrator;
 using SmartKB.Infrastructure;
 using SmartKB.Infrastructure.Persistence;
+using TextContentBlock = ModelContextProtocol.Protocol.TextContentBlock;
 
 namespace SmartKB.Hosting.Tests;
 
@@ -89,6 +93,91 @@ public sealed class LedgerQueryHostingTests(AppHostFixture fixture)
         Assert.Equal(expected.Split(','), rows.Select(row => row["amount"]).Order(StringComparer.Ordinal));
         Assert.Equal(rows.Count, result.Rows);
         Assert.Equal((decimal)sum, result.Sum);
+    }
+
+    // 同一 JWT 先被拒绝，授权后重新调用。验证 MCP 明细与合计使用相同的可见行和数值边界。
+    [Fact]
+    public async Task McpQueryLedger_EnforcesGrantsAndNumericFiltersForRowsAndSums()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var db = await OpenDbAsync(ct);
+        var name = $"ledger-{Guid.NewGuid():N}";
+        var password = Guid.NewGuid().ToString("N");
+        var role = await db.Roles.SingleAsync(r => r.Name == SystemRoles.NormalUser, ct);
+        var reader = new User { Username = name, PasswordHash = BCrypt.Net.BCrypt.HashPassword(password), Roles = [role] };
+        var kb = new KnowledgeBase { Name = name, EnableLedger = true };
+        db.Users.Add(reader);
+        db.KnowledgeBases.Add(kb);
+        await db.SaveChangesAsync(ct);
+        try
+        {
+            AddRow(db, kb.Id, "public", "-2");
+            var direct = AddRow(db, kb.Id, "direct", "0.5");
+            var byRole = AddRow(db, kb.Id, "role", "10");
+            var restricted = AddRow(db, kb.Id, "restricted", "100");
+            AddRow(db, kb.Id, "disabled", "200", DocumentStatus.Disabled);
+            AddRow(db, kb.Id, "failed", "300", DocumentStatus.Failed);
+            AddRow(db, kb.Id, "pending", "待定");
+            await db.SaveChangesAsync(ct);
+            var adminRoleId = await db.Roles.Where(r => r.Name == SystemRoles.Admin).Select(r => r.Id).SingleAsync(ct);
+            db.DocumentGrants.AddRange(
+                new KbDocumentGrant { DocumentId = direct.Id, UserId = reader.Id },
+                new KbDocumentGrant { DocumentId = byRole.Id, RoleId = role.Id },
+                new KbDocumentGrant { DocumentId = restricted.Id, RoleId = adminRoleId });
+            await db.SaveChangesAsync(ct);
+
+            using var api = fixture.App.CreateHttpClient("api", "http");
+            using var login = await api.PostAsJsonAsync("/api/auth/login", new { username = name, password }, ct);
+            login.EnsureSuccessStatusCode();
+            var auth = await login.Content.ReadFromJsonAsync<LoginResponse>(ct);
+            var transport = new HttpClientTransport(new HttpClientTransportOptions
+            {
+                Endpoint = new Uri(api.BaseAddress!, "/mcp"),
+                AdditionalHeaders = new Dictionary<string, string> { ["Authorization"] = $"Bearer {auth!.Token}" }
+            });
+            await using var client = await McpClient.CreateAsync(transport, cancellationToken: ct);
+            Assert.Equal($"错误：无权访问知识库 {kb.Id}", await QueryAsync("gte"));
+            Assert.Equal($"错误：无权访问知识库 {kb.Id}", await QueryAsync("gte", sum: true));
+            db.Permissions.Add(new KbPermission { KbId = kb.Id, UserId = reader.Id, Level = PermissionLevel.Read });
+            await db.SaveChangesAsync(ct);
+
+            await CheckAsync("gt", ["role"], "10");
+            await CheckAsync("gte", ["direct", "role"], "10.5");
+            await CheckAsync("lt", ["public"], "-2");
+            await CheckAsync("lte", ["direct", "public"], "-1.5");
+
+            async Task CheckAsync(string op, string[] names, string total)
+            {
+                var rows = await QueryAsync(op);
+                Assert.StartsWith($"共 {names.Length} 行", rows);
+                foreach (var expected in names) Assert.Contains(expected, rows);
+                Assert.Equal($"字段「amount」在 {names.Length} 行上的合计为 {total}", await QueryAsync(op, sum: true));
+            }
+
+            async Task<string> QueryAsync(string op, bool sum = false)
+            {
+                var arguments = new Dictionary<string, object?>
+                {
+                    ["kb_id"] = kb.Id,
+                    ["filters"] = JsonSerializer.Serialize(new[] { new { field = "amount", op, value = 0.5m } })
+                };
+                if (sum)
+                {
+                    arguments["aggregate"] = "sum";
+                    arguments["aggregate_field"] = "amount";
+                }
+                var result = await client.CallToolAsync("query_ledger", arguments, cancellationToken: ct);
+                Assert.NotEqual(true, result.IsError);
+                return Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text;
+            }
+        }
+        finally
+        {
+            // API 使用独立连接，需要提交样本。只清理本次生成的知识库和用户。
+            await db.Documents.Where(d => d.KbId == kb.Id).ExecuteDeleteAsync(CancellationToken.None);
+            await db.KnowledgeBases.Where(k => k.Id == kb.Id).ExecuteDeleteAsync(CancellationToken.None);
+            await db.Users.Where(u => u.Id == reader.Id).ExecuteDeleteAsync(CancellationToken.None);
+        }
     }
 
     private async Task<SmartKbDbContext> OpenDbAsync(CancellationToken ct)

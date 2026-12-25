@@ -60,6 +60,9 @@ public sealed class AppHostFixture : IAsyncLifetime
             ],
             (_, settings) => settings.EnvironmentName = "Development", timeout.Token);
         builder.Services.AddLogging(logging => logging.AddProvider(new FailureLogProvider(hostLogs)));
+        // 仅在临时测试宿主开启 MCP，让端到端用例走实际的 JWT 鉴权和工具调用管线。
+        builder.Resources.Single(r => r.Name == "api").Annotations.Add(
+            new EnvironmentCallbackAnnotation("Mcp__ServerEnabled", () => "true"));
         try
         {
             App = await builder.BuildAsync(timeout.Token);

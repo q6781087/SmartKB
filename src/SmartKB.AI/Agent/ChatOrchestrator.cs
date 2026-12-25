@@ -7,6 +7,7 @@ using SmartKB.Abstractions.Domain.Enums;
 using SmartKB.Abstractions.Persistence;
 using SmartKB.Abstractions.Tools;
 using SmartKB.AI.Embedding;
+using SmartKB.AI.Mcp;
 using SmartKB.AI.Retrieval;
 using SmartKB.AI.Tools;
 
@@ -145,7 +146,11 @@ internal sealed class CitationAccumulator
 /// 抽成独立类型是因为回答层评测要用同一份拼装——评测与线上各自复制一份，
 /// 总有一天改了一边忘了另一边，评测结论就不再对应线上行为。
 /// </summary>
-internal static class EvidenceFormatter
+/// <summary>
+/// 检索证据的格式化口径。问答内置工具与 MCP Server 共用这一份，
+/// 避免同一个知识库在两条接入路径上给出不同格式的片段与引用编号。
+/// </summary>
+public static class EvidenceFormatter
 {
     public static string FormatChunk(RetrievedChunk c) =>
         $"【{c.FileName} · 第{c.Seq + 1}段{(string.IsNullOrEmpty(c.Title) ? "" : $" · {c.Title}")}】\n{c.Content}";
@@ -231,6 +236,7 @@ public class ChatOrchestrator(
     IAgentToolRegistry toolRegistry,
     IHttpToolExecutor toolExecutor,
     IQueryRewriter queryRewriter,
+    IMcpClientToolProvider mcpToolProvider,
     ILogger<ChatOrchestrator> logger) : IChatOrchestrator
 {
     public OrchestrationStream AskStreamAsync(
@@ -440,10 +446,12 @@ public class ChatOrchestrator(
         {
             foreach (var def in await toolRegistry.GetEnabledForAsync(caller, ct))
             {
-                // 与内置工具同名会让模型看到重复函数定义，直接跳过
-                if (def.Name is "search_knowledge" or "query_ledger")
+                // 与内置工具同名会让模型看到重复函数定义，直接跳过。
+                // 保留名来自 ToolPolicy（与保存入口校验同源）；这里的跳过只是兜底防线——
+                // 正常路径上配置化工具根本存不进保留名，能走到这说明是直改库绕过了校验。
+                if (ToolPolicy.ConflictsWithBuiltIn(def.Name))
                 {
-                    logger.LogWarning("配置化工具 {Tool} 与内置工具重名，已跳过", def.Name);
+                    logger.LogWarning("配置化工具 {Tool} 与内置工具重名，已跳过（可在后台工具列表看到冲突标记）", def.Name);
                     continue;
                 }
 
@@ -460,6 +468,18 @@ public class ChatOrchestrator(
         catch (Exception ex)
         {
             logger.LogWarning(ex, "配置化工具加载失败，本次问答改用内置工具");
+        }
+
+        // ---------- 4.9 外部 MCP Server 的工具（Mcp:ClientServers 声明，运行时注入） ----------
+        // 与配置化 HTTP 工具一样，单个外部 Server 故障不能拖垮问答；
+        // 保留名冲突、去重、超时与缓存都在 McpClientToolProvider 内处理。
+        try
+        {
+            tools.AddRange(await mcpToolProvider.GetToolsAsync(ct));
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "外部 MCP 工具加载失败，本次问答跳过");
         }
 
         var runOptions = new ChatClientAgentRunOptions
@@ -522,7 +542,8 @@ public class ChatOrchestrator(
     /// 把聚合结果写成给模型看的文本。字段里有一部分不是数字时如实说明，
     /// 让模型能告诉用户"合计只统计了数字行"，而不是报一个看起来完整的数。
     /// </summary>
-    internal static string FormatAggregate(LedgerAggregateResult r, string aggregate, string? field)
+    /// <summary>台账聚合结果格式化，问答内置工具与 MCP Server 共用。</summary>
+    public static string FormatAggregate(LedgerAggregateResult r, string aggregate, string? field)
     {
         if (r.Rows == 0) return "（台账中无满足条件的数据）";
 

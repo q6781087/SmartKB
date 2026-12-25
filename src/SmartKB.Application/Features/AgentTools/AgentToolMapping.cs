@@ -11,7 +11,7 @@ internal static class AgentToolMapping
     // 保存和试运行共用完整定义校验，不能靠请求校验替代执行前的安全检查。
     internal static AgentToolDefinition BuildDefinition(long id, AgentToolUpsertDto dto, string? allowedHosts)
     {
-        if (dto.Name.Trim() is "search_knowledge" or "query_ledger")
+        if (ToolPolicy.ConflictsWithBuiltIn(dto.Name.Trim()))
             throw new BusinessRuleException($"{dto.Name.Trim()} 是内置工具名，请换一个");
 
         try
@@ -80,5 +80,6 @@ internal static class AgentToolMapping
         !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(t.AuthEnvVar)),
         restricted,
         AgentToolValidator.ParseAllowedKbIds(t.AllowedKbIdsJson).ToList(),
-        t.CreatedAt, t.UpdatedAt, t.RequiresApproval);
+        t.CreatedAt, t.UpdatedAt, t.RequiresApproval,
+        ToolPolicy.ConflictsWithBuiltIn(t.Name));
 }

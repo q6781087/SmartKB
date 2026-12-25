@@ -104,6 +104,10 @@ public static class DependencyInjection
             sp.GetRequiredService<Tools.IAgentToolRegistry>() as IAgentToolCacheInvalidator
             ?? throw new InvalidOperationException("AgentToolRegistry 必须实现 IAgentToolCacheInvalidator。"));
 
+        // ---------- 外部 MCP Server 工具（默认空配置，不接入任何外部依赖） ----------
+        services.Configure<McpOptions>(configuration.GetSection(McpOptions.SectionName));
+        services.AddSingleton<Mcp.IMcpClientToolProvider, Mcp.McpClientToolProvider>();
+
         // ---------- 问答编排 ----------
         // IChatClient 是可切换包装：按后台 llm.chat.* 运行时配置构建/复用内部客户端（配置中心可热切模型）
         services.AddSingleton<IChatClient>(sp => new Chat.SwitchableChatClient(

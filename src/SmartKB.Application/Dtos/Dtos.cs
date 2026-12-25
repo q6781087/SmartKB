@@ -147,7 +147,8 @@ public record AgentToolDto(
     string? AuthHeaderName, string? AuthEnvVar, string? AuthValuePrefix, string? AuthQueryParam,
     int TimeoutSeconds, int MaxResponseChars, bool Enabled, int SortOrder,
     bool SecretConfigured, bool Restricted, List<long> AllowedKbIds,
-    DateTime CreatedAt, DateTime UpdatedAt, bool RequiresApproval = false);
+    DateTime CreatedAt, DateTime UpdatedAt, bool RequiresApproval = false,
+    bool ConflictsWithBuiltIn = false);
 
 public record AgentToolUpsertDto(
     string Name, string DisplayName, string Description,

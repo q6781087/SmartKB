@@ -68,11 +68,15 @@ public class AgentToolCommandTests
         await Assert.ThrowsAsync<BusinessRuleException>(async () =>
             await scope.Sender.SendAsync(new CreateAgentToolCommand(Dto(url: "/relative/api/{device_no}")), ct));
 
-        await Assert.ThrowsAsync<BusinessRuleException>(async () =>
+        await Assert.ThrowsAsync<RequestValidationException>(async () =>
             await scope.Sender.SendAsync(new CreateAgentToolCommand(Dto(name: "search_knowledge")), ct));
 
-        await Assert.ThrowsAsync<BusinessRuleException>(async () =>
+        await Assert.ThrowsAsync<RequestValidationException>(async () =>
             await scope.Sender.SendAsync(new CreateAgentToolCommand(Dto(name: " query_ledger ")), ct));
+
+        // 大小写变体同样撞保留名（OrdinalIgnoreCase，不能被大小写绕过）
+        await Assert.ThrowsAsync<RequestValidationException>(async () =>
+            await scope.Sender.SendAsync(new CreateAgentToolCommand(Dto(name: "SEARCH_KNOWLEDGE")), ct));
 
         await Assert.ThrowsAsync<BusinessRuleException>(async () =>
             await scope.Sender.SendAsync(new CreateAgentToolCommand(Dto(url: "https://erp.internal/api/{undeclared}")), ct));
