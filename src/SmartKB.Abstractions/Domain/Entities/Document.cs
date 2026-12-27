@@ -38,6 +38,15 @@ public class KbDocument
     /// 逻辑引用不建外键：旧文档可能在等待期间被管理员手动删除，收尾按 Id 找不到就跳过。
     /// </summary>
     public long? ReplacesDocumentId { get; set; }
+
+    /// <summary>
+    /// 数据库队列租约持有者（实例 ID）；仅 Database 模式认领后的 Parsing 文档有值。
+    /// 崩溃恢复只重置租约已过期的文档，避免误伤其他实例正在解析的任务。
+    /// </summary>
+    public string? LeaseOwner { get; set; }
+
+    /// <summary>租约到期时间（UTC），由 PostgreSQL NOW() 统一计时；过期后可被重新认领</summary>
+    public DateTime? LeaseExpiresAt { get; set; }
 }
 
 /// <summary>文档分块（RAG 检索单元）</summary>

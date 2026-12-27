@@ -54,40 +54,36 @@ public class DocumentProcessingHost(
     }
 
     /// <summary>
-    /// Database 模式消费循环：单条 SQL 认领（Uploaded → Parsing），抢不到就休眠。
-    /// 认领与状态推进在一条 UPDATE 内完成，天然防多实例重复消费。
+    /// Database 模式消费循环：单条 SQL 认领（Uploaded → Parsing 并打租约），抢不到就休眠。
+    /// 过期租约由周期性恢复归还，不依赖「有实例重启」；租约未过期的文档不会被任何实例误伤。
     /// </summary>
     private async Task ConsumeDatabaseAsync(CancellationToken stoppingToken)
     {
-        logger.LogInformation("文档队列运行于 Database 模式（多实例安全）");
+        var lease = configuration.ResolveIngestionLease();
+        var owner = WorkerIdentity.InstanceId;
+        var recoveryInterval = TimeSpan.FromSeconds(lease.RecoveryIntervalSeconds);
+        logger.LogInformation("文档队列运行于 Database 模式（多实例租约 {Lease}s / 恢复扫描 {Interval}s）",
+            lease.LeaseSeconds, lease.RecoveryIntervalSeconds);
 
-        // 崩溃恢复：进程重启时把遗留的 Parsing 文档放回队列。
-        // 注意：与其他实例同时重启时可能重复处理个别文档——入库流水线幂等（先清旧分块），可接受。
-        try
-        {
-            using var scope = scopeFactory.CreateScope();
-            var queue = scope.ServiceProvider.GetRequiredService<IDocumentQueueStore>();
-            if (queue.IsRelational)
-            {
-                var recovered = await queue.RecoverStaleParsingAsync(stoppingToken);
-                if (recovered > 0)
-                    logger.LogInformation("崩溃恢复：{Count} 个 Parsing 文档已放回队列", recovered);
-            }
-        }
-        catch (Exception ex)
-        {
-            logger.LogWarning(ex, "崩溃恢复扫描失败，跳过（新上传文档不受影响）");
-        }
+        // 首次循环立即恢复一次，此后每 RecoveryIntervalSeconds 扫描一次。
+        // 崩溃后即使没有实例重启，僵尸 Parsing 也会在租约到期后自动回到队列。
+        var lastRecovery = DateTimeOffset.MinValue;
 
         while (!stoppingToken.IsCancellationRequested)
         {
+            if (DateTimeOffset.UtcNow - lastRecovery >= recoveryInterval)
+            {
+                lastRecovery = DateTimeOffset.UtcNow;
+                await TryRecoverAsync(stoppingToken);
+            }
+
             long? claimed = null;
             try
             {
                 using var scope = scopeFactory.CreateScope();
                 var queue = scope.ServiceProvider.GetRequiredService<IDocumentQueueStore>();
                 if (queue.IsRelational)
-                    claimed = await queue.ClaimNextAsync(stoppingToken);
+                    claimed = await queue.ClaimNextAsync(owner, lease.LeaseSeconds, stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -106,6 +102,28 @@ public class DocumentProcessingHost(
             }
 
             await ProcessOneAsync(documentId, stoppingToken);
+        }
+    }
+
+    private async Task TryRecoverAsync(CancellationToken stoppingToken)
+    {
+        try
+        {
+            using var scope = scopeFactory.CreateScope();
+            var queue = scope.ServiceProvider.GetRequiredService<IDocumentQueueStore>();
+            if (!queue.IsRelational) return;
+
+            var recovered = await queue.RecoverStaleParsingAsync(stoppingToken);
+            if (recovered > 0)
+                logger.LogInformation("崩溃恢复：{Count} 个租约过期的 Parsing 文档已放回队列", recovered);
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "崩溃恢复扫描失败，跳过（正常运行中的文档不受影响）");
         }
     }
 

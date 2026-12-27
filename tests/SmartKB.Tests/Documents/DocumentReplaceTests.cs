@@ -9,6 +9,7 @@ using SmartKB.Abstractions.Domain.Enums;
 using SmartKB.Infrastructure;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Configuration;
+using SmartKB.Tests.Ingestion;
 
 namespace SmartKB.Tests.Documents;
 
@@ -233,14 +234,19 @@ public class IngestionReplaceTests
 
     private static DocumentIngestionService CreateService(
         SmartKbDbContext db, IngestionFailureTests.StubParser parser,
-        IngestionFailureTests.CountingEmbedding embedding) => new(
-        new IngestionStore(db),
-        [parser],
-        new TextChunker(),
-        embedding,
-        new IngestionFailureTests.StubOcr(),
-        new ConfigurationBuilder().Build(),
-        NullLogger<DocumentIngestionService>.Instance);
+        IngestionFailureTests.CountingEmbedding embedding)
+    {
+        var store = new IngestionStore(db);
+        return new DocumentIngestionService(
+            store,
+            new StubDocumentQueueStore(store),
+            [parser],
+            new TextChunker(),
+            embedding,
+            new IngestionFailureTests.StubOcr(),
+            new ConfigurationBuilder().Build(),
+            NullLogger<DocumentIngestionService>.Instance);
+    }
 
     private static IngestionFailureTests.StubParser SuccessParser() =>
         IngestionFailureTests.StubParser.WithBlocks(

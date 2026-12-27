@@ -21,13 +21,25 @@ public interface IDocumentQueueStore : IStore
     Task<List<long>> ListPendingIdsAsync(CancellationToken ct = default);
 
     /// <summary>
-    /// 认领下一条待处理文档：把 Id 最小的 Uploaded 文档置为 Parsing 并返回其 Id，
+    /// 认领下一条待处理文档：把 Id 最小的 Uploaded 文档置为 Parsing、打上租约并返回其 Id，
     /// 认领与状态推进在同一条 UPDATE 内完成。没有待处理文档时返回 null。
     /// </summary>
-    Task<long?> ClaimNextAsync(CancellationToken ct = default);
+    Task<long?> ClaimNextAsync(string owner, int leaseSeconds, CancellationToken ct = default);
 
-    /// <summary>崩溃恢复：把停留在 Parsing 的遗留文档放回 Uploaded，返回影响行数</summary>
+    /// <summary>
+    /// 崩溃恢复：只把租约已过期的 Parsing 文档放回 Uploaded，返回影响行数。
+    /// 租约未过期的文档归其他存活实例所有，绝不能重置。
+    /// </summary>
     Task<int> RecoverStaleParsingAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// 续租：仅当文档仍为 Parsing 且租约仍归 owner 时刷新到期时间。
+    /// 返回 false 表示租约已丢失（被恢复或被其他实例接管），持有方须立即停止写入。
+    /// </summary>
+    Task<bool> RenewLeaseAsync(long documentId, string owner, int leaseSeconds, CancellationToken ct = default);
+
+    /// <summary>释放租约（入库完成或失败收尾时调用），仅当租约仍归 owner 时清空</summary>
+    Task<bool> ReleaseLeaseAsync(long documentId, string owner, CancellationToken ct = default);
 }
 
 /// <summary>

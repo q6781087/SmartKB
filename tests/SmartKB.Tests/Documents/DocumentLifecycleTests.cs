@@ -9,6 +9,7 @@ using SmartKB.AI.Parsing;
 using SmartKB.Application.Common;
 using SmartKB.Application.Features.Documents;
 using SmartKB.Abstractions.Domain.Entities;
+using SmartKB.Tests.Ingestion;
 using SmartKB.Abstractions.Domain.Enums;
 using SmartKB.Infrastructure;
 
@@ -160,14 +161,19 @@ public class IngestionFailureTests
     }
 
     private static DocumentIngestionService CreateService(
-        SmartKbDbContext db, StubParser parser, CountingEmbedding embedding) => new(
-        new IngestionStore(db),
-        [parser],
-        new TextChunker(),
-        embedding,
-        new StubOcr(),
-        new ConfigurationBuilder().Build(),
-        NullLogger<DocumentIngestionService>.Instance);
+        SmartKbDbContext db, StubParser parser, CountingEmbedding embedding)
+    {
+        var store = new IngestionStore(db);
+        return new DocumentIngestionService(
+            store,
+            new StubDocumentQueueStore(store),
+            [parser],
+            new TextChunker(),
+            embedding,
+            new StubOcr(),
+            new ConfigurationBuilder().Build(),
+            NullLogger<DocumentIngestionService>.Instance);
+    }
 
     // 解析失败，状态 Failed，库中无分块。
     [Fact]

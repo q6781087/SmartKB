@@ -549,6 +549,12 @@ namespace SmartKB.Infrastructure.Migrations
                     b.Property<long?>("KnowledgeBaseId")
                         .HasColumnType("bigint");
 
+                    b.Property<DateTime?>("LeaseExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("LeaseOwner")
+                        .HasColumnType("text");
+
                     b.Property<string>("MetadataJson")
                         .IsRequired()
                         .HasColumnType("text");

@@ -92,6 +92,9 @@ services:
       # OCR_API_KEY: ${OCR_API_KEY:-}
       # 文档队列：Memory（单实例默认）/ Database（多实例安全，SKIP LOCKED 认领）
       SmartKB__QueueMode: ${QUEUE_MODE:-Memory}
+      # Database 模式租约：认领/续租时长与过期 Parsing 恢复扫描间隔（秒）
+      SmartKB__IngestionLease__LeaseSeconds: ${INGESTION_LEASE_SECONDS:-600}
+      SmartKB__IngestionLease__RecoveryIntervalSeconds: ${INGESTION_RECOVERY_INTERVAL_SECONDS:-30}
       OpenTelemetry__OtlpEndpoint: ${OTLP_ENDPOINT:-}
     volumes:
       - kbstorage:/app/storage

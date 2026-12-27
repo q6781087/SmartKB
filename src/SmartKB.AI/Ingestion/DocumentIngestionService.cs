@@ -20,6 +20,7 @@ public interface IDocumentIngestionService
 
 public class DocumentIngestionService(
     IIngestionStore store,
+    IDocumentQueueStore queueStore,
     IEnumerable<IDocumentParser> parsers,
     TextChunker chunker,
     IEmbeddingProvider embedding,
@@ -40,8 +41,27 @@ public class DocumentIngestionService(
         doc.ErrorMessage = null;
         await store.SaveChangesAsync(ct);
 
+        // 租约心跳：长文档（含 OCR、大批量嵌入）处理期间周期性续租；
+        // 一旦续租返回 false（租约已被恢复并易主），立刻取消本实例写入，
+        // 且绝不标 Failed / 清分块——那份文档已归另一个实例负责。
+        var lease = configuration.ResolveIngestionLease();
+        var owner = WorkerIdentity.InstanceId;
+        var externalCt = ct;
+        using var leaseLostCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var leaseLost = false;
+        var renewTask = Task.CompletedTask;
+
         try
         {
+            renewTask = RenewLoopAsync(documentId, owner, lease,
+                onLeaseLost: () =>
+                {
+                    leaseLost = true;
+                    leaseLostCts.Cancel();
+                },
+                leaseLostCts.Token);
+            ct = leaseLostCts.Token;
+
             var parser = parsers.FirstOrDefault(p => p.DocType == doc.DocType)
                 ?? throw new NotSupportedException($"不支持的文档类型：{doc.DocType}");
 
@@ -122,6 +142,15 @@ public class DocumentIngestionService(
                 logger.LogInformation("替换入库完成 {NewId}：旧文档 {OldId} 已{Result}",
                     doc.Id, oldId, removed ? "删除" : "已不存在（跳过）");
             }
+
+            await queueStore.ReleaseLeaseAsync(doc.Id, owner, CancellationToken.None);
+        }
+        catch (OperationCanceledException) when (leaseLost)
+        {
+            // 租约已易主：本实例立刻退出，既不标 Failed 也不清分块，
+            // 那份文档已由接管实例负责，不能破坏它的写入。
+            logger.LogWarning("文档 {DocId} 租约已丢失（被其他实例接管），本实例放弃写入", doc.Id);
+            return;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -142,7 +171,7 @@ public class DocumentIngestionService(
 
             doc.Status = DocumentStatus.Failed;
             doc.ErrorMessage = ex.Message.Length > 500 ? ex.Message[..500] : ex.Message;
-            await store.SaveChangesAsync(ct);
+            await store.SaveChangesAsync(externalCt);
 
             // 替换回滚：新文档失败，旧版本恢复可查（ReplacementId 保留——重试成功后仍会删旧）。
             // 若管理员在等待期间手动删了旧版本或改了状态，Restore 按"仅 Disabled 才恢复"尊重现状。
@@ -153,8 +182,47 @@ public class DocumentIngestionService(
                     doc.Id, rolledBackId, restored ? "恢复" : "无法自动恢复（需人工确认）");
             }
 
+            await queueStore.ReleaseLeaseAsync(doc.Id, owner, CancellationToken.None);
             logger.LogError(ex, "文档入库失败 {DocId}", doc.Id);
             throw;
+        }
+        finally
+        {
+            leaseLostCts.Cancel();
+            try { await renewTask; }
+            catch (OperationCanceledException) { }
+        }
+    }
+
+    /// <summary>
+    /// 周期性续租；返回 false 表示租约已不属于本实例，触发 onLeaseLost 中止主流程。
+    /// 续租异常只记日志不立即放弃——数据库瞬时抖动后还有下一次机会；
+    /// 真的过期会被恢复扫描归还，届时下一次 RenewLease 返回 false。
+    /// </summary>
+    private async Task RenewLoopAsync(
+        long documentId, string owner, IngestionLeaseOptions lease,
+        Action onLeaseLost, CancellationToken ct)
+    {
+        try
+        {
+            using var timer = new PeriodicTimer(lease.RenewInterval);
+            while (await timer.WaitForNextTickAsync(ct))
+            {
+                var ok = await queueStore.RenewLeaseAsync(documentId, owner, lease.LeaseSeconds, ct);
+                if (!ok)
+                {
+                    onLeaseLost();
+                    return;
+                }
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // 主流程结束，正常停止续租
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "文档 {DocId} 续租失败，租约到期后可能被其他实例接管", documentId);
         }
     }
 

@@ -20,34 +20,28 @@ public sealed class DocumentQueueStore(SmartKbDbContext db) : StoreBase(db), IDo
             .Select(d => d.Id)
             .ToListAsync(ct);
 
-    public async Task<long?> ClaimNextAsync(CancellationToken ct = default)
+    public async Task<long?> ClaimNextAsync(string owner, int leaseSeconds, CancellationToken ct = default)
     {
-        var conn = Db.Database.GetDbConnection();
-        var closeAfter = conn.State != System.Data.ConnectionState.Open;
-        if (closeAfter) await conn.OpenAsync(ct);
-        try
-        {
-            await using var cmd = conn.CreateCommand();
-            cmd.CommandText = """
-                UPDATE kb_documents SET "Status" = 1
-                WHERE "Id" = (
-                    SELECT "Id" FROM kb_documents
-                    WHERE "Status" = 0
-                    ORDER BY "Id"
-                    FOR UPDATE SKIP LOCKED LIMIT 1
-                )
-                RETURNING "Id";
-                """;
-            var result = await cmd.ExecuteScalarAsync(ct);
-            return result is long id ? id : result is int i ? i : null;
-        }
-        finally
-        {
-            if (closeAfter) await conn.CloseAsync();
-        }
+        var result = await ExecuteAsync(QueueSql.ClaimNext, scalar: true, ct,
+            ("@owner", owner), ("@leaseSeconds", leaseSeconds));
+        return result is long id ? id : result is int i ? i : null;
     }
 
-    public async Task<int> RecoverStaleParsingAsync(CancellationToken ct = default)
+    public async Task<int> RecoverStaleParsingAsync(CancellationToken ct = default) =>
+        (int)(await ExecuteAsync(QueueSql.RecoverStaleParsing, scalar: false, ct))!;
+
+    public async Task<bool> RenewLeaseAsync(
+        long documentId, string owner, int leaseSeconds, CancellationToken ct = default) =>
+        (int)(await ExecuteAsync(QueueSql.RenewLease, scalar: false, ct,
+            ("@id", documentId), ("@owner", owner), ("@leaseSeconds", leaseSeconds)))! > 0;
+
+    public async Task<bool> ReleaseLeaseAsync(
+        long documentId, string owner, CancellationToken ct = default) =>
+        (int)(await ExecuteAsync(QueueSql.ReleaseLease, scalar: false, ct,
+            ("@id", documentId), ("@owner", owner)))! > 0;
+
+    private async Task<object?> ExecuteAsync(
+        string sql, bool scalar, CancellationToken ct, params (string Name, object Value)[] parameters)
     {
         var conn = Db.Database.GetDbConnection();
         var closeAfter = conn.State != System.Data.ConnectionState.Open;
@@ -55,11 +49,17 @@ public sealed class DocumentQueueStore(SmartKbDbContext db) : StoreBase(db), IDo
         try
         {
             await using var cmd = conn.CreateCommand();
-            cmd.CommandText = """
-                UPDATE kb_documents SET "Status" = 0, "ErrorMessage" = NULL
-                WHERE "Status" = 1;
-                """;
-            return await cmd.ExecuteNonQueryAsync(ct);
+            cmd.CommandText = sql;
+            foreach (var (name, value) in parameters)
+            {
+                var p = cmd.CreateParameter();
+                p.ParameterName = name;
+                p.Value = value;
+                cmd.Parameters.Add(p);
+            }
+            return scalar
+                ? await cmd.ExecuteScalarAsync(ct)
+                : await cmd.ExecuteNonQueryAsync(ct);
         }
         finally
         {

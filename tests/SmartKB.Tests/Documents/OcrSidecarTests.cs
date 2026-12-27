@@ -9,6 +9,7 @@ using SmartKB.AI.Ingestion;
 using SmartKB.AI.Parsing;
 using SmartKB.Abstractions.Domain.Entities;
 using SmartKB.Infrastructure;
+using SmartKB.Tests.Ingestion;
 using SmartKB.Abstractions.Domain.Enums;
 
 namespace SmartKB.Tests.Documents;
@@ -108,8 +109,9 @@ public class OcrSidecarTests
             }).Build();
         var options = Microsoft.Extensions.Options.Options.Create(OcrOptions.FromConfiguration(configuration));
 
+        var store = new IngestionStore(db);
         var ingest = new DocumentIngestionService(
-            new IngestionStore(db), [new ShortTextParser(emptyParse)],
+            store, new StubDocumentQueueStore(store), [new ShortTextParser(emptyParse)],
             new TextChunker(),
             new FixedEmbedding(),
             ocr, configuration, NullLogger<DocumentIngestionService>.Instance);
