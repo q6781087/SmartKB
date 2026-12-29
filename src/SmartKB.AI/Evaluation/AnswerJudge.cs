@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using SmartKB.Abstractions.Evaluation;
+using SmartKB.AI.Cost;
 
 namespace SmartKB.AI.Evaluation;
 
@@ -143,6 +144,7 @@ public sealed class LlmAnswerJudge(IChatClient chatClient, ILogger<LlmAnswerJudg
         {
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             cts.CancelAfter(TimeSpan.FromSeconds(TimeoutSeconds));
+            using var costScope = CostContext.Override(category: CostCategory.EvalJudge);
 
             var response = await chatClient.GetResponseAsync(messages, new ChatOptions
             {

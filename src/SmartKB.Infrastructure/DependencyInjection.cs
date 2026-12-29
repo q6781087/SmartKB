@@ -37,6 +37,7 @@ public static class DependencyInjection
         services.AddScoped<IAgentToolStore, AgentToolStore>();
         services.AddScoped<IAuditStore, AuditStore>();
         services.AddScoped<IAiUsageStore, AiUsageStore>();
+        services.AddScoped<ICostStore, CostStore>();
         services.AddScoped<IEvalStore, EvalStore>();
         services.AddScoped<IEmbeddingRebuildStore, EmbeddingRebuildStore>();
         services.AddScoped<IDbHealthProbe, DbHealthProbe>();

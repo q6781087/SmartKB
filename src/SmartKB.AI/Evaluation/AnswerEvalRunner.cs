@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using SmartKB.Abstractions.Configuration;
 using SmartKB.Abstractions.Evaluation;
 using SmartKB.AI.Agent;
+using SmartKB.AI.Cost;
 using SmartKB.AI.Retrieval;
 using SmartKB.Abstractions.Domain.Entities;
 
@@ -132,6 +133,7 @@ public class AnswerEvalRunner(
         };
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cts.CancelAfter(TimeSpan.FromSeconds(AnswerTimeoutSeconds));
+        using var costScope = CostContext.Override(category: CostCategory.EvalAnswer);
 
         var response = await chatClient.GetResponseAsync(messages, new ChatOptions
         {

@@ -486,6 +486,7 @@ Key 绑定真实服务账号（权限完全按该账号计算，**切勿绑 admi
 | API 文档 | `API_DOCS_ENABLED` / `API_DOCS_USERNAME` / `API_DOCS_PASSWORD` | 默认关闭；开启后 `/scalar` 与 `/openapi/v1.json` 可用，强制 HTTP Basic 鉴权；文档会暴露全部内部路由与 DTO 结构 |
 | 队列模式 | `QUEUE_MODE`（Compose）/ `SmartKB__QueueMode`（直接运行 API） | `Memory`（默认）/ `Database`；api 多实例部署需切 `Database`，并调整固定容器名、共享存储与负载均衡配置 |
 | 入库租约 | `INGESTION_LEASE_SECONDS`、`INGESTION_RECOVERY_INTERVAL_SECONDS`（Compose）/ `SmartKB__IngestionLease__*` | 仅 `Database` 模式生效；默认租约 600s、恢复扫描 30s（钳制 30–3600s / 5–600s）；认领时打租约、处理中按 1/3 租约续租，只有租约过期的 Parsing 才会被恢复归还 |
+| 成本预算闸 | `COST_BUDGET_ENABLED`、`COST_BUDGET_DAILY_CNY`、`COST_BUDGET_SCOPE`（Compose）/ `Cost__*` | 默认关闭；按 UTC 自然日计，上限单位人民币元，`global` 全局 / `kb` 按知识库；超限在问答发起模型请求前直接拒绝，评测与连通测试不拦。模型单价在 `Cost:Pricing` 按「元/百万 token」配置（`ModelPrefix` + `InputPricePerMTok`/`OutputPricePerMTok` + 可选 `EffectiveFromUtc`），未配单价时只记 token 不记金额 |
 
 表中其他 `LLM_*`、`RERANK_*`、`TOOLS_*`、`GATEWAY_*`、`API_DOCS_*`、`LDAP_*`、`OCR_*` 变量由 `deploy/docker-compose.yaml` 映射为 .NET 配置键；直接运行 API 时请使用该文件 `api.environment` 左侧的名称。
 

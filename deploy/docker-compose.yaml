@@ -95,6 +95,11 @@ services:
       # Database 模式租约：认领/续租时长与过期 Parsing 恢复扫描间隔（秒）
       SmartKB__IngestionLease__LeaseSeconds: ${INGESTION_LEASE_SECONDS:-600}
       SmartKB__IngestionLease__RecoveryIntervalSeconds: ${INGESTION_RECOVERY_INTERVAL_SECONDS:-30}
+      # 成本预算闸：默认关闭；预算上限单位人民币元，按 UTC 自然日计
+      Cost__BudgetEnabled: ${COST_BUDGET_ENABLED:-false}
+      Cost__BudgetDailyCny: ${COST_BUDGET_DAILY_CNY:-0}
+      Cost__BudgetScope: ${COST_BUDGET_SCOPE:-global}
+      # 模型单价（元/百万 token）在 appsettings.json 的 Cost:Pricing 或环境变量 Cost__Pricing__* 配置
       OpenTelemetry__OtlpEndpoint: ${OTLP_ENDPOINT:-}
     volumes:
       - kbstorage:/app/storage

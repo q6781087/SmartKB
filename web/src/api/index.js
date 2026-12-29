@@ -98,6 +98,11 @@ export const api = {
     recent: (limit = 50) => http.get('/ai-usage/recent', { params: { limit } })
   },
 
+  // 调用级成本账本（管理员）
+  cost: {
+    summary: (days = 30) => http.get('/cost/summary', { params: { days } })
+  },
+
   // RAG / Agent 运行时配置（仅管理员）
   settings: {
     testModel: (data) => http.post('/settings/models/test', data),

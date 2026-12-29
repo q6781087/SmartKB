@@ -166,6 +166,7 @@ app.MapChatEndpoints();
 app.MapUserEndpoints();
 app.MapRoleEndpoints();
 app.MapAiUsageEndpoints();
+app.MapCostEndpoints();
 app.MapEvalEndpoints();
 app.MapDocumentEndpoints();
 app.MapKnowledgeBaseEndpoints();

@@ -87,6 +87,7 @@ public class ChatHub(
                 question.Trim(), kbIds ?? [], history,
                 options: null, approvalGate: approvalGate, ct: Context.ConnectionAborted);
             tracker = orchestration.Tracker;
+            tracker.SessionId = sessionId;
 
             await foreach (var delta in orchestration.Deltas)
             {

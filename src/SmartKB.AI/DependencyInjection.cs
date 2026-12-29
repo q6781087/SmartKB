@@ -11,7 +11,9 @@ using SmartKB.Abstractions.Tools;
 using SmartKB.AI.Embedding;
 using SmartKB.AI.Ingestion;
 using SmartKB.AI.Parsing;
+using SmartKB.Abstractions.Domain.Entities;
 using SmartKB.Abstractions.Domain.Enums;
+using SmartKB.Abstractions.Persistence;
 
 namespace SmartKB.AI;
 
@@ -108,10 +110,38 @@ public static class DependencyInjection
         services.Configure<McpOptions>(configuration.GetSection(McpOptions.SectionName));
         services.AddSingleton<Mcp.IMcpClientToolProvider, Mcp.McpClientToolProvider>();
 
+        // ---------- 成本账本与预算闸 ----------
+        services.Configure<Cost.CostOptions>(configuration.GetSection(Cost.CostOptions.SectionName));
+        services.AddSingleton<Cost.BudgetGuard>();
+        services.AddSingleton<Cost.CostReportService>();
+
         // ---------- 问答编排 ----------
-        // IChatClient 是可切换包装：按后台 llm.chat.* 运行时配置构建/复用内部客户端（配置中心可热切模型）
-        services.AddSingleton<IChatClient>(sp => new Chat.SwitchableChatClient(
-            sp.GetRequiredService<IServiceScopeFactory>(), llm));
+        // IChatClient 最外层是统一记账包装：所有模型调用（问答/改写/评测/裁判/连通测试）
+        // 都经它落一条 ai_cost_entries，再穿透到可切换包装（按 llm.chat.* 热切模型）。
+        services.AddSingleton<IChatClient>(sp =>
+        {
+            var scopeFactory = sp.GetRequiredService<IServiceScopeFactory>();
+            var costOptions = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<Cost.CostOptions>>();
+            var logger = sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<Cost.MeteredChatClient>>();
+
+            async Task RecordAsync(AiCostEntry entry, CancellationToken ct)
+            {
+                await using var scope = scopeFactory.CreateAsyncScope();
+                if (scope.ServiceProvider.GetService<ICostStore>() is not { } store) return;
+                store.Add(entry);
+                await store.SaveChangesAsync(ct);
+            }
+
+            Cost.ModelPriceRule? ResolvePrice(string model, DateTime atUtc) =>
+                Cost.CostCalculator.Resolve(costOptions.Value.Pricing, model, atUtc);
+
+            return new Cost.MeteredChatClient(
+                new Chat.SwitchableChatClient(scopeFactory, llm),
+                RecordAsync,
+                ResolvePrice,
+                llm.Chat.ChatModel,
+                logger);
+        });
         services.AddScoped<Retrieval.IKnowledgeRetrievalService, Retrieval.KnowledgeRetrievalService>();
         services.AddScoped<Retrieval.ILedgerQueryService, Retrieval.LedgerQueryService>();
         services.AddScoped<Agent.IChatOrchestrator, Agent.ChatOrchestrator>();

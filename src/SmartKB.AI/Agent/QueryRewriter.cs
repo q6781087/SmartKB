@@ -1,6 +1,7 @@
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using SmartKB.Abstractions.Domain.Enums;
+using SmartKB.AI.Cost;
 
 namespace SmartKB.AI.Agent;
 
@@ -58,6 +59,8 @@ public sealed class QueryRewriter(IChatClient chatClient, ILogger<QueryRewriter>
         {
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             cts.CancelAfter(TimeSpan.FromSeconds(TimeoutSeconds));
+            // 改写是问答链路里的另一次模型调用，单独标记类别，让账本拆得出「这一问花了几次钱」
+            using var costScope = CostContext.Override(category: CostCategory.Rewrite);
 
             var response = await chatClient.GetResponseAsync(messages, new ChatOptions
             {

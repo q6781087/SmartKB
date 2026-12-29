@@ -132,6 +132,7 @@ public sealed class GatewayEndpoints(
                 chatOptions,
                 ct: ct);   // 网关无前端可弹窗，审批门留空 = 自动放行
 
+            orchestration.Tracker.SessionId = sessionId;
             var completionId = "chatcmpl-" + Guid.NewGuid().ToString("N")[..24];
             try
             {

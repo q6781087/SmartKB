@@ -6,6 +6,7 @@ using SmartKB.Abstractions.Configuration;
 using SmartKB.Abstractions.Domain.Enums;
 using SmartKB.Abstractions.Persistence;
 using SmartKB.Abstractions.Tools;
+using SmartKB.AI.Cost;
 using SmartKB.AI.Embedding;
 using SmartKB.AI.Mcp;
 using SmartKB.AI.Retrieval;
@@ -54,6 +55,9 @@ public class InvocationTracker(string model)
     /// <summary>模型名。先按部署配置兜底，StreamCoreAsync 解析运行时配置后更新（观测记录与实际调用一致）</summary>
     public string Model { get; set; } = model;
     public DateTimeOffset StartedAt { get; } = DateTimeOffset.UtcNow;
+
+    /// <summary>会话 Id：由调用方在拿到 sessionId 后回填，供成本账本按会话归集</summary>
+    public long? SessionId { get; set; }
 
     public int? InputTokens { get; set; }
     public int? OutputTokens { get; set; }
@@ -237,6 +241,7 @@ public class ChatOrchestrator(
     IHttpToolExecutor toolExecutor,
     IQueryRewriter queryRewriter,
     IMcpClientToolProvider mcpToolProvider,
+    BudgetGuard budgetGuard,
     ILogger<ChatOrchestrator> logger) : IChatOrchestrator
 {
     public OrchestrationStream AskStreamAsync(
@@ -294,6 +299,24 @@ public class ChatOrchestrator(
         {
             // 未指定：限可访问全集（null = 管理员不过滤）
             kbScope = accessibleKbIds;
+        }
+
+        // ---------- 1.5 成本标签与预算闸 ----------
+        // 整个问答期间（追问改写、主 Agent 循环）都带上同一组标签，
+        // 让 MeteredChatClient 把每次模型调用归到这次问答的用户/会话/知识库范围。
+        var kbScopeText = kbScope is null ? "all" : string.Join(",", kbScope);
+        using var costScope = CostContext.Scope(new CostTags(
+            CostCategory.Chat, caller.UserId, tracker.SessionId, kbScopeText));
+
+        // 预算闸：发任何模型请求之前查当天已花金额，超限直接拒绝，不烧 token。
+        // 与权限范围同源：按库限额时用求交后的 kbScope 计量。
+        var budget = await budgetGuard.CheckAsync(kbScope, ct);
+        if (!budget.Allowed)
+        {
+            tracker.Success = false;
+            tracker.ErrorMessage = budget.Reason;
+            yield return new StreamDelta(DeltaKind.Error, budget.Reason!);
+            yield break;
         }
 
         // ---------- 2. 检索工具（调用即累积引用） ----------

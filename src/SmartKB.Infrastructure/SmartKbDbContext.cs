@@ -27,6 +27,7 @@ public class SmartKbDbContext(DbContextOptions<SmartKbDbContext> options) : DbCo
     public DbSet<ChatMessage> ChatMessages => Set<ChatMessage>();
     public DbSet<SysSetting> Settings => Set<SysSetting>();
     public DbSet<AiInvocationLog> AiInvocationLogs => Set<AiInvocationLog>();
+    public DbSet<AiCostEntry> AiCostEntries => Set<AiCostEntry>();
 
     public DbSet<AgentTool> AgentTools => Set<AgentTool>();
     public DbSet<AgentToolGrant> AgentToolGrants => Set<AgentToolGrant>();
@@ -166,6 +167,19 @@ public class SmartKbDbContext(DbContextOptions<SmartKbDbContext> options) : DbCo
             e.Property(x => x.Model).HasMaxLength(128).IsRequired();
             e.Property(x => x.Question).HasMaxLength(200).IsRequired();
             e.Property(x => x.ErrorMessage).HasMaxLength(500);
+        });
+
+        modelBuilder.Entity<AiCostEntry>(e =>
+        {
+            e.ToTable("ai_cost_entries");
+            e.HasIndex(x => x.CreatedAt);
+            e.HasIndex(x => x.Category);
+            e.Property(x => x.Category).HasMaxLength(32).IsRequired();
+            e.Property(x => x.Model).HasMaxLength(128).IsRequired();
+            e.Property(x => x.KnowledgeBaseScope).HasMaxLength(500);
+            e.Property(x => x.InputPricePerMTok).HasColumnType("numeric(18,6)");
+            e.Property(x => x.OutputPricePerMTok).HasColumnType("numeric(18,6)");
+            e.Property(x => x.CostCny).HasColumnType("numeric(18,6)");
         });
 
         modelBuilder.Entity<AgentTool>(e =>

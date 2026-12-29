@@ -34,6 +34,36 @@
       </div>
     </el-card>
 
+    <!-- 调用级成本账本：问答 / 改写 / 评测 / 裁判都算进来 -->
+    <el-card shadow="never" class="section">
+      <template #header>模型调用成本（按类别 / 模型 / 知识库范围）</template>
+      <div v-if="!cost || cost.calls === 0" class="empty-hint">暂无调用记录</div>
+      <div v-else>
+        <div class="cost-head">
+          共 <b>{{ cost.calls }}</b> 次模型调用 ·
+          总 Token <b>{{ cost.totalTokens ? fmt(cost.totalTokens) : '-' }}</b> ·
+          已定价 <b>{{ cost.pricedCalls }}</b> / 未定价 <b>{{ cost.unpricedCalls }}</b>
+          <span class="cost-total">合计 ¥{{ cost.totalCostCny != null ? cost.totalCostCny.toFixed(2) : '未配置单价' }}</span>
+        </div>
+        <el-tabs v-model="costTab" size="small">
+          <el-tab-pane label="按类别" name="byCategory" />
+          <el-tab-pane label="按模型" name="byModel" />
+          <el-tab-pane label="按知识库范围" name="byKnowledgeBase" />
+          <el-tab-pane label="按天" name="byDay" />
+        </el-tabs>
+        <el-table :data="cost[costTab]" size="small" stripe>
+          <el-table-column prop="key" label="维度" min-width="160" show-overflow-tooltip />
+          <el-table-column prop="calls" label="调用次数" width="100" />
+          <el-table-column label="Token" width="120">
+            <template #default="{ row }">{{ row.tokens ? fmt(row.tokens) : '-' }}</template>
+          </el-table-column>
+          <el-table-column label="金额（元）" width="120">
+            <template #default="{ row }">{{ row.costCny != null ? '¥' + row.costCny.toFixed(4) : '未定价' }}</template>
+          </el-table-column>
+        </el-table>
+      </div>
+    </el-card>
+
     <!-- 最近调用明细 -->
     <el-card shadow="never" class="section">
       <template #header>最近调用明细</template>
@@ -77,6 +107,8 @@ const days = ref(30)
 const summary = ref(null)
 const daily = ref([])
 const recent = ref([])
+const cost = ref(null)
+const costTab = ref('byCategory')
 
 const fmt = (n) => (n >= 10000 ? (n / 1000).toFixed(1) + 'k' : n)
 // createdAt 为 UTC，按本地时区展示（国内 +8），不直接截取 ISO 字符串
@@ -101,17 +133,19 @@ async function load() {
   loading.value = true
   try {
     // 三个统计相互独立：用 allSettled 避免单个接口失败让汇总、趋势、明细一起变空白
-    const [s, d, r] = await Promise.allSettled([
+    const [s, d, r, c] = await Promise.allSettled([
       api.usage.summary(days.value),
       api.usage.daily(days.value),
-      api.usage.recent(50)
+      api.usage.recent(50),
+      api.cost.summary(days.value)
     ])
     // axios 响应拦截器已解包 resp.data，后端直接返回对象/数组，不能再取一次 .data
     summary.value = s.status === 'fulfilled' ? (s.value || null) : null
     daily.value = d.status === 'fulfilled' && Array.isArray(d.value) ? d.value : []
     recent.value = r.status === 'fulfilled' && Array.isArray(r.value) ? r.value : []
+    cost.value = c.status === 'fulfilled' ? (c.value || null) : null
 
-    const failed = [s, d, r].find((x) => x.status === 'rejected')
+    const failed = [s, d, r, c].find((x) => x.status === 'rejected')
     if (failed) ElMessage.error(`部分观测数据加载失败：${failed.reason?.message || '未知错误'}`)
   } finally {
     loading.value = false
@@ -132,6 +166,8 @@ onMounted(load)
 .stat-label { font-size: 12px; color: #909399; margin-top: 4px; }
 .section { min-width: 0; margin-bottom: 14px; }
 .empty-hint { color: #909399; text-align: center; padding: 24px 0; }
+.cost-head { font-size: 13px; color: #606266; margin-bottom: 8px; }
+.cost-total { float: right; font-weight: 700; color: #1f3a5f; }
 .bars { display: flex; align-items: flex-end; gap: 4px; height: 140px; overflow-x: auto; padding-top: 4px; }
 .bar-col { min-width: 28px; flex: 1 0 28px; display: flex; flex-direction: column; align-items: center; height: 100%; }
 .bar-stack { flex: 1; width: 100%; max-width: 36px; display: flex; flex-direction: column; justify-content: flex-end; }
