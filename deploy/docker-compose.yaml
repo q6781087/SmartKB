@@ -88,6 +88,9 @@ services:
       Ocr__Enabled: ${OCR_ENABLED:-false}
       Ocr__Endpoint: ${OCR_ENDPOINT:-}
       Ocr__ApiKeyEnv: ${OCR_API_KEY_ENV:-}
+      # 服务层连续故障熔断：冷却窗口内跳过 OCR 快速失败（识别不出内容不算故障）
+      Ocr__Breaker__FailureThreshold: ${OCR_BREAKER_FAILURE_THRESHOLD:-3}
+      Ocr__Breaker__CooldownSeconds: ${OCR_BREAKER_COOLDOWN_SECONDS:-60}
       # OCR_API_KEY_ENV 指向的环境变量按需注入，例如
       # OCR_API_KEY: ${OCR_API_KEY:-}
       # 文档队列：Memory（单实例默认）/ Database（多实例安全，SKIP LOCKED 认领）

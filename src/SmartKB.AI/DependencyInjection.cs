@@ -42,6 +42,9 @@ public static class DependencyInjection
         services.AddHttpClient("ocr", c =>
             c.Timeout = TimeSpan.FromSeconds(
                 Math.Clamp(configuration.GetSection("Ocr").Get<Parsing.OcrOptions>()?.TimeoutSeconds ?? 60, 5, 300)));
+        services.AddSingleton<Parsing.OcrBreaker>(sp =>
+            new Parsing.OcrBreaker(
+                sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<Parsing.OcrOptions>>().Value.Breaker));
         services.AddSingleton<Parsing.IOcrClient, Parsing.HttpOcrClient>();
 
         // HttpClient 工厂（Chat 走 OpenAI SDK 自带客户端；Embedding 统一走这一个）

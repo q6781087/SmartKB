@@ -31,6 +31,9 @@ public sealed class OcrOptions
     /// <summary>OCR 文本上限，防止超长文档挤爆切分器</summary>
     public int MaxTextChars { get; set; } = 200_000;
 
+    /// <summary>服务层故障熔断（连续故障进入冷却窗口，快速失败）；识别不出内容不算故障</summary>
+    public OcrBreakerOptions Breaker { get; set; } = new();
+
     public static OcrOptions FromConfiguration(IConfiguration configuration) =>
         configuration.GetSection("Ocr").Get<OcrOptions>() ?? new OcrOptions();
 }
@@ -44,12 +47,22 @@ public interface IOcrClient
 public sealed class HttpOcrClient(
     IHttpClientFactory httpClientFactory,
     IOptions<OcrOptions> options,
+    OcrBreaker breaker,
     ILogger<HttpOcrClient> logger) : IOcrClient
 {
     public async Task<string?> ExtractTextAsync(string filePath, CancellationToken ct = default)
     {
         var opt = options.Value;
         if (!opt.Enabled || string.IsNullOrWhiteSpace(opt.Endpoint)) return null;
+
+        // 熔断冷却窗口内直接跳过：入库队列是串行消费的，
+        // 服务不可用时每个疑似扫描件各等一次完整超时，N 个文档 × N 次超时全部白等
+        if (!breaker.TryAcquire(DateTimeOffset.UtcNow))
+        {
+            logger.LogWarning("OCR 熔断开启（连续故障进入冷却窗口），跳过 {File} 的 OCR 补文本",
+                Path.GetFileName(filePath));
+            return null;
+        }
 
         try
         {
@@ -70,14 +83,28 @@ public sealed class HttpOcrClient(
             if (!resp.IsSuccessStatusCode)
             {
                 logger.LogWarning("OCR sidecar 返回 {Status}，跳过 OCR 补文本", (int)resp.StatusCode);
+                breaker.OnFailure(DateTimeOffset.UtcNow);
                 return null;
             }
 
             var raw = await resp.Content.ReadAsStringAsync(ct);
-            return ParseText(raw, opt.MaxTextChars);
+            var text = ParseText(raw, opt.MaxTextChars);
+            // 空文本/无效输出不算服务故障：识别不出内容是 OCR 的业务结果
+            breaker.OnSuccess();
+            return text;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
+            // 外部取消（停机 / 租约丢失）：不属于 OCR 故障，原样传播，
+            // 不能被下面的兜底吞掉后"按原始解析结果继续"
+            throw;
+        }
+        catch (Exception ex)
+        {
+            // 含 HttpClient 超时抛出的 TaskCanceledException（OperationCanceledException 子类）：
+            // 旧写法 when (ex is not OperationCanceledException) 会漏判它，超时既不记失败日志
+            // 也不进熔断计数，只在入库层的"OCR 兜底异常"里留一条口径不同的日志。
+            breaker.OnFailure(DateTimeOffset.UtcNow);
             logger.LogWarning(ex, "OCR sidecar 调用失败，跳过 OCR 补文本");
             return null;
         }

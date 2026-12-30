@@ -251,6 +251,11 @@ public class DocumentIngestionService(
             };
             return parsed with { Blocks = blocks };
         }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // 停机 / 租约丢失的取消要传播给主流程，不能吞掉后"按原始解析结果继续"
+            throw;
+        }
         catch (Exception ex)
         {
             // OCR 兜底绝不能改变入库主流程的失败语义
