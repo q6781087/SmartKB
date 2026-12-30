@@ -26,6 +26,7 @@
 - 上传后异步流水线：解析（docx / pdf / xlsx / txt / md）→ 切分（600 字 + 100 overlap）→ 向量化（1024 维，批 32）→ 入库，失败可重试
 - Excel 台账额外逐行入结构化表，供 `query_ledger` 工具查询；支持多条件筛选，也支持计数 / 合计 / 平均 / 最值（由数据库计算）；日期单元格入库时统一为 ISO 格式
 - 可选 OCR sidecar：扫描件 PDF（解析文本 < 120 字符）自动调客户自备 OCR 服务补文本；服务层连续故障自动熔断（默认 3 次 / 冷却 60 秒），冷却内快速失败不再每个扫描件白等一次超时
+- 可选 MCP Server（`/mcp`）与 A2A Server（`/.well-known/agent-card.json` + `/a2a`）：均默认关闭、复用 Gateway 鉴权；A2A 公开卡片只声明协议级技能，认证后 `GetExtendedAgentCard` 按身份返回可见知识库范围
 - 队列双模式：单实例 `Memory`（进程内 Channel）；多实例 `Database`（`FOR UPDATE SKIP LOCKED` 认领，不重复消费，崩溃自动恢复）
 
 **权限与安全**

@@ -93,6 +93,9 @@ services:
       Ocr__Breaker__CooldownSeconds: ${OCR_BREAKER_COOLDOWN_SECONDS:-60}
       # OCR_API_KEY_ENV 指向的环境变量按需注入，例如
       # OCR_API_KEY: ${OCR_API_KEY:-}
+      # A2A Server（可选，默认关闭）：公开卡片只声明协议级技能，可见知识库按身份动态裁剪
+      A2a__ServerEnabled: ${A2A_SERVER_ENABLED:-false}
+      A2a__PublicBaseUrl: ${A2A_PUBLIC_BASE_URL:-}
       # 文档队列：Memory（单实例默认）/ Database（多实例安全，SKIP LOCKED 认领）
       SmartKB__QueueMode: ${QUEUE_MODE:-Memory}
       # Database 模式租约：认领/续租时长与过期 Parsing 恢复扫描间隔（秒）

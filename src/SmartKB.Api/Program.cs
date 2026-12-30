@@ -5,9 +5,11 @@ using Npgsql;
 using OpenTelemetry.Trace;
 using Serilog;
 using SmartKB.Abstractions.Auth;
+using SmartKB.Abstractions.Configuration;
 using SmartKB.Abstractions.Persistence;
 using SmartKB.AI;
 using SmartKB.Api;
+using SmartKB.Api.A2a;
 using SmartKB.Api.ApiDocs;
 using SmartKB.Api.Audit;
 using SmartKB.Api.Endpoints;
@@ -41,6 +43,9 @@ builder.Services.AddApplicationCqrs();
 builder.Services.AddAiInfrastructure(builder.Configuration);
 // MCP Server：默认关闭，Mcp:ServerEnabled=true 时挂 /mcp（鉴权复用 Gateway）
 builder.Services.AddSmartKmMcp();
+// A2A Server：默认关闭，A2a:ServerEnabled=true 时挂公开卡片与 /a2a（鉴权复用 Gateway）
+builder.Services.Configure<A2aOptions>(builder.Configuration.GetSection(A2aOptions.SectionName));
+builder.Services.AddScoped<IA2aAgentRuntime, A2aAgentRuntime>();
 
 // 当前用户抽象：让 Application 服务层能自己设防（对象级授权守卫依赖它）
 builder.Services.AddHttpContextAccessor();
@@ -149,6 +154,7 @@ app.UseMiddleware<ExceptionProblemMiddleware>();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseSmartKmMcp(builder.Configuration);
+app.UseSmartKmA2a(builder.Configuration);
 
 // API 文档（Scalar UI + OpenAPI JSON）：默认关闭，由 ApiDocs 配置节控制（不再硬编码环境）；
 // 开启后强制 Basic 鉴权——文档会暴露全部内部路由结构。
@@ -173,6 +179,7 @@ app.MapKnowledgeBaseEndpoints();
 app.MapAgentToolEndpoints();
 app.MapSettingsEndpoints();
 app.MapSmartKmMcp(builder.Configuration);
+app.MapSmartKmA2a(builder.Configuration);
 
 // 问答流式 Hub（SignalR 打字机输出）
 app.MapHub<SmartKB.Api.Hubs.ChatHub>("/hubs/chat");
